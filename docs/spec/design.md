@@ -1,0 +1,540 @@
+# FAZCH — design.md
+
+Turunan dari `requirements.md`. Setiap bagian menyebut requirement yang dipenuhi (R#).
+
+## 1. Ringkasan Arsitektur
+
+- **Target produksi:** Next.js (App Router) + TypeScript + Tailwind CSS, deploy di Vercel; Supabase (Postgres, Auth, Storage, Realtime); Midtrans Snap + webhook.
+- **Implementasi repo saat ini (staging/prototipe aktif):** React 19 + TypeScript + Vite 8 + Tailwind CSS v4 + Express (`server.ts`) dengan penyimpanan terstruktur `data/fazch-store.json` (`src/server/store.ts`). Kontrak API, validasi Zod (`src/utils/schemas.ts`), dan skema data dijaga sejajar 1:1 dengan skema Supabase di §5 agar migrasi ke Postgres/Next.js berjalan mulus.
+- **Ongkir & area:** adapter `ShippingProvider` (`src/server/shipping.ts`), default konfigurasi via `site_settings` (`D3`, saat ini menggunakan `IndonesiaShippingProvider` mock adapter yang siap ditukar ke Biteship / RajaOngkir).
+- **State klien:** React Context (`StoreContext`, `RouterContext`) + hook `useLocalStore` (localStorage dengan versi skema `fazch:v1:*`).
+
+```mermaid
+flowchart LR
+  U[Browser] -->|RSC / Route Handlers / Express API| N[App Server]
+  U -->|Supabase JS anon key + RLS| S[(Supabase / Store)]
+  N -->|service role, server only| S
+  N -->|Snap API, server key| M[Midtrans]
+  M -->|webhook + signature| N
+  N -->|adapter| SH[Shipping Provider]
+  S -->|Realtime / Polling order status| U
+```
+
+Prinsip: **server menghitung harga/total/ongkir**, client hanya menampilkan (R19.6).
+
+## 2. Design Tokens (dari token inventory, dinormalisasi)
+
+Nama token di inventory adalah usulan dokumentasi. Nilai asli dipertahankan; nilai ganjil dirapikan ke skala 4/8 untuk implementasi. Berlaku seragam untuk **Storefront** maupun **Admin Panel** (monokrom ketat).
+
+### 2.1 Warna (monokrom)
+
+| Token (CSS var) | Hex | Peran |
+|---|---|---|
+| `--text-primary` / `--action-primary` | `#1F1F1F` | Teks utama, tombol utama, fokus |
+| `--text-section` | `#403F3F` | Judul seksi |
+| `--text-body-strong` | `#4B4B4B` | Body penekanan |
+| `--text-supporting` | `#707070` | Teks pendukung (kontras ≈ 4,9:1 di putih) |
+| `--text-secondary` | `#8E8E8E` | Hanya dekoratif/teks besar (kontras ≈ 3,3:1, **tidak** untuk body kecil) |
+| `--text-disabled` | `#CACACA` | Nonaktif |
+| `--text-inverse` | `#FAFAFA` | Teks di atas gelap |
+| `--surface-canvas` | `#FFFFFF` | Latar halaman & kartu |
+| `--surface-subtle` | `#F5F5F5` | Seksi alternatif & sidebar admin |
+| `--surface-cool` | `#F7F9FB` | Panel lembut |
+| `--surface-control` | `#EEEEEE` | Kontrol/input |
+| `--surface-placeholder` | `#EFEFF0` | Skeleton |
+| `--surface-media` | `#D9D9D9` | Placeholder gambar |
+| `--border-default` | `#E1E1E1` | Divider & garis kartu |
+| `--rating-star` | `#DDC018` | Bintang ulasan terverifikasi |
+| `--product-brown/purple/green/red` | `#96734F / #7054F1 / #58BD7F / #F46A6C` | **Hanya swatch warna produk** (tidak dipakai untuk UI chrome/admin) |
+| `--status-success/warning/danger` | `#2E7D5B` / `#B26A00` / `#C62828` | Status sukses, peringatan, error, dan delta KPI positif/negatif |
+
+Catatan: `#000000` (95×) dan `#1E1E1E`, `#181A2F`, `#111827` ada di inventory. Implementasi memakai `--text-primary #1F1F1F` sebagai standar dan hitam murni hanya untuk tombol hitam yang sudah ada di desain. Tidak ada warna aksen biru/ungu SaaS (konflik dokumen & referensi FLUX diselesaikan: **monokrom FAZCH menang**).
+
+### 2.2 Tipografi
+Headline, judul produk, dan angka KPI besar: **Urbanist**. Body, tabel, & label: **DM Sans**.
+
+| Token | Font | Size / LH | Weight | Pakai untuk |
+|---|---|---|---|---|
+| `display` | Urbanist | 52 / 56 | 400–600 | Hero |
+| `h1` | Urbanist | 40 / 48 | 600 | Harga PDP, judul halaman |
+| `h2` | Urbanist | 32 / 40 | 600 | Judul seksi |
+| `h3` | Urbanist | 24 / 32 | 600–700 | Judul card besar, nilai KPI admin |
+| `h4` | Urbanist | 20 / 28 | 600–700 | Subjudul, CTA |
+| `body-lg` | DM Sans | 18 / 28 | 400–600 | Paragraf utama |
+| `body` | DM Sans | 16 / 24 | 400–500 | Paragraf, input |
+| `label` | DM Sans | 16 / 18 | 500–600 | Label, tombol, nama produk |
+| `small` | DM Sans | 14 / 16–20 | 500–600 | Meta, helper, sel tabel |
+| `caption` | DM Sans | 12 / 14–18 | 500 | Qty, catatan, micro-label |
+
+Hero 404 (124 px) khusus halaman 404. Letter-spacing `0.02em` pada judul (sesuai inventory). Minimum teks body mobile 14 px. Angka harga, tanggal, dan metrik memakai `tabular-nums`.
+
+### 2.3 Spacing, radius, stroke, elevation, motion
+- **Spacing:** `4, 8, 12, 16, 24, 32, 48, 64, 80` (nilai inventory 3/7/9/10/14/22/30/36/37/52/63 dibulatkan ke terdekat). Gutter halaman desktop 48–80 (`max-w-7xl px-4 md:px-8 lg:px-12`), mobile 16.
+- **Radius:** `0` (frame, default), `8` (input kecil, thumbnail, item sidebar), `16` (media/card/panel), `pill` (tombol, chip, badge, avatar).
+- **Stroke:** 1 (divider), 1.5 (ikon), 2 (outline/fokus).
+- **Elevation:** `popover` = `0 8px 12px rgba(9,30,66,.10)`; `media` = shadow berlapis ringan dari inventory (dipakai hemat, hanya card media/overlay).
+- **Fokus:** outline 2px `--text-primary` offset 2px pada semua elemen interaktif.
+- **Motion:** transisi ≤ 200 ms (`ease-out`) dan wajib menghormati `@media (prefers-reduced-motion: reduce)`.
+
+## 3. Komponen
+
+### 3.1 Komponen Storefront
+
+| Komponen | Req | Varian / state | Catatan |
+|---|---|---|---|
+| `Header` | R1 | default, scrolled, mobile | Cart badge, dropdown Kategori & Akun, search suggestion |
+| `CartPanel` | R9 | empty, loading, filled, error | Dropdown/drawer desktop, full drawer mobile |
+| `CategoryTile` | R2 | default, hover, focus | Label selalu tampil di atas scrim bawah; gambar dari DB (`categories` / `banners.slot='category_tile'`) |
+| `ProductCard` | R3 | default, hover(quick checkout), wishlisted, sold-out, loading | Ikon cart + heart (≥ 44×44px), popup hitam "Checkout", juga dipakai untuk live preview di Admin |
+| `WishlistButton` | R3, R15 | off, on, pending | Optimistic update |
+| `PromoBanner` | R4 | single, carousel | Jadwal & slot dari DB (`slot = 'promo'`) |
+| `RecommendationRow` | R5 | personalized, fallback | Maks. 6 |
+| `BlogCard` | R6 | default | Thumbnail, kategori, tanggal |
+| `FilterBar` / `SortSelect` | R7 | default, active | State di URL |
+| `Swatch` / `SizeChip` | R8 | default, selected, disabled(sold out), error | Tercoret bila habis |
+| `SizeGuideModal` | R8 | table, fit-finder | Teks, bukan gambar |
+| `ShippingProgress` | R9 | below, reached | Bar + copy dinamis |
+| `AreaSearchInput` | R10 | idle, typing, results, selected, error, loading | 1 kolom, baris hasil ≥ 44px |
+| `ShippingOption` | R10 | default, selected, unavailable | Tarif + tanggal tiba |
+| `PaymentStatus` | R12 | waiting, success, expired, failed | `aria-live` |
+| `OrderTimeline` | R13 | per status | Timestamp + tombol salin resi |
+| `Toast` / `OfflineBanner` | R16 | info, success, error | Auto-dismiss 2–4 dtk |
+| `EmptyState` | R16 | cart, wishlist, search | Selalu ada CTA |
+| `Accordion` | R17 | closed, open | Header kontras jelas, target ≥ 48px |
+
+Tombol: **primary** = hitam `#1F1F1F` teks `#FAFAFA` pill; **secondary** = outline 1.5px; **disabled** = `#EEEEEE`/`#CACACA`; **loading** = spinner + label "Memproses…".
+
+### 3.2 Komponen Admin Panel (Terinspirasi FLUX, Monokrom)
+
+| Komponen | Req | Fungsi & Perilaku |
+|---|---|---|
+| `AdminShell` | R18.1 | Sidebar kiri collapsible (260px ↔ 76px di desktop, drawer di mobile) dengan 4 grup (*Overview*, *Commerce*, *Content*, *System*), plus sticky top bar (`h-16`) |
+| `CommandPaletteModal` | R18.1 | Shortcut `⌘K` / `Ctrl+K` & klik input search di top bar; navigasi halaman, cari order/produk/pelanggan, dan eksekusi aksi cepat |
+| `AdminNotificationsPopover` | R18.1 | Lonceng top bar dengan indikator pesanan `pending_payment` / `paid` perlu diproses & varian stok menipis (≤ 3) |
+| `KpiStatCard` | R21.2 | Kartu metrik monokrom (Pendapatan, Total Pesanan, Conversion Rate, AOV) dengan angka `tabular-nums` Urbanist & delta periode |
+| `ConversionFunnelCard` | R21.2 | Bar horizontal proporsional `view_item → add_to_cart → begin_checkout → payment_success` + persentase konversi antar-tahap |
+| `RevenueTrendChart` | R21.2 | Grafik SVG monokrom ringan tren pesanan & pendapatan harian untuk rentang `7d / 30d / 90d` |
+| `RegionalDistributionCard` | R21.2 | Daftar progress bar distribusi kota/provinsi pesanan (dari `orders.shipping_address`) tanpa PII |
+| `OrderDetailDrawer` | R18.2 | Detail item, alamat, status, form update status & resi (tulis `order_events`), tombol "Buka WhatsApp Pelanggan" (`wa.me`), dan pemicu cetak Invoice/Packing Slip |
+| `PrintableInvoiceSlip` | R18.2 | Tampilan faktur & packing slip monokrom dengan `@media print` langsung di dalam detail pesanan |
+| `ProductEditorSheet` | R18.3 | Editor lengkap produk: info dasar, deskripsi, selector `material` & `care`, multi-image uploader (validasi MIME/size + reorder/delete), variant builder (warna + swatch hex picker, ukuran, SKU, harga override, stok), dan live `ProductCard` preview |
+| `BannerSlotManager` | R1, R2, R4, R18.4 | Editor terpadu per `slot` (`hero`, `promo`, `category_tile`) dengan jadwal `starts_at`/`ends_at`, urutan, gambar, dan toggle aktif |
+| `MarkdownPostEditor` | R6.4, R18.4 | Editor Markdown 2-kolom (tulis + pratinjau), status `draft` / `scheduled` / `published`, cover, SEO metadata |
+
+## 4. Spesifikasi Halaman
+
+### 4.1 Home (R1–R6, R17)
+Urutan seksi:
+1. Header (sticky frosted white `#FFFFFF/95`, border `#EEEEEE`)
+2. Hero editorial (`slot = 'hero'` dari DB dengan fallback aman: foto studio model bersih tanpa teks menutup wajah, eyebrow, headline `display`, subheadline, pill CTA "Belanja Sekarang" + link sekunder "Lacak Pesanan", indikator slide minimal)
+3. **Category tiles** Pria / Anak (`R2` — rasio 4:3, scrim bawah kontras, label + "Lihat Koleksi →" selalu tampil; sumber gambar dapat dikelola dari `categories` / `banners.slot = 'category_tile'`)
+4. Latest Product (grid 3 kolom desktop, 2 mobile, spacing konsisten + tombol `MORE →` & `LEBIH BANYAK`)
+5. **Promo banner** (`R4`, `slot = 'promo'`, kondisional sesuai jadwal, carousel bila > 1)
+6. **Recommendation** (`R5`, riwayat lokal atau fallback terlaris)
+7. **Blog** — 3 artikel terbaru (`R6`, permukaan `#F5F5F5`)
+8. Trust band (`#1F1F1F` kontras tinggi — Check Ekspedisi, Dikirim dalam 24 Jam, Amanah)
+9. Footer + newsletter
+
+### 4.2 Katalog (R7)
+Header judul kategori + jumlah hasil + sort di kanan; sidebar filter monokrom bersih (Kategori, Warna swatch, Ukuran chip, Rentang Harga) di desktop dan bottom sheet di mobile; grid 3×N desktop / 2×N mobile; paginasi; EmptyState + tombol "Hapus Filter" bila 0 hasil.
+
+### 4.3 PDP (R8)
+Kiri: galeri gambar (utama rasio 3:4 + thumbnail strip dengan border aktif `#1F1F1F`). Kanan: breadcrumb/collection label, nama produk, rating terverifikasi (disembunyikan bila 0 ulasan sesuai D7), harga `h1` + `compare_price` coret, swatch warna, size chips (tercoret bila stok 0, label "Sisa N" bila ≤ 3), link "Panduan Ukuran" (membuka tabel teks responsif), badge kebijakan tukar ukuran (kondisional `site_settings.exchange_policy_enabled`), qty stepper, **Beli Langsung** (primary penuh) + **Keranjang** (secondary outline), serta accordion Detail Bahan (`material`), Perawatan (`care`), & Pengiriman. Bawah: Produk Terkait + Ulasan terverifikasi. Mobile: sticky bottom action bar.
+
+### 4.4 Cart Panel (R9)
+Judul "Keranjang (N item)", daftar item dengan kontrol qty & hapus, `ShippingProgress` (dari `site_settings`), quick add-on pelengkap (R5.6), pemilih kota/kecamatan tujuan + estimasi ongkir real-time, subtotal, estimasi ongkir (atau "Ongkir dihitung setelah pilih tujuan"), total sementara, dan tombol "Bayar Sekarang".
+
+### 4.5 Checkout (R10–R12)
+Satu halaman dua kolom (desktop) / bertumpuk (mobile): kiri **Detail Informasi** (nama, WA + microcopy privasi, `AreaSearchInput` 1 kolom, alamat lengkap, checkbox "Ingat data saya" + tautan "Hapus data tersimpan"), **Metode Pengiriman** (tarif + tanggal tiba estimasi), **Metode Pembayaran** (QRIS, VA BCA/Mandiri/BRI/BNI, GoPay/ShopeePay/DANA); kanan **Order Summary** sticky (item, Subtotal, Ongkir, Total identik dengan Cart Panel) + "Order Sekarang".
+
+### 4.6 Pembayaran & Sukses (R12)
+Midtrans Snap / layar status dengan `PaymentStatus` (countdown timer 15 menit, status realtime/polling, instruksi bayar, tombol 1-ketukan buat kode bayar baru / ganti metode bila expired/gagal). Sukses: nomor pesanan, ringkasan, tautan Track Order, opsi simpan riwayat ke akun (R14.6).
+
+### 4.7 Track Order (R13)
+Form (no. pesanan + WA) → stepper status 4 tahap + info kurir & tombol salin nomor resi + Track History bertimestamp terbalik + tombol kontak CS WA (+ pengajuan tukar ukuran bila diaktifkan D2).
+
+### 4.8 Akun (R14, R15) & Wishlist
+Sidebar: Profile, Alamat Tersimpan (CRUD), Ubah Kata Sandi, Riwayat Pesanan, My Wishlist, Keluar. `/wishlist` juga tersedia untuk tamu (tersimpan lokal dan otomatis di-merge saat login).
+
+### 4.9 Blog (R6), About, Kontak, Privasi, 404 (R17)
+- `/blog`: hero ringkas + filter kategori + grid artikel + paginasi; `/blog/[slug]`: tipografi editorial nyaman baca (`max-w-3xl`), estimasi waktu baca, artikel terkait, CTA produk terkait, dan SEO meta tags.
+- `/tentang`: split editorial hero, 4 alasan utama di permukaan `#F5F5F5`, FAQ accordion dari DB.
+- `/kontak`: info kontak (WA, email, alamat, jam kerja), peta lokasi, dan form pesan cepat menuju WhatsApp.
+- `/privasi`: penjelasan penyimpanan lokal & penggunaan nomor WhatsApp.
+- `404`: angka display `124px` "404" + "Page not Found" + tombol Back To Home & akses pencarian.
+
+### 4.10 Admin Panel Monokrom Terstruktur (R18, R21)
+Terinspirasi struktur navigasi dan kejelasan informasi FLUX Dashboard, **diterjemahkan 100% ke sistem monokrom editorial FAZCH** (`#FFFFFF` / `#F5F5F5` / `#E1E1E1` / `#1F1F1F`, status `#2E7D5B` / `#B26A00` / `#C62828` saja):
+
+1. **Struktur Navigasi Sidebar (4 grup, tanpa modul SaaS/DevTools/Finance):**
+   - **Overview:** `Dashboard & Analytics` (`/admin?view=overview`)
+   - **Commerce:** `Orders` (dengan badge jumlah pending/perlu diproses), `Products`, `Categories`, `Customers`
+   - **Content:** `Hero & Banners` (slot manager: `hero`, `promo`, `category_tile`), `Blog`
+   - **System:** `Settings & FAQ` (tab: Store Settings, FAQ CRUD, Users / Admin Role)
+2. **Top Bar & Command Palette (`⌘K`):**
+   - Input trigger `⌘K` untuk membuka modal pencarian cepat (lompat ke menu, cari ID pesanan, cari produk, cari pelanggan, atau buat produk baru).
+   - Quick CTA `+ Tambah Produk`, indikator notifikasi pesanan baru/stok tipis, dan avatar admin + tombol keluar.
+3. **Alur & Fitur Tiap View Admin:**
+   - **Overview & Analytics:** Filter periode `7d / 30d / 90d`, 4 KPI cards (`Pendapatan`, `Total Pesanan`, `Conversion Rate`, `AOV`), `ConversionFunnelCard`, grafik tren order/pendapatan, Top Products, dan distribusi wilayah pengiriman.
+   - **Orders:** Filter tabs (`Semua`, `Pending`, `Perlu Diproses`, `Dikirim`, `Selesai`, `Expired`), tabel pesanan, `OrderDetailDrawer` dengan update status + input resi (otomatis tulis `order_events`), tombol `Buka WhatsApp Pelanggan` (`wa.me` pre-filled), dan modal/panel cetak **Invoice / Packing Slip** (`window.print()`).
+   - **Customers:** Tabel agregasi pelanggan dari `orders` + `profiles` (termasuk guest checkout, dikelompokkan per nomor WA/email/user) menampilkan total pesanan, total belanja (LTV), tanggal order terakhir, dan riwayat order pelanggan.
+   - **Products:** Tabel produk dengan **edit stok cepat inline** per varian + tombol `Edit` / `Duplikat` / `Hapus` / `Tambah Produk` yang membuka `ProductEditorSheet` lengkap (detail dasar, `material` & `care` selector, multi-image uploader/reorder/delete, variant builder warna+swatch hex/ukuran/SKU/harga/stok, dan live `ProductCard` preview).
+   - **Categories:** CRUD kategori (`name`, `slug`, `description`, `image_url`, `sort_order`, `is_active`).
+   - **Hero & Banners:** Sub-tab per slot (`Home Hero`, `Promo Banner`, `Category Tile`) dengan editor judul, subjudul/eyebrow, CTA, URL, gambar, jadwal `starts_at`/`ends_at`, urutan, dan status aktif.
+   - **Blog:** Daftar artikel + editor Markdown dengan live preview, status `draft` / `scheduled` / `published`, tanggal publikasi, cover, kategori, slug, SEO title/desc, dan produk terkait.
+   - **Settings:** Sub-tab `Toko & Pengiriman` (`free_shipping_threshold`, `exchange_policy_*`, kontak, map, adapter `ShippingProvider` D3), `FAQ`, dan `Users & Role` (tabel `profiles` untuk toggle role `user` ↔ `admin`).
+
+## 5. Data Model (Supabase / Postgres)
+
+```sql
+-- Katalog
+create table categories (
+  id uuid primary key default gen_random_uuid(),
+  slug text unique not null,
+  name text not null,
+  description text not null default '',
+  image_url text not null default '',
+  sort_order int not null default 0,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table products (
+  id uuid primary key default gen_random_uuid(),
+  category_id uuid references categories(id) on delete set null,
+  slug text unique not null,
+  name text not null,
+  collection_label text not null default '',
+  description text not null default '',
+  material text not null default '',
+  care text not null default '',
+  model_note text,
+  base_price int not null check (base_price >= 0),
+  compare_price int check (compare_price is null or compare_price >= 0),
+  weight_grams int not null default 300,
+  sold_count int not null default 0,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table product_images (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references products(id) on delete cascade,
+  url text not null,
+  alt text not null default '',
+  sort_order int not null default 0
+);
+
+create table product_variants (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references products(id) on delete cascade,
+  color_name text not null,
+  color_hex text not null,
+  size text not null,
+  sku text unique not null,
+  price int check (price is null or price >= 0),
+  stock int not null default 0 check (stock >= 0),
+  reserved int not null default 0 check (reserved >= 0)
+);
+
+create table size_charts (
+  id uuid primary key default gen_random_uuid(),
+  category_id uuid references categories(id) on delete cascade,
+  title text not null,
+  note text not null default '',
+  rows jsonb not null default '[]'::jsonb
+);
+
+create table reviews (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references products(id) on delete cascade,
+  order_item_id uuid,
+  author_name text not null,
+  verified boolean not null default true,
+  rating int not null check (rating between 1 and 5),
+  body text not null,
+  variant_label text not null default '',
+  status text not null default 'published' check (status in ('pending', 'published', 'hidden')),
+  created_at timestamptz not null default now()
+);
+
+-- Transaksi
+create table orders (
+  id uuid primary key default gen_random_uuid(),
+  order_no text unique not null,
+  user_id uuid references auth.users(id) on delete set null,
+  customer_name text not null,
+  customer_phone text not null,
+  shipping_address jsonb not null,
+  area_code text not null,
+  courier text not null,
+  service text not null,
+  estimated_arrival text not null default '',
+  shipping_cost int not null default 0,
+  free_shipping_applied boolean not null default false,
+  subtotal int not null,
+  total int not null,
+  status text not null,
+  payment_status text not null,
+  payment_method text not null,
+  payment_code text not null default '',
+  midtrans_order_id text unique not null,
+  expires_at timestamptz not null,
+  tracking_no text,
+  created_at timestamptz not null default now()
+);
+
+create table order_items (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references orders(id) on delete cascade,
+  variant_id uuid references product_variants(id) on delete set null,
+  name_snapshot text not null,
+  color_name text not null default '',
+  size text not null default '',
+  image_url text not null default '',
+  price_snapshot int not null,
+  qty int not null check (qty > 0)
+);
+
+create table order_events (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references orders(id) on delete cascade,
+  status text not null,
+  title text not null default '',
+  note text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table payment_events (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid references orders(id) on delete cascade,
+  idempotency_key text unique,
+  raw jsonb not null,
+  signature_ok boolean not null,
+  created_at timestamptz not null default now()
+);
+
+-- Pengguna
+create table profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text,
+  full_name text not null default '',
+  phone text not null default '',
+  role text not null default 'user' check (role in ('user', 'admin')),
+  created_at timestamptz not null default now()
+);
+
+create table addresses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  label text not null,
+  address jsonb not null,
+  is_default boolean not null default false
+);
+
+create table wishlists (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  product_id uuid not null references products(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, product_id)
+);
+
+-- Konten, Banner Slot & Pengaturan
+create table banners (
+  id uuid primary key default gen_random_uuid(),
+  slot text not null default 'promo' check (slot in ('hero', 'promo', 'category_tile')),
+  eyebrow text,
+  title text not null,
+  subtitle text not null default '',
+  image_url text not null,
+  cta_label text not null default '',
+  cta_url text not null default '/katalog',
+  metadata jsonb not null default '{}'::jsonb,
+  starts_at timestamptz,
+  ends_at timestamptz,
+  sort_order int not null default 0,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table posts (
+  id uuid primary key default gen_random_uuid(),
+  slug text unique not null,
+  title text not null,
+  excerpt text not null default '',
+  body_md text not null,
+  cover_url text not null default '',
+  category text not null default '',
+  status text not null default 'draft' check (status in ('draft', 'scheduled', 'published')),
+  published_at timestamptz,
+  meta_title text not null default '',
+  meta_desc text not null default '',
+  related_product_slugs text[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+
+create table faqs (
+  id uuid primary key default gen_random_uuid(),
+  question text not null,
+  answer text not null,
+  sort_order int not null default 0,
+  is_active boolean not null default true
+);
+
+create table site_settings (
+  key text primary key,
+  value jsonb not null
+);
+
+-- Analitik Funnel (tanpa PII — R21.3)
+create table analytics_events (
+  id uuid primary key default gen_random_uuid(),
+  event_name text not null,
+  payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+-- Indeks performa
+create index idx_products_category_active on products (category_id, is_active, created_at desc);
+create index idx_variants_product on product_variants (product_id);
+create index idx_orders_status_created on orders (status, created_at desc);
+create index idx_orders_phone on orders (customer_phone);
+create index idx_order_events_order on order_events (order_id, created_at desc);
+create index idx_banners_slot_active on banners (slot, is_active, sort_order);
+create index idx_posts_status_pub on posts (status, published_at desc);
+create index idx_analytics_event_created on analytics_events (event_name, created_at desc);
+```
+
+Status order: `pending_payment → paid → processing → shipped → delivered → completed`; cabang: `expired`, `cancelled`, `failed`, `exchange_requested` (opsional).
+
+Kunci `site_settings` standar:
+- `free_shipping`: `{ enabled: boolean, threshold: number }` (`D1`)
+- `exchange_policy`: `{ enabled: boolean, days: number, summary: string, terms: string }` (`D2`)
+- `contact`: `{ whatsapp: string, email: string, address: string, hours: string, mapEmbedUrl?: string }`
+- `shipping_provider`: `{ mode: 'mock' | 'biteship' | 'rajaongkir' }` (`D3`)
+
+## 6. API / Route Handlers
+
+| Route | Metode | Fungsi | Req |
+|---|---|---|---|
+| `/api/bootstrap` | GET | Muat kategori, produk, slot banner (`hero`/`promo`/`category_tile`), artikel, FAQ, settings | R1–R6, R17 |
+| `/api/shipping/areas?q=` | GET | Pencarian area 1 kolom | R10 |
+| `/api/shipping/rates` | POST | Tarif per layanan (area + berat) | R9, R10 |
+| `/api/cart/validate` | POST | Validasi stok & hitung ulang harga | R9, R10 |
+| `/api/orders` | POST | Buat order + reservasi stok + Snap token | R12 |
+| `/api/payments/notify` | POST | Webhook Midtrans (verifikasi signature, idempoten) | R12 |
+| `/api/orders/[no]/status` | GET | Status untuk polling/realtime (butuh no + WA) | R12, R13 |
+| `/api/track` | POST | Track order (no + WA, rate limited) | R13 |
+| `/api/recommendations` | GET | Rekomendasi (riwayat + fallback) | R5 |
+| `/api/analytics` | POST | Catat event funnel tanpa PII | R21 |
+| `/api/admin/overview?period=7d\|30d\|90d` | GET | KPI, funnel, tren, top products, wilayah, orders, produk, kategori, pelanggan, konten | R18, R21 |
+| `/api/admin/products` / `[id]` | POST / PATCH / DELETE | CRUD lengkap produk, gambar, & varian + inline stok | R18.3 |
+| `/api/admin/categories` / `[id]` | POST / PATCH / DELETE | CRUD kategori | R18.3 |
+| `/api/admin/orders/[id]` | PATCH | Update status + resi → tulis `order_events` | R18.2 |
+| `/api/admin/banners` / `[id]` | POST / PATCH / DELETE | Kelola slot `hero`, `promo`, `category_tile` | R1, R2, R4, R18.4 |
+| `/api/admin/posts` / `[id]` | POST / PATCH / DELETE | Kelola artikel Markdown (`draft`/`scheduled`/`published`) | R6.4, R18.4 |
+| `/api/admin/faqs` / `[id]` | POST / PATCH / DELETE | Kelola FAQ | R17.3, R18.4 |
+| `/api/admin/settings` | PATCH | Kelola `site_settings` (`D1–D3`, kontak) | R18.4 |
+| `/api/admin/users` / `[id]/role` | GET / PATCH | Lihat daftar user & ubah `profiles.role` (`user`/`admin`) | R18.4 |
+| `/api/admin/upload` | POST | Upload media tervalidasi (MIME & ukuran) ke Storage / folder media | R18.3 |
+
+Validasi skema (Zod) di semua handler; respon error seragam `{code, message, fields?}`.
+
+## 7. Alur Pembayaran
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant N as App Server
+  participant S as Supabase / Store
+  participant M as Midtrans
+  B->>N: POST /api/orders (cart, alamat, kurir)
+  N->>N: Hitung ulang harga + ongkir
+  N->>S: Buat order pending + reservasi stok
+  N->>M: Buat transaksi Snap
+  M-->>N: token / redirect_url
+  N-->>B: token
+  B->>M: Bayar (QRIS / VA / e-wallet)
+  M->>N: Webhook (signature_key)
+  N->>N: Verifikasi + idempoten
+  N->>S: order = paid, tulis order_events
+  S-->>B: Realtime / polling status → layar sukses
+```
+
+Expired: job terjadwal (Supabase cron / Vercel cron / sweeper server) melepas reservasi dan menandai `expired`. Webhook yang datang terlambat diproses idempoten.
+
+## 8. Persistensi Lokal (R11)
+
+Kunci `fazch:v1:*`, nilai JSON dengan `{version, updatedAt, data}`:
+
+| Kunci | Isi |
+|---|---|
+| `cart` | `[{variantId, qty}]` (harga selalu diambil ulang dari server) |
+| `wishlist` | `[productId]` |
+| `recent` | `[productId]` maks. 12 |
+| `checkout` | `{name, phone, areaCode, areaLabel, city, district, postalCode, streetAddress, shippingRateId, paymentMethod, remember}` |
+
+Aturan: tulis dengan debounce 500 ms; bungkus try/catch; skema usang → migrasi atau dibuang; tidak ada data pembayaran; tersedia aksi "Hapus data tersimpan". Merge saat login: gabungkan berdasarkan `variantId`/`productId`, ambil qty terbesar.
+
+## 9. Error Handling & Edge Case (R16)
+
+| Kondisi | Deteksi | UI | Pemulihan |
+|---|---|---|---|
+| EC-1 empty | list.length = 0 | EmptyState | CTA katalog |
+| EC-2 offline | `navigator.onLine` / fetch timeout > 8s | OfflineBanner | Draf lokal; auto-retry pada event `online`; tombol manual |
+| EC-3 expired/gagal | status webhook / `expires_at` | PaymentStatus expired | Buat ulang transaksi 1 ketukan; ganti metode |
+| EC-4 lokasi ditolak | Geolocation error | Toast ringan | Fokus ke AreaSearchInput |
+| EC-5 validasi | Skema Zod | Pesan inline | Pertahankan data; scroll ke error pertama |
+| EC-6 404 | `notFound()` | Halaman 404 | Back To Home + search |
+| EC-7 stok berubah | `/cart/validate` | Pesan per item | Kurangi/hapus, lanjut |
+| EC-8 area di luar jangkauan | Rate API kosong | Pesan + layanan lain | Pilih layanan reguler |
+
+## 10. Keamanan (R19)
+
+- **RLS default deny.** Kebijakan ringkas:
+  - `products/categories/banners/posts(published)/faqs`: `select` publik; tulis hanya `role='admin'`.
+  - `orders/order_items/order_events`: `select` untuk `user_id = auth.uid()` atau admin; **tamu mengakses lewat route server** (no. pesanan + WA), tidak langsung ke tabel.
+  - `profiles/addresses/wishlists`: hanya pemilik; admin baca/ubah `profiles.role` via service-guarded admin route dengan proteksi anti-self-demotion & anti-last-admin removal.
+  - `payment_events` & `analytics_events`: insert server/service role; select analitik hanya admin.
+- Admin = Supabase Auth + kolom `role` (atau password ter-hash `scrypt` berbasis `ADMIN_PASSWORD` env / first-run bootstrap pada mode Express); cek role di server dan di RLS. Tidak ada PIN hardcoded.
+- Secret di env server (`MIDTRANS_SERVER_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `ADMIN_PASSWORD`); `NEXT_PUBLIC_*` / `VITE_*` hanya untuk nilai publik.
+- Rate limit pada `/api/track`, `/api/orders`, login user, dan login admin. Header keamanan (`X-Content-Type-Options`, `Referrer-Policy`, CSP, HSTS).
+- Upload media: validasi MIME (`image/jpeg`, `image/png`, `image/webp`), ukuran maks (mis. 5 MB), sanitasi/generate nama file baru, simpan di Supabase Storage bucket publik-baca / admin-tulis (`product-media`, `editorial-media`).
+
+## 11. Performa & Aksesibilitas (R20)
+
+- RSC + ISR untuk katalog/blog/home di target Next.js; PDP revalidate saat stok berubah (on-demand).
+- `next/image` / `SafeImage` + `sizes` + `loading="lazy"`; font Urbanist & DM Sans dengan `display: swap`.
+- Skeleton memakai `--surface-placeholder`. Animasi ≤ 200 ms dan menghormati `prefers-reduced-motion`.
+- Semantik HTML, label form, `aria-live` untuk toast/timer/status, `aria-expanded` untuk accordion/dropdown, urutan fokus logis, kontras ≥ 4,5:1.
+
+## 12. Analytics (R21)
+
+Event dikirim lewat util tunggal `track(event, payload)` (`src/utils/analytics.ts`) tanpa data pribadi (strip key PII). Funnel utama yang dihitung: `view_item` → `add_to_cart` → `begin_checkout` → `payment_initiated` → `payment_success`. Abandonment = `begin_checkout` tanpa `payment_success`. Admin Overview menampilkan filter `7d / 30d / 90d`, KPI (Pendapatan, Total Pesanan, Conversion Rate, AOV), visualisasi funnel, tren harian, top products, dan distribusi wilayah.
+
+## 13. Strategi Pengujian
+
+| Level | Cakupan | Alat |
+|---|---|---|
+| Unit | Kalkulasi total/ongkir, validasi WA, migrasi skema lokal, rekomendasi, agregasi funnel/customer | Node test / Vitest |
+| Integrasi | Webhook idempoten, RLS (user A tidak bisa baca order user B), reservasi stok, upload validasi & role guard admin | Vitest + Supabase local / supertest |
+| E2E | Tamu: katalog → PDP → cart → checkout → bayar (sandbox) → track; wishlist; EC-2/3/5; Admin CRUD & order status | Playwright |
+| A11y | Axe pada halaman utama & admin, navigasi keyboard (`⌘K`, modal, focus ring) | axe + manual |
+| Uji pengguna nyata | 5 pengguna per putaran setelah staging siap, task = alur beli tamu | Moderated, skrip dari dokumen Phase 5 |
+
+Metrik uji pengguna (SEQ, SUS, TCR) hanya dilaporkan dari **sesi nyata**, bukan dari dokumen simulasi.
+
+## 14. Jejak Dokumen Design Thinking → Spec
+
+| Dari dokumen | Dipakai | Diubah / dibuang |
+|---|---|---|
+| 4 pilar friksi (pembayaran, ongkir, akun paksa, kepercayaan ukuran) | R9, R10, R12, R8.6–8.9 | Angka persentase dianggap hipotesis |
+| Express Guest Checkout | R10, R11 | Tidak butuh WA Magic Token di MVP |
+| Cart Drawer + progress free ongkir | R9 | Jadi dropdown/drawer di desktop |
+| 1-field address + localStorage | R10.3, R11 | — |
+| Dynamic QRIS & webhook | R12 | Lewat Midtrans Snap, bukan integrasi custom |
+| Fit Finder, return portal | R8.8–9, R13.6 | SHOULD/COULD; kebijakan tukar = D2 |
+| Plus/Delta Phase 5 (quick add-on, microcopy WA, toast salin, auto-retry, accordion kontras) | R5.6, R10.8, R12 (toast), R16 EC-2, Accordion | — |
+| FLUX Dashboard Reference | R18, R21 (shell collapsible, `⌘K`, KPI/funnel/trend/regional cards, order drawer) | Dibuang aksen biru/gradien SaaS & modul non-e-commerce (CRM, Mail, Chat, Files, Kanban, Dev Tools, Billing/Invoices terpisah) |
+| Bottom nav 4 tab, bottom sheet, token biru, 2 font weight | — | Dibuang (desktop-first, monokrom) |
+| Copy streetwear (Boxy Tee, Cargo Pants) | — | Diganti produk busana muslim pria/anak |

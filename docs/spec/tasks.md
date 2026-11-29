@@ -1,0 +1,141 @@
+# FAZCH — tasks.md
+
+Daftar tugas implementasi. Kerjakan berurutan per fase; satu tugas = satu prompt/PR kecil.
+Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos kriteria.
+
+**Definition of Done tiap tugas:** kode jalan, tipe/lint bersih (`tsc --noEmit`), test relevan lulus, tidak ada teks placeholder, sesuai token monokrom editorial di `design.md §2` (Urbanist + DM Sans, `#1F1F1F`–`#F5F5F5`, radius `0/8/16/pill`, motion ≤ 200ms).
+
+> **Status Basis Kode Saat Ini (Audit Stage 1):** Prototipe Vite 8 + React 19 + Tailwind CSS v4 + Express (`server.ts` + `data/fazch-store.json`) telah mengimplementasikan fondasi keamanan tanpa PIN hardcoded, format Rupiah/WA, `useLocalStore`, storefront dasar (Home, Katalog, PDP, Cart, Guest Checkout, Payment Sandbox, Track Order, Akun, Wishlist, Blog, Info Pages), dan Admin dasar. Tugas di bawah menandai status aktual dan merinci pekerjaan **Stage 2** (Storefront UI Polish, Banner Slot Manager, dan Admin Panel Monokrom terinspirasi FLUX) serta migrasi target produksi (Supabase/Next.js).
+
+---
+
+## Fase 0 — Fondasi & Keamanan (kerjakan dulu)
+
+- [x] 0.1 Audit repo awal: hapus PIN admin hardcoded dan secret dari kode; pindahkan ke env server (`ADMIN_PASSWORD`, `SESSION_SECRET`, `MIDTRANS_SERVER_KEY`, `SHIPPING_API_KEY`) — _R19.3, R18.1_
+- [ ] 0.2 Rotasi kunci Midtrans & Supabase produksi saat go-live; pastikan pemisahan `NEXT_PUBLIC_*` / `VITE_*` vs server-only env — _R19.3_
+- [ ] 0.3 Perbarui skema data & migrasi SQL sesuai `design.md §5` (termasuk `banners.slot` `'hero'|'promo'|'category_tile'`, `eyebrow`, `metadata`, `posts.status` `'scheduled'`, `analytics_events`, indeks) dan sinkronkan tipe `src/types/fazch.ts` + `src/server/seedData.ts` — _R1, R2, R4, R18, R19_
+- [ ] 0.4 Aktifkan RLS default-deny di Supabase + kebijakan per tabel & bucket Storage (`product-media`, `editorial-media`); tulis test RLS (user A ≠ order user B) — _R19.1–19.2_
+- [ ] 0.5 Setup Supabase Auth + kolom `profiles.role` (atau parity proteksi admin di `server.ts` & middleware `/admin`) — _R18.1_
+- [x] 0.6 Setup token CSS/Tailwind (`#1F1F1F`–`#F5F5F5`, status `#2E7D5B`/`#B26A00`/`#C62828`, product swatches) + font Urbanist & DM Sans — _R20, design §2_
+- [x] 0.7 Util `track()`, util format Rupiah (`Rp 125.000`), util validasi WA, schema Zod bersama — _R17.7, R10.7, R21_
+- [x] 0.8 Hook `useLocalStore` (versi skema `fazch:v1:*`, debounce, try/catch, migrasi, hapus data) + unit test `format.test.ts` — _R11_
+
+## Fase 1 — Komponen Dasar & Polish UI
+
+- [x] 1.1 Komponen dasar: `Button`, `Accordion`, `Toast`, `Modal`, `Skeleton`, `SafeImage` — _R20, design §3_
+- [x] 1.2 `EmptyState`, `OfflineBanner`, halaman `404` — _R16 (EC-1, EC-2, EC-6)_
+- [x] 1.3 `Header` (nav, search suggestion, wishlist, cart badge, dropdown Kategori & Akun, hamburger mobile) + `Footer` — _R1, R17.5_
+- [x] 1.4 `ProductCard` (cart, hover "Checkout" hitam, heart, sold-out, versi touch) — _R3_
+- [x] 1.5 `WishlistButton` dengan optimistic update + store lokal — _R3.4, R15_
+- [ ] 1.6 **Storefront UI Polish (Komponen & Token):** audit dan haluskan ritme spacing (`4..80`), radius (`0/8/16/pill`), garis pembatas `#E1E1E1`, hierarki tipografi **Urbanist + DM Sans**, fokus ring aksesibel, serta transisi ≤ 200ms (`prefers-reduced-motion`) pada `Header`, `Footer`, `ProductCard`, `CartPanel`, `Modal`, dan `TrustBand` — _R20.7–20.8, design §2_
+
+## Fase 2 — Katalog, Home & Banner Slot Dinamis
+
+- [x] 2.1 Halaman katalog: grid, filter (kategori/warna/ukuran/harga), sort, paginasi, state di URL — _R7_
+- [x] 2.2 Search suggestion (debounce ≤ 300 ms) — _R7.4_
+- [x] 2.3 Home dasar: hero + Latest Product + trust band + footer — _R1, R17_
+- [x] 2.4 CategoryTile Pria/Anak (label selalu tampil, hover halus) di bawah hero — _R2_
+- [x] 2.5 Seksi Promo Banner + jadwal + carousel auto-play pause on hover/focus — _R4_
+- [x] 2.6 Recommendation (riwayat dilihat + fallback terlaris) & "Produk Terkait" — _R5_
+- [x] 2.7 Seksi Blog di Home (3 artikel terbaru) — _R6.1_
+- [ ] 2.8 **Home Dinamis & Polish Editorial:** hubungkan Hero Home (`slot = 'hero'`) dan Category Tiles (`categories` / `slot = 'category_tile'`) agar 100% dikelola dari DB/Admin tanpa array hardcoded `HERO_SLIDES`; poles tampilan Home & Katalog untuk estetika luxury-minimalist monokrom — _R1.5, R2.7, R4.2, R20.7_
+
+## Fase 3 — PDP & Polish Halaman Storefront
+
+- [x] 3.1 Galeri, info produk, swatch warna, size chip (stok/sisa/habis), qty — _R8.1, R8.4–8.5_
+- [x] 3.2 CTA "Beli Langsung" dominan + "Keranjang" + validasi pilihan inline — _R8.2–8.3_
+- [x] 3.3 Panduan Ukuran (tabel teks, responsif) + data `size_charts` — _R8.7_
+- [x] 3.4 Badge kebijakan tukar ukuran dikontrol `site_settings.exchange_policy` — _R8.6, D2_
+- [x] 3.5 Review (distribusi + daftar + "Lihat Lebih Banyak"); disembunyikan bila belum ada ulasan nyata — _R8.10, D7_
+- [x] 3.6 Sticky action bar mobile — _R8.11_
+- [x] 3.7 Catat produk ke `recent` — _R5.2_
+- [ ] 3.8 **Storefront Polish (PDP, Checkout, Track Order, Blog, About, Kontak, 404):** samakan ritme editorial monokrom, kontras, galeri/thumbnail border, kartu summary checkout, timeline track order, tipografi baca `/blog/[slug]`, serta halaman `/tentang`, `/kontak`, `/privasi`, dan `404` — _R6, R8, R10, R13, R17, R20.7_
+
+## Fase 4 — Cart & Ongkir
+
+- [x] 4.1 CartContext + persistensi lokal + merge saat login — _R9.9, R11, R14.5_
+- [x] 4.2 `POST /api/cart/validate` (stok, harga server-side) — _R9.7, R19.6_
+- [x] 4.3 CartPanel (dropdown/drawer): item, qty, hapus, subtotal, empty state — _R9.1–9.2, R9.6, R9.8_
+- [x] 4.4 Adapter `ShippingProvider` + `/api/shipping/areas` & `/rates` (mock `IndonesiaShippingProvider`, siap swap ke Biteship/RajaOngkir) — _R9.3, R10.4, D3_
+- [x] 4.5 Pemilih tujuan + estimasi ongkir di CartPanel — _R9.3–9.4_
+- [x] 4.6 ShippingProgress (threshold dari `site_settings`) — _R9.5, D1_
+- [x] 4.7 Rekomendasi pelengkap di cart (quick add) — _R5.6_
+
+## Fase 5 — Checkout Tamu
+
+- [x] 5.1 Layout checkout 2 kolom + Order Summary (total identik dengan cart) — _R10.2, R9.10_
+- [x] 5.2 Form: nama, WA (+ microcopy privasi), validasi inline tanpa reset — _R10.6–10.8_
+- [x] 5.3 AreaSearchInput 1 kolom → isi kota/kecamatan/kode pos otomatis — _R10.3–10.4_
+- [x] 5.4 ShippingOption (tarif + tanggal tiba) + EC-8 fallback layanan — _R10.5, R16_
+- [x] 5.5 Draf checkout otomatis tersimpan & terisi saat kembali; "Ingat data saya"; "Hapus data tersimpan" — _R11.1–11.6_
+- [x] 5.6 Penanganan stok berubah saat checkout (EC-7) — _R10.9_
+- [x] 5.7 Prefill dari profil bila login — _R10.12_
+
+## Fase 6 — Pembayaran (Midtrans)
+
+- [x] 6.1 `POST /api/orders`: hitung ulang, buat order pending, reservasi stok, buat Snap token — _R12.1, R19.6_
+- [ ] 6.2 Integrasi Midtrans Snap riil di client (client key saja) melengkapi mode sandbox preview — _R12.2, R12.8_
+- [x] 6.3 `POST /api/payments/notify`: verifikasi signature, idempoten, update order + `order_events` — _R12.3, R19.4_
+- [x] 6.4 Halaman status pembayaran: polling/realtime, timer, auto-pindah ke sukses — _R12.4_
+- [x] 6.5 Expired/gagal: buat transaksi baru 1 ketukan, ganti metode, data tetap — _R12.5, R12.7, EC-3_
+- [x] 6.6 Sweeper/cron pelepas reservasi stok & penandaan `expired` — _R12.6_
+- [x] 6.7 Halaman sukses (no. pesanan, ringkasan, tautan Track Order) — _R12.9, R14.6_
+- [ ] 6.8 Uji end-to-end sandbox Midtrans riil: QRIS, VA, e-wallet, expired, gagal — _R12_
+
+## Fase 7 — Track Order & Akun
+
+- [x] 7.1 Track Order tamu (no. pesanan + WA), pesan generik saat gagal, rate limit — _R13.1–13.4_
+- [x] 7.2 Tampilan status 4 tahap + Track History — _R13.2_
+- [x] 7.3 Register/login (email+password) — _R14.1_
+- [x] 7.4 Profile + alamat (CRUD) — _R14.3_
+- [x] 7.5 Ubah Kata Sandi (validasi inline) — _R14.4_
+- [x] 7.6 My Wishlist (lokal untuk tamu, DB untuk login, merge) — _R15_
+- [x] 7.7 Daftar pesanan di akun — _R13.5_
+
+## Fase 8 — Blog, About, Kontak
+
+- [x] 8.1 `/blog` list + kategori + paginasi — _R6.2_
+- [x] 8.2 `/blog/[slug]` artikel + terkait + CTA produk + metadata SEO — _R6.3, R6.7_
+- [x] 8.3 About (alasan + FAQ dari DB) — _R17.2–17.3_
+- [x] 8.4 Kontak (info, WhatsApp, peta) — _R17.4_
+- [x] 8.5 Kebijakan Privasi (data lokal & WA) — _R19.9_
+
+## Fase 9 — Admin Panel Monokrom Terstruktur (Terinspirasi FLUX)
+
+- [ ] 9.1 **Admin Shell & Command Palette (`⌘K`):** layout sidebar kiri collapsible (*Overview*, *Commerce*, *Content*, *System*) + drawer mobile, sticky top bar dengan trigger `⌘K` Command Palette (pencarian cepat halaman, order, produk, pelanggan, & quick action), quick CTA `+ Tambah Produk`, indikator notifikasi (pesanan pending/perlu diproses & stok rendah), dan menu profil admin — **monokrom ketat** tanpa modul SaaS/DevTools/Finance terpisah — _R18.1, R18.4, design §2 & §4.10_
+- [ ] 9.2 **Overview & Analytics Dashboard:** pemilih periode `7d / 30d / 90d`, 4 kartu KPI (`Pendapatan`, `Total Pesanan`, `Conversion Rate`, `AOV`), visualisasi **Conversion Funnel** (`view_item → add_to_cart → begin_checkout → payment_success`), grafik tren pesanan/pendapatan, Top Products, dan distribusi wilayah pengiriman (tanpa PII) — _R21.1–21.3, design §3.2_
+- [ ] 9.3 **Orders Management & Printable Slip:** tab filter cepat (`Semua`, `Pending`, `Perlu Diproses`, `Dikirim`, `Selesai`, `Expired`), pencarian, drawer detail pesanan, update status + input resi (otomatis tulis `order_events`), tampilan **Invoice / Packing Slip siap cetak** (`@media print`) di dalam detail pesanan, dan tombol **"Buka WhatsApp Pelanggan"** (`wa.me` pre-filled) — _R18.2, R18.5–18.7_
+- [ ] 9.4 **Customers View:** halaman daftar pelanggan teragregasi dari `orders` + `profiles` (mendukung guest checkout via nomor WA/email/user) menampilkan jumlah pesanan, total belanja (LTV), tanggal order terakhir, dan panel detail riwayat pesanan pelanggan — _R18.8_
+- [ ] 9.5 **Full Product & Variant Editor + Upload Media:** CRUD produk (create, edit, active/draft, delete), info dasar (`name`, `slug`, `category`, `collection_label`, `base_price`, `compare_price`, `weight_grams`, `model_note`), deskripsi, selector/kolom `material` & `care`, **multi-image upload/reorder/delete** tervalidasi MIME & ukuran file (`/api/admin/upload` / Supabase Storage), **variant builder** (nama warna + swatch hex picker, ukuran, SKU, harga override, stok), **edit stok cepat inline** di tabel produk, dan **live `ProductCard` preview** — _R18.9–18.11, R18.4_
+- [ ] 9.6 **Categories Management:** CRUD kategori (`slug`, `name`, `description`, `image_url`, `sort_order`, `is_active`) — _R18.12_
+- [ ] 9.7 **Hero & Banner Slot Manager:** editor per `slot` (`hero` | `promo` | `category_tile`) untuk mengelola **Home Hero** (gambar, eyebrow, headline, subheadline, CTA, urutan), **Promo Banners** (jadwal `starts_at`/`ends_at`, urutan carousel, toggle aktif), dan **Category Tile images** (Pria/Anak) tanpa perubahan kode — _R1.5, R2.7, R4.2, R18.13_
+- [ ] 9.8 **Blog Markdown Editor:** CRUD artikel lengkap dengan editor Markdown + pratinjau, status `draft` / `scheduled` / `published`, jadwal terbit, cover upload/pilih, kategori, slug, excerpt, `meta_title`, `meta_desc`, dan produk terkait — _R6.4–6.5, R18.14_
+- [ ] 9.9 **Settings, FAQ & Users Role:** kelola `site_settings` (`free_shipping_threshold`, `free_shipping_enabled`, `exchange_policy_*`, kontak WA/email/alamat/jam/peta, default `ShippingProvider` adapter `D3`), FAQ CRUD (tambah/edit/urut/aktif/hapus), dan tab **Users / Admin Role** untuk melihat & mengubah `profiles.role` (`user` ↔ `admin`) dengan proteksi admin terakhir — _R17.3, R18.15, D1–D3_
+
+## Fase 10 — Kualitas & Rilis
+
+- [ ] 10.1 Verifikasi analytics funnel end-to-end & pastikan nol PII di `analytics_events` dan log server — _R21.3, R19.8_
+- [ ] 10.2 Audit a11y (axe + navigasi keyboard `⌘K`, drawer, modal, fokus ring, kontras token) — _R20.2, R20.5_
+- [ ] 10.3 Optimasi performa Home & PDP (LCP ≤ 2,5s, CLS ≤ 0,1, INP ≤ 200ms) — _R20.4_
+- [ ] 10.4 Sapu konten: pastikan nol placeholder (lorem, email dummy, `125.000.00,-`, teks rusak) di seluruh UI & seed — _R17.6_
+- [ ] 10.5 Suite test unit + integrasi + E2E Playwright (alur tamu, wishlist, EC-2/3/5, Admin CRUD & cetak slip) — _design §13_
+- [ ] 10.6 Uji pengguna nyata (5 orang) di staging; catat SEQ/SUS/TCR dari sesi nyata — _design §13_
+- [ ] 10.7 Tinjau Open Decisions D1–D7 dengan klien; kunci keputusan di `site_settings` — _requirements, Open Decisions_
+- [ ] 10.8 Go-live checklist: env produksi, migrasi Supabase, domain, webhook URL Midtrans, backup DB, monitoring error — _R19_
+
+## Pasca-MVP (Backlog)
+
+- [ ] P1 Notifikasi WhatsApp otomatis (faktur, resi) — _R12.9, D4_
+- [ ] P2 Fit Finder TB/BB — _R8.9_
+- [ ] P3 Portal tukar ukuran mandiri — _R13.6, D2_
+- [ ] P4 Kategori "Couple Ayah & Anak" — _R2.6_
+- [ ] P5 Notifikasi stok kembali untuk wishlist — _R15.3_
+- [ ] P6 Integrasi live tarif Biteship / RajaOngkir pada adapter `ShippingProvider` — _D3_
+
+---
+
+### Urutan prioritas ringkas Stage 2
+1. **Skema & Slot Backend (`0.3`, `9.1–9.7` API)** — dukung `banners.slot`, upload media, CRUD penuh, dan analitik periode di `server.ts` + `store.ts` + `seedData.ts`.
+2. **Storefront UI Polish (`1.6`, `2.8`, `3.8`)** — hubungkan Hero & Category Tile dinamis dari DB dan poles estetika monokrom editorial di seluruh halaman storefront.
+3. **Admin Panel Monokrom FLUX-inspired (`9.1–9.9`)** — bangun shell collapsible, `⌘K`, Overview Analytics, Orders + Invoice/WA, Customers, Product/Variant Editor + Live Preview, Categories, Banner Slot Manager, Blog Editor, dan Settings/Users.
+4. **Verifikasi (`10.1–10.5`)** — `tsc --noEmit`, build Vite, unit/API tests, dan inspeksi visual.
