@@ -20,13 +20,13 @@
 
 ---
 
-## R1 — Navigasi & Hero Home [MUST]
-**User story:** Sebagai pengunjung, saya ingin langsung paham FAZCH menjual apa dan bisa menuju koleksi dengan cepat.
+## R1 — Navigasi, Announcement Bar & Hero Home [MUST]
+**User story:** Sebagai pengunjung, saya ingin langsung paham FAZCH menjual apa, melihat promo/ongkir gratis aktif, dan bisa menuju koleksi dengan cepat.
 
-1. WHEN halaman Home dimuat THEN sistem SHALL menampilkan header (logo, Home, About, Kontak Kami, Kategori, search, wishlist, cart dengan badge jumlah, akun) dan hero editorial dengan headline, subheadline, gambar, serta CTA utama (mis. "Belanja Sekarang").
-2. WHEN pengunjung membuka menu Kategori THEN sistem SHALL menampilkan kategori aktif (seperti "Muslim Pria" dan "Muslim Anak") beserta jumlah produk.
+1. WHEN halaman Home dimuat THEN sistem SHALL menampilkan Announcement Bar tipis (`#1F1F1F`) di atas header yang membaca teks pengumuman dinamis dari `site_settings` (`announcement_text`) atau otomatis dari ambang free ongkir aktif (`D1`), diikuti header (logo, Home, Mega Menu *Belanja*, About, Kontak Kami, Blog, search, wishlist, cart dengan badge jumlah, akun) dan hero editorial dengan headline, subheadline, gambar, serta CTA utama (mis. "Belanja Sekarang").
+2. WHEN pengunjung membuka Mega Menu *Belanja* THEN sistem SHALL menampilkan tautan kurasi (*Terlaris*, *Terbaru*, *Semua Produk*, *Muslim Pria*, *Muslim Anak*, *Koleksi per Momen*) beserta 2 kartu pratinjau produk unggulan secara dinamis.
 3. WHEN pengunjung menekan CTA hero THEN sistem SHALL membawa ke URL tujuan hero (default halaman katalog semua produk).
-4. WHILE viewport ≤ 768px THEN sistem SHALL mengganti nav tengah dengan menu hamburger; cart, search, dan wishlist tetap terlihat dengan area sentuh ≥ 44×44 px.
+4. WHILE viewport ≤ 768px THEN sistem SHALL mengganti nav tengah dengan menu hamburger (berisi navigasi utama & kategori); cart, search, dan wishlist tetap terlihat dengan area sentuh ≥ 44×44 px.
 5. WHEN data slot hero (`banners` dengan `slot = 'hero'`) tersedia dan aktif THEN Home SHALL merender slide hero dari database secara dinamis (termasuk dukungan multi-slide & pause saat hover/focus) tanpa memerlukan perubahan kode.
 
 ## R2 — Kartu Kategori Pria / Anak (di bawah hero) [MUST]
@@ -40,16 +40,17 @@
 6. WHERE kategori "Couple Ayah & Anak" diaktifkan di admin THEN sistem SHALL menampilkan kartu ketiga. [COULD]
 7. WHEN admin memperbarui gambar atau metadata pada `categories` atau `banners` dengan `slot = 'category_tile'` THEN sistem SHALL memperbarui gambar kartu kategori di Home tanpa perubahan kode.
 
-## R3 — Product Card: Cart, Quick Checkout, Wishlist [MUST]
-**User story:** Sebagai pembeli, saya ingin menyimpan atau membeli produk langsung dari daftar produk.
+## R3 — Product Card: Interaksi Swatch, Cart, Quick Checkout, Wishlist [MUST]
+**User story:** Sebagai pembeli, saya ingin mencoba pilihan warna langsung di kartu produk, menyimpan, atau membeli produk dari daftar produk.
 
-1. Setiap product card SHALL menampilkan gambar studio berasio seragam, label koleksi, nama, harga (format `Rp 125.000`), swatch warna produk (jika ada), ikon keranjang, dan ikon hati (wishlist).
-2. WHEN kursor berada di atas card (perangkat hover) THEN sistem SHALL menampilkan tombol popup hitam "Checkout".
-3. WHERE perangkat touch THEN tombol aksi SHALL selalu terlihat dalam bentuk ikon (tanpa hover).
-4. WHEN ikon hati ditekan THEN sistem SHALL menambah/menghapus produk dari wishlist, mengubah ikon (outline ↔ terisi), dan menampilkan toast singkat tanpa reload halaman.
-5. WHEN ikon keranjang atau tombol Checkout ditekan pada produk dengan banyak varian THEN sistem SHALL membuka pemilih varian (warna + ukuran) sebelum menambahkan.
-6. WHEN stok semua varian = 0 THEN card SHALL menampilkan label "Habis" dan menonaktifkan tombol beli.
-7. Area sentuh setiap ikon SHALL ≥ 44×44 px.
+1. Setiap product card SHALL menampilkan gambar studio berasio seragam, label koleksi, nama, harga (format `Rp 125.000`), swatch warna produk interaktif (jika ada), ikon keranjang, dan ikon hati (wishlist).
+2. WHEN pengguna menekan dot swatch warna pada `ProductCard` THEN sistem SHALL memperbarui pratinjau/pilihan warna aktif pada kartu dan membawa pilihan warna tersebut saat membuka pemilih varian atau quick checkout.
+3. WHEN kursor berada di atas card (perangkat hover) THEN sistem SHALL menampilkan tombol popup hitam "Checkout".
+4. WHERE perangkat touch THEN tombol aksi SHALL selalu terlihat dalam bentuk ikon (tanpa hover).
+5. WHEN ikon hati ditekan THEN sistem SHALL menambah/menghapus produk dari wishlist, mengubah ikon (outline ↔ terisi), dan menampilkan toast singkat tanpa reload halaman.
+6. WHEN ikon keranjang atau tombol Checkout ditekan pada produk dengan banyak varian THEN sistem SHALL membuka pemilih varian (warna + ukuran) sebelum menambahkan.
+7. WHEN stok semua varian = 0 THEN card SHALL menampilkan label "Habis" dan menonaktifkan tombol beli.
+8. Area sentuh setiap ikon SHALL ≥ 44×44 px.
 
 ## R4 — In-Page Promotional Banner & Slot Manager [MUST]
 **User story:** Sebagai pemilik toko, saya ingin menampilkan promo dan mengelola visual hero serta tile kategori di Home tanpa mengubah kode.
@@ -61,15 +62,16 @@
 5. WHEN lebih dari satu banner aktif pada slot yang sama THEN sistem SHALL menampilkan carousel dengan kontrol manual dan auto-play yang bisa dihentikan (pause on hover/focus) serta menghormati `prefers-reduced-motion`.
 6. WHEN banner ditekan THEN sistem SHALL mencatat event `promo_banner_click`.
 
-## R5 — Recommendation [SHOULD → MVP sederhana]
-**User story:** Sebagai pengunjung, saya ingin melihat produk yang relevan tanpa mencari.
+## R5 — Recommendation, Value & Material Split, Occasion Tabs, Bundle & Lookbook [MUST/SHOULD]
+**User story:** Sebagai pengunjung, saya ingin memahami kualitas bahan FAZCH, menyaring koleksi sesuai momen pemakaian, merakit paket hemat Ayah & Anak, dan berbelanja langsung dari inspirasi lookbook.
 
-1. WHEN Home dimuat THEN sistem SHALL menampilkan seksi "Rekomendasi" (maks. 6 produk).
-2. WHEN ada riwayat "terakhir dilihat" di perangkat THEN sistem SHALL memprioritaskan produk sekategori dengan yang terakhir dilihat.
-3. WHEN tidak ada riwayat THEN sistem SHALL menampilkan produk terlaris (fallback).
-4. WHEN PDP dibuka THEN sistem SHALL menampilkan "Produk Terkait" (sekategori, bukan produk yang sedang dibuka).
-5. WHEN produk di keranjang THEN sistem SHALL tidak merekomendasikan produk yang sama.
-6. Rekomendasi di Cart SHALL memprioritaskan produk harga rendah yang membantu menutup selisih free ongkir (lihat R9). [SHOULD]
+1. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Value & Material Craftsmanship** (2 kolom editorial: visual studio + keunggulan bahan/jahitan yang dikelola dari `site_settings.materialHighlight`, tanpa teks placeholder). [MUST]
+2. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Koleksi per Momen** dengan tab filter (`Harian`, `Shalat & Kajian`, `Formal / Hari Raya`, `Ayah & Anak`) berdasarkan tag `Product.occasions` tanpa full page reload. [MUST]
+3. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Bundle Ayah & Anak / Paket Hemat** yang memungkinkan pembeli memilih varian warna/ukuran tiap item dalam paket, melihat harga normal vs harga paket serta nominal hemat (`Rp`), dan menambahkan seluruh item paket ke keranjang dalam 1 klik dengan perhitungan ulang diskon di server (`R19.6`). [MUST]
+4. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Lookbook ("Shop the Look")** berisi 3–4 foto editorial terkurasi; WHEN kartu look ditekan THEN sistem SHALL membuka drawer/modal monokrom "Shop the Look" berisi daftar produk yang di-tag pada foto tersebut lengkap dengan pemilih varian langsung & tombol Tambah ke Keranjang / Beli Langsung. [MUST]
+5. WHEN PDP dibuka THEN sistem SHALL menampilkan "Produk Terkait" (sekategori, bukan produk yang sedang dibuka). [MUST]
+6. WHEN produk di keranjang THEN rekomendasi di PDP/Home SHALL tidak memprioritaskan produk yang sama. [SHOULD]
+7. Rekomendasi di Cart SHALL memprioritaskan produk harga rendah yang membantu menutup selisih free ongkir (lihat R9). [SHOULD]
 
 ## R6 — Blog [SHOULD]
 **User story:** Sebagai pengunjung, saya ingin membaca konten (tips styling, perawatan bahan, panduan ukuran). Sebagai pemilik, saya ingin konten membantu SEO.
@@ -83,7 +85,7 @@
 7. Setiap artikel SHALL memiliki metadata SEO (title, description, OG image).
 
 ## R7 — Katalog, Filter, Search [MUST]
-1. Halaman kategori (Muslim Pria / Muslim Anak / Semua) SHALL menampilkan grid produk, filter (kategori, warna, ukuran, harga) dan urutan (Paling Populer, Paling Murah, Paling Mahal).
+1. Halaman kategori (Muslim Pria / Muslim Anak / Semua) SHALL menampilkan grid produk, filter (kategori, momen pemakaian `harian`/`shalat`/`formal`/`couple`, warna, ukuran, harga) dan urutan (Paling Populer, Terbaru, Paling Murah, Paling Mahal).
 2. WHEN filter/urutan diubah THEN sistem SHALL memperbarui hasil tanpa reload penuh dan mencerminkan state di URL (shareable).
 3. Paginasi SHALL tersedia (Kembali, 1 2 3 …, Selanjutnya).
 4. WHEN pengunjung mengetik ≥ 2 karakter di search THEN sistem SHALL menampilkan saran produk (debounce ≤ 300 ms).
@@ -215,16 +217,18 @@ Setiap layar/modal SHALL memiliki jalur keluar (tutup, kembali, atau batal).
 7. Di dalam detail pesanan SHALL tersedia tampilan **Invoice / Packing Slip siap cetak** (`@media print` bersih, tanpa menu Invoices terpisah di sidebar) dan tombol **"Buka WhatsApp Pelanggan"** (`https://wa.me/...`) dengan template pesan otomatis berisi nomor pesanan, status, dan resi.
 8. Halaman **Customers** SHALL menampilkan daftar pelanggan teragregasi dari `orders` dan `profiles` (dikelompokkan berdasarkan user ID / nomor WhatsApp / email) yang menampilkan jumlah pesanan, total belanja (LTV), dan tanggal pesanan terakhir — mendukung pembeli tamu (`R10`).
 
-### 18.3 Manajemen Produk, Varian, Kategori & Media
-9. Admin SHALL dapat membuat, mengedit, mengaktifkan/menonaktifkan (`draft`/`active`), dan menghapus produk lengkap dengan info dasar (`name`, `slug`, `category_id`, `collection_label`, `base_price`, `compare_price`, `weight_grams`, `model_note`), deskripsi, pemilih/kolom **bahan (`material`)** dan **instruksi perawatan (`care`)**.
+### 18.3 Manajemen Produk, Varian, Kategori, Bundle & Media
+9. Admin SHALL dapat membuat, mengedit, mengaktifkan/menonaktifkan (`draft`/`active`), dan menghapus produk lengkap dengan info dasar (`name`, `slug`, `category_id`, `collection_label`, `occasions` multi-select `harian`/`shalat`/`formal`/`couple`, `base_price`, `compare_price`, `weight_grams`, `model_note`), deskripsi, pemilih/kolom **bahan (`material`)** dan **instruksi perawatan (`care`)**.
 10. Editor produk SHALL menyediakan **multi-image upload / reorder / delete** dengan validasi tipe MIME (`image/jpeg`, `image/png`, `image/webp`) dan batas ukuran file menuju Supabase Storage (atau penyimpanan media server), **variant builder** (nama warna + swatch color picker, ukuran, SKU, harga override opsional, stok), serta **pratinjau langsung `ProductCard`** yang diperbarui real-time saat form diedit.
 11. Daftar produk SHALL mendukung **edit stok cepat secara inline** per varian.
 12. Halaman **Categories** SHALL menyediakan CRUD kategori (`slug`, `name`, `description`, `image_url`, `sort_order`, `is_active`).
+13. Halaman **Bundles** (di bawah grup *Commerce* & `⌘K` Palette) SHALL menyediakan CRUD paket hemat (`title`, `slug`, `subtitle`, `description`, `image_url`, daftar produk & qty, pilihan `discount_percent` atau `bundle_price`, pratinjau nominal hemat, `sort_order`, `is_active`).
 
-### 18.4 Hero & Banner Slot Manager, Blog, FAQ & Pengaturan
-13. Halaman **Hero & Banners** SHALL mengelola tabel `banners` berdasarkan `slot` (`hero` | `promo` | `category_tile`) sehingga admin dapat mengubah gambar, headline, subheadline, CTA label & URL pada **Home Hero**, **Promo Banners** (jadwal `starts_at`/`ends_at`, urutan carousel, toggle aktif), dan **Category Tile images** (Pria/Anak) tanpa perubahan kode.
-14. Halaman **Blog** SHALL menyediakan editor Markdown (status `draft` / `scheduled` / `published`, tanggal terbit, cover upload/pilih, kategori, slug, excerpt, `meta_title`, `meta_desc`, produk terkait).
-15. Halaman **Settings** SHALL mengelola FAQ CRUD dan `site_settings` (`free_shipping_threshold`, `free_shipping_enabled`, `exchange_policy_*`, kontak WA/email/alamat/jam/peta, adapter penyedia ongkir default `D3`), serta tab ringan **Users / Admin Role** untuk melihat dan mengatur `profiles.role` (`user` ↔ `admin`) dengan proteksi agar admin terakhir tidak dapat menurunkan perannya sendiri.
+### 18.4 Hero & Banner Slot Manager, Lookbook, Blog, FAQ & Pengaturan
+14. Halaman **Hero & Banners** SHALL mengelola tabel `banners` berdasarkan `slot` (`hero` | `promo` | `category_tile`) sehingga admin dapat mengubah gambar, headline, subheadline, CTA label & URL pada **Home Hero**, **Promo Banners** (jadwal `starts_at`/`ends_at`, urutan carousel, toggle aktif), dan **Category Tile images** (Pria/Anak) tanpa perubahan kode.
+15. Halaman **Lookbook** (di bawah grup *Content* & `⌘K` Palette) SHALL menyediakan CRUD entri lookbook editorial (`title`, `caption`, `image_url`, tagging multi-produk `product_ids`, `sort_order`, `is_active`).
+16. Halaman **Blog** SHALL menyediakan editor Markdown (status `draft` / `scheduled` / `published`, tanggal terbit, cover upload/pilih, kategori, slug, excerpt, `meta_title`, `meta_desc`, produk terkait).
+17. Halaman **Settings** SHALL mengelola FAQ CRUD dan `site_settings` (`free_shipping_threshold`, `free_shipping_enabled`, `announcement_text`, `material_highlight`, `exchange_policy_*`, kontak WA/email/alamat/jam/peta, adapter penyedia ongkir default `D3`), serta tab ringan **Users / Admin Role** untuk melihat dan mengatur `profiles.role` (`user` ↔ `admin`) dengan proteksi agar admin terakhir tidak dapat menurunkan perannya sendiri.
 
 ## R19 — Keamanan & Privasi [MUST]
 1. Semua tabel SHALL memakai Row Level Security; kebijakan default adalah menolak.

@@ -82,13 +82,18 @@ Hero 404 (124 px) khusus halaman 404. Letter-spacing `0.02em` pada judul (sesuai
 
 | Komponen | Req | Varian / state | Catatan |
 |---|---|---|---|
-| `Header` | R1 | default, scrolled, mobile | Cart badge, dropdown Kategori & Akun, search suggestion |
-| `CartPanel` | R9 | empty, loading, filled, error | Dropdown/drawer desktop, full drawer mobile |
+| `AnnouncementBar` | R1.1 | default, dismissed | Bar tipis `#1F1F1F` di atas header; baca `site_settings.announcementText` atau fallback ambang free ongkir `D1` |
+| `Header` | R1 | default, scrolled, mobile, mega-menu | Mega Menu *Belanja* (Terlaris, Terbaru, Semua Produk, Muslim Pria, Muslim Anak, Momen + 2 kartu pratinjau produk), cart badge, akun, search suggestion |
+| `CartPanel` | R9 | empty, loading, filled, error | Dropdown/drawer desktop, full drawer mobile; tampilkan rincian potongan bundle otomatis (`R5.3`, `R19.6`) |
 | `CategoryTile` | R2 | default, hover, focus | Label selalu tampil di atas scrim bawah; gambar dari DB (`categories` / `banners.slot='category_tile'`) |
-| `ProductCard` | R3 | default, hover(quick checkout), wishlisted, sold-out, loading | Ikon cart + heart (≥ 44×44px), popup hitam "Checkout", juga dipakai untuk live preview di Admin |
+| `ProductCard` | R3 | default, swatch-selected, hover(quick checkout), wishlisted, sold-out, loading | Swatch warna interaktif langsung di kartu, ikon cart + heart (≥ 44×44px), popup hitam "Checkout", juga dipakai untuk live preview di Admin |
+| `MaterialCraftsmanshipSplit` | R5.1 | editorial split | 2-kolom keunggulan bahan & jahitan FAZCH dari `site_settings.materialHighlight` |
+| `OccasionTabsSection` | R5.2 | `harian`, `shalat`, `formal`, `couple` | Tab filter tanpa reload penuh berdasarkan `Product.occasions` |
+| `BundleBuilderSection` | R5.3 | single, multi-bundle | Pilih warna/ukuran tiap item bundle, tampilkan harga paket & hemat (`Rp`), 1-klik tambah ke keranjang + kalkulasi server-side |
+| `LookbookSection` / `LookbookDrawer` | R5.4 | grid, drawer/modal open | Grid 3–4 foto editorial lookbook; klik look membuka drawer/modal "Shop the Look" dengan pemilihan varian & Add to Cart / Beli Langsung |
 | `WishlistButton` | R3, R15 | off, on, pending | Optimistic update |
 | `PromoBanner` | R4 | single, carousel | Jadwal & slot dari DB (`slot = 'promo'`) |
-| `RecommendationRow` | R5 | personalized, fallback | Maks. 6 |
+| `RecommendationRow` | R5 | personalized, fallback | Maks. 6 (dipakai di PDP Produk Terkait / Home) |
 | `BlogCard` | R6 | default | Thumbnail, kategori, tanggal |
 | `FilterBar` / `SortSelect` | R7 | default, active | State di URL |
 | `Swatch` / `SizeChip` | R8 | default, selected, disabled(sold out), error | Tercoret bila habis |
@@ -117,23 +122,25 @@ Tombol: **primary** = hitam `#1F1F1F` teks `#FAFAFA` pill; **secondary** = outli
 | `RegionalDistributionCard` | R21.2 | Daftar progress bar distribusi kota/provinsi pesanan (dari `orders.shipping_address`) tanpa PII |
 | `OrderDetailDrawer` | R18.2 | Detail item, alamat, status, form update status & resi (tulis `order_events`), tombol "Buka WhatsApp Pelanggan" (`wa.me`), dan pemicu cetak Invoice/Packing Slip |
 | `PrintableInvoiceSlip` | R18.2 | Tampilan faktur & packing slip monokrom dengan `@media print` langsung di dalam detail pesanan |
-| `ProductEditorSheet` | R18.3 | Editor lengkap produk: info dasar, deskripsi, selector `material` & `care`, multi-image uploader (validasi MIME/size + reorder/delete), variant builder (warna + swatch hex picker, ukuran, SKU, harga override, stok), dan live `ProductCard` preview |
+| `ProductEditorSheet` | R18.3 | Editor lengkap produk: info dasar, multi-select `occasions` (`harian`/`shalat`/`formal`/`couple`), deskripsi, selector `material` & `care`, multi-image uploader (validasi MIME/size + reorder/delete), variant builder (warna + swatch hex picker, ukuran, SKU, harga override, stok), dan live `ProductCard` preview |
+| `AdminBundles` | R18.3 | CRUD Bundle Ayah & Anak / Paket Hemat: pilih produk & qty, atur diskon `%` atau `bundlePrice`, pratinjau nominal hemat (`Rp`), gambar, urutan, status aktif |
+| `AdminLookbook` | R18.4 | CRUD Lookbook editorial: upload/URL foto, judul, caption, multi-tag produk, urutan, status aktif |
 | `BannerSlotManager` | R1, R2, R4, R18.4 | Editor terpadu per `slot` (`hero`, `promo`, `category_tile`) dengan jadwal `starts_at`/`ends_at`, urutan, gambar, dan toggle aktif |
 | `MarkdownPostEditor` | R6.4, R18.4 | Editor Markdown 2-kolom (tulis + pratinjau), status `draft` / `scheduled` / `published`, cover, SEO metadata |
 
 ## 4. Spesifikasi Halaman
 
-### 4.1 Home (R1–R6, R17)
-Urutan seksi:
-1. Header (sticky frosted white `#FFFFFF/95`, border `#EEEEEE`)
-2. Hero editorial (`slot = 'hero'` dari DB dengan fallback aman: foto studio model bersih tanpa teks menutup wajah, eyebrow, headline `display`, subheadline, pill CTA "Belanja Sekarang" + link sekunder "Lacak Pesanan", indikator slide minimal)
-3. **Category tiles** Pria / Anak (`R2` — rasio 4:3, scrim bawah kontras, label + "Lihat Koleksi →" selalu tampil; sumber gambar dapat dikelola dari `categories` / `banners.slot = 'category_tile'`)
-4. Latest Product (grid 3 kolom desktop, 2 mobile, spacing konsisten + tombol `MORE →` & `LEBIH BANYAK`)
-5. **Promo banner** (`R4`, `slot = 'promo'`, kondisional sesuai jadwal, carousel bila > 1)
-6. **Recommendation** (`R5`, riwayat lokal atau fallback terlaris)
-7. **Blog** — 3 artikel terbaru (`R6`, permukaan `#F5F5F5`)
-8. Trust band (`#1F1F1F` kontras tinggi — Check Ekspedisi, Dikirim dalam 24 Jam, Amanah)
-9. Footer + newsletter
+### 4.1 Home (R1–R6, R17 — Alur 8 Blok Terinspirasi Athora, Monokrom Ketat)
+Urutan seksi (dioptimalkan untuk LCP mobile ≤ 2,5s):
+- **Top Chrome:** `AnnouncementBar` tipis `#1F1F1F` (`site_settings.announcementText` / ambang free ongkir `D1`) + `Header` (sticky frosted white `#FFFFFF/95`, border `#EEEEEE`, Mega Menu *Belanja* + 2 featured product preview cards)
+1. **Blok 1 — Editorial Hero (`slot = 'hero'`):** dari DB dengan fallback aman: foto studio model bersih tanpa teks menutup wajah, eyebrow, headline `display`, subheadline, pill CTA "Belanja Sekarang" + link sekunder "Lacak Pesanan", indikator slide minimal.
+2. **Blok 2 — Shop by Category (`slot = 'category_tile'`):** Pria / Anak / opsional Couple (`R2` — rasio 4:3, scrim bawah kontras, label + "Lihat Koleksi →" selalu tampil).
+3. **Blok 3 — Produk Terbaru:** grid 3 kolom desktop, 2 mobile (`ProductCard` dengan swatch warna interaktif langsung di kartu + tombol `MORE →` & `LEBIH BANYAK`).
+4. **Blok 4 — Value & Material Craftsmanship Split:** seksi editorial 2 kolom menyorot kualitas kain & jahitan FAZCH (dikelola via `site_settings.materialHighlight`, nol teks dummy).
+5. **Blok 5 — Koleksi per Momen & Promo Banner:** tab filter momen (`Harian`, `Shalat & Kajian`, `Formal / Hari Raya`, `Ayah & Anak`) berdasarkan `Product.occasions` tanpa reload penuh, diikuti **Promo banner** (`R4`, `slot = 'promo'`, kondisional sesuai jadwal, carousel bila > 1).
+6. **Blok 6 — Bundle Ayah & Anak / Paket Hemat (`Bundle`):** daftar paket hemat dengan pemilih warna/ukuran per item, tampilan harga normal vs paket & hemat `Rp`, serta 1-klik tambah seluruh item ke keranjang dengan perhitungan diskon ulang di server (`R19.6`).
+7. **Blok 7 — Lookbook / "Shop the Look" (`Lookbook`):** grid 3–4 foto lookbook editorial; klik look membuka drawer/modal monokrom "Shop the Look" untuk memilih varian dan menambahkan produk yang di-tag langsung ke keranjang / beli langsung.
+8. **Blok 8 — Ulasan Terverifikasi (`D7` kondisional), Jurnal & Panduan (`Blog` 3 artikel `R6`), Trust Band (`R17`), & Footer (`R17.5`):** ulasan hanya tampil bila ada ulasan terverifikasi (`D7`), 3 artikel terbaru di permukaan `#F5F5F5`, Trust band `#1F1F1F` (Check Ekspedisi, Dikirim dalam 24 Jam, Amanah), dan Footer + newsletter.
 
 ### 4.2 Katalog (R7)
 Header judul kategori + jumlah hasil + sort di kanan; sidebar filter monokrom bersih (Kategori, Warna swatch, Ukuran chip, Rentang Harga) di desktop dan bottom sheet di mobile; grid 3×N desktop / 2×N mobile; paginasi; EmptyState + tombol "Hapus Filter" bila 0 hasil.
@@ -168,21 +175,23 @@ Terinspirasi struktur navigasi dan kejelasan informasi FLUX Dashboard, **diterje
 
 1. **Struktur Navigasi Sidebar (4 grup, tanpa modul SaaS/DevTools/Finance):**
    - **Overview:** `Dashboard & Analytics` (`/admin?view=overview`)
-   - **Commerce:** `Orders` (dengan badge jumlah pending/perlu diproses), `Products`, `Categories`, `Customers`
-   - **Content:** `Hero & Banners` (slot manager: `hero`, `promo`, `category_tile`), `Blog`
-   - **System:** `Settings & FAQ` (tab: Store Settings, FAQ CRUD, Users / Admin Role)
+   - **Commerce:** `Orders` (dengan badge jumlah pending/perlu diproses), `Products`, `Bundles`, `Categories`, `Customers`
+   - **Content:** `Hero & Banners` (slot manager: `hero`, `promo`, `category_tile`), `Lookbook`, `Blog`
+   - **System:** `Settings & FAQ` (tab: Store Settings + Announcement/Material, FAQ CRUD, Users / Admin Role)
 2. **Top Bar & Command Palette (`⌘K`):**
-   - Input trigger `⌘K` untuk membuka modal pencarian cepat (lompat ke menu, cari ID pesanan, cari produk, cari pelanggan, atau buat produk baru).
+   - Input trigger `⌘K` untuk membuka modal pencarian cepat (lompat ke menu termasuk **Bundles** & **Lookbook**, cari ID pesanan, cari produk, cari pelanggan, atau buat produk baru).
    - Quick CTA `+ Tambah Produk`, indikator notifikasi pesanan baru/stok tipis, dan avatar admin + tombol keluar.
 3. **Alur & Fitur Tiap View Admin:**
    - **Overview & Analytics:** Filter periode `7d / 30d / 90d`, 4 KPI cards (`Pendapatan`, `Total Pesanan`, `Conversion Rate`, `AOV`), `ConversionFunnelCard`, grafik tren order/pendapatan, Top Products, dan distribusi wilayah pengiriman.
    - **Orders:** Filter tabs (`Semua`, `Pending`, `Perlu Diproses`, `Dikirim`, `Selesai`, `Expired`), tabel pesanan, `OrderDetailDrawer` dengan update status + input resi (otomatis tulis `order_events`), tombol `Buka WhatsApp Pelanggan` (`wa.me` pre-filled), dan modal/panel cetak **Invoice / Packing Slip** (`window.print()`).
    - **Customers:** Tabel agregasi pelanggan dari `orders` + `profiles` (termasuk guest checkout, dikelompokkan per nomor WA/email/user) menampilkan total pesanan, total belanja (LTV), tanggal order terakhir, dan riwayat order pelanggan.
-   - **Products:** Tabel produk dengan **edit stok cepat inline** per varian + tombol `Edit` / `Duplikat` / `Hapus` / `Tambah Produk` yang membuka `ProductEditorSheet` lengkap (detail dasar, `material` & `care` selector, multi-image uploader/reorder/delete, variant builder warna+swatch hex/ukuran/SKU/harga/stok, dan live `ProductCard` preview).
+   - **Products:** Tabel produk dengan **edit stok cepat inline** per varian + tombol `Edit` / `Duplikat` / `Hapus` / `Tambah Produk` yang membuka `ProductEditorSheet` lengkap (detail dasar, multi-select `occasions`, `material` & `care` selector, multi-image uploader/reorder/delete, variant builder warna+swatch hex/ukuran/SKU/harga/stok, dan live `ProductCard` preview).
+   - **Bundles:** CRUD paket hemat / Bundle Ayah & Anak (`title`, `slug`, `subtitle`, `description`, `imageUrl`, produk & qty, `discountPercent` atau `bundlePrice`, pratinjau hemat, urutan, toggle aktif).
    - **Categories:** CRUD kategori (`name`, `slug`, `description`, `image_url`, `sort_order`, `is_active`).
    - **Hero & Banners:** Sub-tab per slot (`Home Hero`, `Promo Banner`, `Category Tile`) dengan editor judul, subjudul/eyebrow, CTA, URL, gambar, jadwal `starts_at`/`ends_at`, urutan, dan status aktif.
+   - **Lookbook:** CRUD foto editorial Lookbook (`title`, `caption`, `imageUrl`, tag multi-produk `productIds`, urutan, toggle aktif).
    - **Blog:** Daftar artikel + editor Markdown dengan live preview, status `draft` / `scheduled` / `published`, tanggal publikasi, cover, kategori, slug, SEO title/desc, dan produk terkait.
-   - **Settings:** Sub-tab `Toko & Pengiriman` (`free_shipping_threshold`, `exchange_policy_*`, kontak, map, adapter `ShippingProvider` D3), `FAQ`, dan `Users & Role` (tabel `profiles` untuk toggle role `user` ↔ `admin`).
+   - **Settings:** Sub-tab `Toko & Pengiriman` (`free_shipping_threshold`, `announcementText`, `materialHighlight`, `exchange_policy_*`, kontak, map, adapter `ShippingProvider` D3), `FAQ`, dan `Users & Role` (tabel `profiles` untuk toggle role `user` ↔ `admin`).
 
 ## 5. Data Model (Supabase / Postgres)
 
@@ -212,6 +221,7 @@ create table products (
   base_price int not null check (base_price >= 0),
   compare_price int check (compare_price is null or compare_price >= 0),
   weight_grams int not null default 300,
+  occasions text[] not null default '{}', -- ('harian' | 'shalat' | 'formal' | 'couple')
   sold_count int not null default 0,
   is_active boolean not null default true,
   created_at timestamptz not null default now()
@@ -272,6 +282,8 @@ create table orders (
   estimated_arrival text not null default '',
   shipping_cost int not null default 0,
   free_shipping_applied boolean not null default false,
+  bundle_discount int not null default 0,
+  applied_bundles jsonb not null default '[]'::jsonb,
   subtotal int not null,
   total int not null,
   status text not null,
@@ -381,6 +393,32 @@ create table faqs (
   is_active boolean not null default true
 );
 
+create table bundles (
+  id uuid primary key default gen_random_uuid(),
+  slug text unique not null,
+  title text not null,
+  subtitle text not null default '',
+  description text not null default '',
+  image_url text not null default '',
+  items jsonb not null default '[]'::jsonb, -- [{productId, qty}]
+  discount_percent int check (discount_percent is null or (discount_percent between 1 and 80)),
+  bundle_price int check (bundle_price is null or bundle_price >= 0),
+  sort_order int not null default 0,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table lookbook_items (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  caption text not null default '',
+  image_url text not null,
+  product_ids uuid[] not null default '{}',
+  sort_order int not null default 0,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
 create table site_settings (
   key text primary key,
   value jsonb not null
@@ -409,6 +447,8 @@ Status order: `pending_payment → paid → processing → shipped → delivered
 
 Kunci `site_settings` standar:
 - `free_shipping`: `{ enabled: boolean, threshold: number }` (`D1`)
+- `announcement`: `{ announcementText?: string }`
+- `material_highlight`: `{ eyebrow: string, title: string, subtitle: string, body: string, imageUrl: string, highlights: string[], ctaLabel: string, ctaUrl: string }`
 - `exchange_policy`: `{ enabled: boolean, days: number, summary: string, terms: string }` (`D2`)
 - `contact`: `{ whatsapp: string, email: string, address: string, hours: string, mapEmbedUrl?: string }`
 - `shipping_provider`: `{ mode: 'mock' | 'biteship' | 'rajaongkir' }` (`D3`)
@@ -417,24 +457,26 @@ Kunci `site_settings` standar:
 
 | Route | Metode | Fungsi | Req |
 |---|---|---|---|
-| `/api/bootstrap` | GET | Muat kategori, produk, slot banner (`hero`/`promo`/`category_tile`), artikel, FAQ, settings | R1–R6, R17 |
+| `/api/bootstrap` | GET | Muat kategori, produk, slot banner (`hero`/`promo`/`category_tile`), bundles aktif, lookbooks aktif, artikel, FAQ, settings | R1–R6, R17 |
 | `/api/shipping/areas?q=` | GET | Pencarian area 1 kolom | R10 |
 | `/api/shipping/rates` | POST | Tarif per layanan (area + berat) | R9, R10 |
-| `/api/cart/validate` | POST | Validasi stok & hitung ulang harga | R9, R10 |
-| `/api/orders` | POST | Buat order + reservasi stok + Snap token | R12 |
+| `/api/cart/validate` | POST | Validasi stok, hitung ulang harga + diskon bundle server-side | R5.3, R9, R10, R19.6 |
+| `/api/orders` | POST | Buat order + reservasi stok + hitung ulang harga/bundle/ongkir + Snap token | R12, R19.6 |
 | `/api/payments/notify` | POST | Webhook Midtrans (verifikasi signature, idempoten) | R12 |
 | `/api/orders/[no]/status` | GET | Status untuk polling/realtime (butuh no + WA) | R12, R13 |
 | `/api/track` | POST | Track order (no + WA, rate limited) | R13 |
 | `/api/recommendations` | GET | Rekomendasi (riwayat + fallback) | R5 |
 | `/api/analytics` | POST | Catat event funnel tanpa PII | R21 |
-| `/api/admin/overview?period=7d\|30d\|90d` | GET | KPI, funnel, tren, top products, wilayah, orders, produk, kategori, pelanggan, konten | R18, R21 |
-| `/api/admin/products` / `[id]` | POST / PATCH / DELETE | CRUD lengkap produk, gambar, & varian + inline stok | R18.3 |
+| `/api/admin/overview?period=7d\|30d\|90d` | GET | KPI, funnel, tren, top products, wilayah, orders, produk, bundles, lookbooks, kategori, pelanggan, konten | R18, R21 |
+| `/api/admin/products` / `[id]` | POST / PATCH / DELETE | CRUD lengkap produk, `occasions`, gambar, & varian + inline stok | R18.3 |
+| `/api/admin/bundles` / `[id]` | POST / PATCH / DELETE | CRUD paket hemat / Bundle Ayah & Anak | R5.3, R18.3 |
+| `/api/admin/lookbooks` / `[id]` | POST / PATCH / DELETE | CRUD editorial Lookbook ("Shop the Look") | R5.4, R18.4 |
 | `/api/admin/categories` / `[id]` | POST / PATCH / DELETE | CRUD kategori | R18.3 |
 | `/api/admin/orders/[id]` | PATCH | Update status + resi → tulis `order_events` | R18.2 |
 | `/api/admin/banners` / `[id]` | POST / PATCH / DELETE | Kelola slot `hero`, `promo`, `category_tile` | R1, R2, R4, R18.4 |
 | `/api/admin/posts` / `[id]` | POST / PATCH / DELETE | Kelola artikel Markdown (`draft`/`scheduled`/`published`) | R6.4, R18.4 |
 | `/api/admin/faqs` / `[id]` | POST / PATCH / DELETE | Kelola FAQ | R17.3, R18.4 |
-| `/api/admin/settings` | PATCH | Kelola `site_settings` (`D1–D3`, kontak) | R18.4 |
+| `/api/admin/settings` | PATCH | Kelola `site_settings` (`D1–D3`, announcement, material highlight, kontak) | R18.4 |
 | `/api/admin/users` / `[id]/role` | GET / PATCH | Lihat daftar user & ubah `profiles.role` (`user`/`admin`) | R18.4 |
 | `/api/admin/upload` | POST | Upload media tervalidasi (MIME & ukuran) ke Storage / folder media | R18.3 |
 
