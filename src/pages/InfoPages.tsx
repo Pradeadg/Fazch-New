@@ -251,7 +251,10 @@ export function ContactPage() {
               <div className="px-5 py-3.5 bg-white border-t border-[#E1E1E1] flex items-center justify-between gap-3">
                 <span className="text-xs text-[#707070]">Bandung Wetan, Kota Bandung</span>
                 <a
-                  href="https://maps.google.com/?q=Jl.+Cisangkuy+No.+48+Bandung"
+                  href={
+                    settings.contactMapUrl ||
+                    `https://maps.google.com/?q=${encodeURIComponent(settings.contactAddress || 'Bandung')}`
+                  }
                   target="_blank"
                   rel="noreferrer"
                   className="text-xs font-semibold text-[#1F1F1F] underline hover:opacity-80"

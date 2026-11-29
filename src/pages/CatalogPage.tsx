@@ -152,7 +152,7 @@ export function CatalogPage() {
                   {active && <span className="h-2 w-2 rounded-full bg-[#1F1F1F]" />}
                 </span>
                 <span className={active ? 'font-semibold' : 'text-[#4B4B4B]'}>
-                  {cat.slug === 'muslim-pria' ? 'Baju Pria' : 'Baju Anak'}
+                  {cat.name}
                 </span>
               </button>
             );

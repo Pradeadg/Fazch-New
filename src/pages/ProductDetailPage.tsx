@@ -18,6 +18,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   const { navigate } = useRouter();
   const {
     loading,
+    categories,
     products,
     sizeCharts,
     settings,
@@ -108,6 +109,9 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   }
 
   const sizeChart = sizeCharts.find((sc) => sc.categorySlug === product.categorySlug);
+  const categoryName =
+    categories.find((c) => c.slug === product.categorySlug)?.name ??
+    (product.categorySlug === 'muslim-anak' ? 'Muslim Anak' : 'Muslim Pria');
   const { avg, count } = getProductAverageRating(product);
   const wishlisted = isWishlisted(product.id);
   const activePrice = selectedVariant?.price ?? product.basePrice;
@@ -165,7 +169,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           </Link>
           <span aria-hidden="true">/</span>
           <Link to={`/katalog?kategori=${product.categorySlug}`} className="hover:text-[#1F1F1F]">
-            {product.categorySlug === 'muslim-anak' ? 'Muslim Anak' : 'Muslim Pria'}
+            {categoryName}
           </Link>
           <span aria-hidden="true">/</span>
           <span className="text-[#1F1F1F] truncate">{product.name}</span>
@@ -225,7 +229,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 {product.name}
               </h1>
               <p className="text-sm text-[#707070] mt-1">
-                {product.categorySlug === 'muslim-anak' ? 'Muslim Anak' : 'Muslim Pria'} · {product.collectionLabel}
+                {categoryName} · {product.collectionLabel}
               </p>
 
               {/* Verified Rating (hidden if 0 reviews — D7) */}

@@ -27,7 +27,7 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 - [x] 1.3 `Header` (nav, search suggestion, wishlist, cart badge, dropdown Kategori & Akun, hamburger mobile) + `Footer` — _R1, R17.5_
 - [x] 1.4 `ProductCard` (cart, hover "Checkout" hitam, heart, sold-out, versi touch) — _R3_
 - [x] 1.5 `WishlistButton` dengan optimistic update + store lokal — _R3.4, R15_
-- [ ] 1.6 **Storefront UI Polish (Komponen & Token):** audit dan haluskan ritme spacing (`4..80`), radius (`0/8/16/pill`), garis pembatas `#E1E1E1`, hierarki tipografi **Urbanist + DM Sans**, fokus ring aksesibel, serta transisi ≤ 200ms (`prefers-reduced-motion`) pada `Header`, `Footer`, `ProductCard`, `CartPanel`, `Modal`, dan `TrustBand` — _R20.7–20.8, design §2_
+- [x] 1.6 **Storefront UI Polish (Komponen & Token):** audit dan haluskan ritme spacing (`4..80`), radius (`0/8/16/pill`), garis pembatas `#E1E1E1`, hierarki tipografi **Urbanist + DM Sans**, fokus ring aksesibel, serta transisi ≤ 200ms (`prefers-reduced-motion`) pada `Header`, `Footer`, `ProductCard`, `CartPanel`, `Modal`, dan `TrustBand` — _R20.7–20.8, design §2_
 
 ## Fase 2 — Katalog, Home & Banner Slot Dinamis
 
@@ -38,7 +38,7 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 - [x] 2.5 Seksi Promo Banner + jadwal + carousel auto-play pause on hover/focus — _R4_
 - [x] 2.6 Recommendation (riwayat dilihat + fallback terlaris) & "Produk Terkait" — _R5_
 - [x] 2.7 Seksi Blog di Home (3 artikel terbaru) — _R6.1_
-- [ ] 2.8 **Home Dinamis & Polish Editorial:** hubungkan Hero Home (`slot = 'hero'`) dan Category Tiles (`categories` / `slot = 'category_tile'`) agar 100% dikelola dari DB/Admin tanpa array hardcoded `HERO_SLIDES`; poles tampilan Home & Katalog untuk estetika luxury-minimalist monokrom — _R1.5, R2.7, R4.2, R20.7_
+- [x] 2.8 **Home Dinamis & Polish Editorial:** hubungkan Hero Home (`slot = 'hero'`) dan Category Tiles (`categories` / `slot = 'category_tile'`) agar 100% dikelola dari DB/Admin tanpa array hardcoded `HERO_SLIDES`; poles tampilan Home & Katalog untuk estetika luxury-minimalist monokrom — _R1.5, R2.7, R4.2, R20.7_
 
 ## Fase 3 — PDP & Polish Halaman Storefront
 
@@ -49,7 +49,7 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 - [x] 3.5 Review (distribusi + daftar + "Lihat Lebih Banyak"); disembunyikan bila belum ada ulasan nyata — _R8.10, D7_
 - [x] 3.6 Sticky action bar mobile — _R8.11_
 - [x] 3.7 Catat produk ke `recent` — _R5.2_
-- [ ] 3.8 **Storefront Polish (PDP, Checkout, Track Order, Blog, About, Kontak, 404):** samakan ritme editorial monokrom, kontras, galeri/thumbnail border, kartu summary checkout, timeline track order, tipografi baca `/blog/[slug]`, serta halaman `/tentang`, `/kontak`, `/privasi`, dan `404` — _R6, R8, R10, R13, R17, R20.7_
+- [x] 3.8 **Storefront Polish (PDP, Checkout, Track Order, Blog, About, Kontak, 404):** samakan ritme editorial monokrom, kontras, galeri/thumbnail border, kartu summary checkout, timeline track order, tipografi baca `/blog/[slug]`, serta halaman `/tentang`, `/kontak`, `/privasi`, dan `404` — _R6, R8, R10, R13, R17, R20.7_
 
 ## Fase 4 — Cart & Ongkir
 
@@ -102,22 +102,22 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 
 ## Fase 9 — Admin Panel Monokrom Terstruktur (Terinspirasi FLUX)
 
-- [ ] 9.1 **Admin Shell & Command Palette (`⌘K`):** layout sidebar kiri collapsible (*Overview*, *Commerce*, *Content*, *System*) + drawer mobile, sticky top bar dengan trigger `⌘K` Command Palette (pencarian cepat halaman, order, produk, pelanggan, & quick action), quick CTA `+ Tambah Produk`, indikator notifikasi (pesanan pending/perlu diproses & stok rendah), dan menu profil admin — **monokrom ketat** tanpa modul SaaS/DevTools/Finance terpisah — _R18.1, R18.4, design §2 & §4.10_
-- [ ] 9.2 **Overview & Analytics Dashboard:** pemilih periode `7d / 30d / 90d`, 4 kartu KPI (`Pendapatan`, `Total Pesanan`, `Conversion Rate`, `AOV`), visualisasi **Conversion Funnel** (`view_item → add_to_cart → begin_checkout → payment_success`), grafik tren pesanan/pendapatan, Top Products, dan distribusi wilayah pengiriman (tanpa PII) — _R21.1–21.3, design §3.2_
-- [ ] 9.3 **Orders Management & Printable Slip:** tab filter cepat (`Semua`, `Pending`, `Perlu Diproses`, `Dikirim`, `Selesai`, `Expired`), pencarian, drawer detail pesanan, update status + input resi (otomatis tulis `order_events`), tampilan **Invoice / Packing Slip siap cetak** (`@media print`) di dalam detail pesanan, dan tombol **"Buka WhatsApp Pelanggan"** (`wa.me` pre-filled) — _R18.2, R18.5–18.7_
-- [ ] 9.4 **Customers View:** halaman daftar pelanggan teragregasi dari `orders` + `profiles` (mendukung guest checkout via nomor WA/email/user) menampilkan jumlah pesanan, total belanja (LTV), tanggal order terakhir, dan panel detail riwayat pesanan pelanggan — _R18.8_
-- [ ] 9.5 **Full Product & Variant Editor + Upload Media:** CRUD produk (create, edit, active/draft, delete), info dasar (`name`, `slug`, `category`, `collection_label`, `base_price`, `compare_price`, `weight_grams`, `model_note`), deskripsi, selector/kolom `material` & `care`, **multi-image upload/reorder/delete** tervalidasi MIME & ukuran file (`/api/admin/upload` / Supabase Storage), **variant builder** (nama warna + swatch hex picker, ukuran, SKU, harga override, stok), **edit stok cepat inline** di tabel produk, dan **live `ProductCard` preview** — _R18.9–18.11, R18.4_
-- [ ] 9.6 **Categories Management:** CRUD kategori (`slug`, `name`, `description`, `image_url`, `sort_order`, `is_active`) — _R18.12_
-- [ ] 9.7 **Hero & Banner Slot Manager:** editor per `slot` (`hero` | `promo` | `category_tile`) untuk mengelola **Home Hero** (gambar, eyebrow, headline, subheadline, CTA, urutan), **Promo Banners** (jadwal `starts_at`/`ends_at`, urutan carousel, toggle aktif), dan **Category Tile images** (Pria/Anak) tanpa perubahan kode — _R1.5, R2.7, R4.2, R18.13_
-- [ ] 9.8 **Blog Markdown Editor:** CRUD artikel lengkap dengan editor Markdown + pratinjau, status `draft` / `scheduled` / `published`, jadwal terbit, cover upload/pilih, kategori, slug, excerpt, `meta_title`, `meta_desc`, dan produk terkait — _R6.4–6.5, R18.14_
-- [ ] 9.9 **Settings, FAQ & Users Role:** kelola `site_settings` (`free_shipping_threshold`, `free_shipping_enabled`, `exchange_policy_*`, kontak WA/email/alamat/jam/peta, default `ShippingProvider` adapter `D3`), FAQ CRUD (tambah/edit/urut/aktif/hapus), dan tab **Users / Admin Role** untuk melihat & mengubah `profiles.role` (`user` ↔ `admin`) dengan proteksi admin terakhir — _R17.3, R18.15, D1–D3_
+- [x] 9.1 **Admin Shell & Command Palette (`⌘K`):** layout sidebar kiri collapsible (*Overview*, *Commerce*, *Content*, *System*) + drawer mobile, sticky top bar dengan trigger `⌘K` Command Palette (pencarian cepat halaman, order, produk, pelanggan, & quick action), quick CTA `+ Tambah Produk`, indikator notifikasi (pesanan pending/perlu diproses & stok rendah), dan menu profil admin — **monokrom ketat** tanpa modul SaaS/DevTools/Finance terpisah — _R18.1, R18.4, design §2 & §4.10_
+- [x] 9.2 **Overview & Analytics Dashboard:** pemilih periode `7d / 30d / 90d`, 4 kartu KPI (`Pendapatan`, `Total Pesanan`, `Conversion Rate`, `AOV`), visualisasi **Conversion Funnel** (`view_item → add_to_cart → begin_checkout → payment_success`), grafik tren pesanan/pendapatan, Top Products, dan distribusi wilayah pengiriman (tanpa PII) — _R21.1–21.3, design §3.2_
+- [x] 9.3 **Orders Management & Printable Slip:** tab filter cepat (`Semua`, `Pending`, `Perlu Diproses`, `Dikirim`, `Selesai`, `Expired`), pencarian, drawer detail pesanan, update status + input resi (otomatis tulis `order_events`), tampilan **Invoice / Packing Slip siap cetak** (`@media print`) di dalam detail pesanan, dan tombol **"Buka WhatsApp Pelanggan"** (`wa.me` pre-filled) — _R18.2, R18.5–18.7_
+- [x] 9.4 **Customers View:** halaman daftar pelanggan teragregasi dari `orders` + `profiles` (mendukung guest checkout via nomor WA/email/user) menampilkan jumlah pesanan, total belanja (LTV), tanggal order terakhir, dan panel detail riwayat pesanan pelanggan — _R18.8_
+- [x] 9.5 **Full Product & Variant Editor + Upload Media:** CRUD produk (create, edit, active/draft, delete), info dasar (`name`, `slug`, `category`, `collection_label`, `base_price`, `compare_price`, `weight_grams`, `model_note`), deskripsi, selector/kolom `material` & `care`, **multi-image upload/reorder/delete** tervalidasi MIME & ukuran file (`/api/admin/upload` / Supabase Storage), **variant builder** (nama warna + swatch hex picker, ukuran, SKU, harga override, stok), **edit stok cepat inline** di tabel produk, dan **live `ProductCard` preview** — _R18.9–18.11, R18.4_
+- [x] 9.6 **Categories Management:** CRUD kategori (`slug`, `name`, `description`, `image_url`, `sort_order`, `is_active`) — _R18.12_
+- [x] 9.7 **Hero & Banner Slot Manager:** editor per `slot` (`hero` | `promo` | `category_tile`) untuk mengelola **Home Hero** (gambar, eyebrow, headline, subheadline, CTA, urutan), **Promo Banners** (jadwal `starts_at`/`ends_at`, urutan carousel, toggle aktif), dan **Category Tile images** (Pria/Anak) tanpa perubahan kode — _R1.5, R2.7, R4.2, R18.13_
+- [x] 9.8 **Blog Markdown Editor:** CRUD artikel lengkap dengan editor Markdown + pratinjau, status `draft` / `scheduled` / `published`, jadwal terbit, cover upload/pilih, kategori, slug, excerpt, `meta_title`, `meta_desc`, dan produk terkait — _R6.4–6.5, R18.14_
+- [x] 9.9 **Settings, FAQ & Users Role:** kelola `site_settings` (`free_shipping_threshold`, `free_shipping_enabled`, `exchange_policy_*`, kontak WA/email/alamat/jam/peta, default `ShippingProvider` adapter `D3`), FAQ CRUD (tambah/edit/urut/aktif/hapus), dan tab **Users / Admin Role** untuk melihat & mengubah `profiles.role` (`user` ↔ `admin`) dengan proteksi admin terakhir — _R17.3, R18.15, D1–D3_
 
 ## Fase 10 — Kualitas & Rilis
 
-- [ ] 10.1 Verifikasi analytics funnel end-to-end & pastikan nol PII di `analytics_events` dan log server — _R21.3, R19.8_
+- [x] 10.1 Verifikasi analytics funnel end-to-end & pastikan nol PII di `analytics_events` dan log server — _R21.3, R19.8_
 - [ ] 10.2 Audit a11y (axe + navigasi keyboard `⌘K`, drawer, modal, fokus ring, kontras token) — _R20.2, R20.5_
 - [ ] 10.3 Optimasi performa Home & PDP (LCP ≤ 2,5s, CLS ≤ 0,1, INP ≤ 200ms) — _R20.4_
-- [ ] 10.4 Sapu konten: pastikan nol placeholder (lorem, email dummy, `125.000.00,-`, teks rusak) di seluruh UI & seed — _R17.6_
+- [x] 10.4 Sapu konten: pastikan nol placeholder (lorem, email dummy, `125.000.00,-`, teks rusak) di seluruh UI & seed — _R17.6_
 - [ ] 10.5 Suite test unit + integrasi + E2E Playwright (alur tamu, wishlist, EC-2/3/5, Admin CRUD & cetak slip) — _design §13_
 - [ ] 10.6 Uji pengguna nyata (5 orang) di staging; catat SEQ/SUS/TCR dari sesi nyata — _design §13_
 - [ ] 10.7 Tinjau Open Decisions D1–D7 dengan klien; kunci keputusan di `site_settings` — _requirements, Open Decisions_

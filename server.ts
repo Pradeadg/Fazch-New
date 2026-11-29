@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -10,10 +11,12 @@ import {
   normalizeWhatsapp,
   selectRecommendations,
 } from './src/utils/format';
+import { isBannerActiveInSlot, isPostPubliclyVisible } from './src/utils/adminMetrics';
 import {
   changePasswordSchema,
   checkoutFormSchema,
   loginSchema,
+  mediaUrlSchema,
   newsletterSchema,
   registerSchema,
   trackOrderSchema,
@@ -24,12 +27,13 @@ import {
   hashPassword,
   signSessionToken,
   toPublicProfile,
+  UPLOADS_DIR,
   verifyMidtransSignature,
   verifyPassword,
   verifySessionToken,
   type SessionPayload,
 } from './src/server/store';
-import type { Order, OrderStatus, PaymentMethodId, ValidatedCartItem } from './src/types/fazch';
+import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, ValidatedCartItem } from './src/types/fazch';
 
 interface AuthedRequest extends Request {
   session?: SessionPayload;
@@ -108,14 +112,6 @@ function formatZodError(err: z.ZodError) {
   };
 }
 
-function isBannerCurrentlyActive(b: { isActive: boolean; startsAt: string; endsAt: string }): boolean {
-  if (!b.isActive) return false;
-  const now = Date.now();
-  const start = new Date(b.startsAt).getTime();
-  const end = new Date(b.endsAt).getTime();
-  return (!Number.isNaN(start) ? now >= start : true) && (!Number.isNaN(end) ? now <= end : true);
-}
-
 function validateCartItemsServerSide(rawItems: Array<{ variantId: string; qty: number }>): {
   items: ValidatedCartItem[];
   hasIssues: boolean;
@@ -191,9 +187,34 @@ function getSafeAdminConfigured(): { envConfigured: boolean; claimed: boolean } 
   return { envConfigured, claimed };
 }
 
+function detectImageExtension(buf: Buffer, mimeType: string): string | null {
+  if (mimeType === 'image/jpeg' && buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'jpg';
+  }
+  if (
+    mimeType === 'image/png' &&
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47
+  ) {
+    return 'png';
+  }
+  if (
+    mimeType === 'image/webp' &&
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'webp';
+  }
+  return null;
+}
+
 async function createServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '8mb' }));
 
   // Basic security headers (no X-Frame-Options to preserve iframe compatibility in preview)
   app.use((_req, res, next) => {
@@ -201,6 +222,11 @@ async function createServer() {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
+
+  if (!fs.existsSync(UPLOADS_DIR)) {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  }
+  app.use('/uploads', express.static(UPLOADS_DIR));
 
   // --- Public Storefront Bootstrap ---
   app.get('/api/bootstrap', (_req, res) => {
@@ -210,10 +236,10 @@ async function createServer() {
       categories: state.categories.filter((c) => c.isActive).sort((a, b) => a.sortOrder - b.sortOrder),
       products: state.products.filter((p) => p.isActive),
       banners: state.banners
-        .filter((b) => isBannerCurrentlyActive(b))
+        .filter((b) => isBannerActiveInSlot(b, undefined, now))
         .sort((a, b) => a.sortOrder - b.sortOrder),
       posts: state.posts
-        .filter((p) => p.status === 'published' && new Date(p.publishedAt).getTime() <= now)
+        .filter((p) => isPostPubliclyVisible(p, now))
         .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()),
       faqs: state.faqs.filter((f) => f.isActive).sort((a, b) => a.sortOrder - b.sortOrder),
       sizeCharts: state.sizeCharts,
@@ -1069,37 +1095,263 @@ async function createServer() {
     res.json({ token });
   });
 
-  // --- Admin Protected Endpoints (R18) ---
-  app.get('/api/admin/overview', requireAdmin, (_req, res) => {
+  // --- Admin Protected Endpoints (R18, R21) ---
+  app.get('/api/admin/overview', requireAdmin, (req, res) => {
     const state = db.getState();
+    const rawPeriod = String(req.query.period || '30d');
+    const period: AnalyticsPeriod =
+      rawPeriod === '7d' || rawPeriod === '30d' || rawPeriod === '90d' ? rawPeriod : '30d';
     res.json({
-      categories: state.categories,
+      categories: state.categories.slice().sort((a, b) => a.sortOrder - b.sortOrder),
       products: state.products,
       orders: state.orders,
-      banners: state.banners,
+      banners: state.banners.slice().sort((a, b) => a.sortOrder - b.sortOrder),
       posts: state.posts,
-      faqs: state.faqs,
+      faqs: state.faqs.slice().sort((a, b) => a.sortOrder - b.sortOrder),
       settings: state.settings,
-      funnel: db.computeFunnelMetrics(),
+      funnel: db.computeFunnelMetrics(period),
+      customers: db.getCustomerSummaries(),
+      users: db.getAdminUsers(),
     });
+  });
+
+  app.get('/api/admin/customers', requireAdmin, (_req, res) => {
+    res.json({ customers: db.getCustomerSummaries() });
+  });
+
+  app.get('/api/admin/users', requireAdmin, (_req, res) => {
+    res.json({ users: db.getAdminUsers() });
+  });
+
+  app.patch('/api/admin/users/:id/role', requireAdmin, (req: AuthedRequest, res) => {
+    const schema = z.object({
+      role: z.enum(['user', 'admin']),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const users = db.getState().users;
+    const target = users.find((u) => u.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Pengguna tidak ditemukan.' });
+      return;
+    }
+    if (req.session?.sub === target.id && parsed.data.role !== 'admin') {
+      res.status(409).json({
+        code: 'CANNOT_SELF_DEMOTE',
+        message: 'Anda tidak dapat menurunkan peran admin milik akun Anda sendiri.',
+      });
+      return;
+    }
+    if (parsed.data.role === 'user' && target.role === 'admin') {
+      const otherAdmins = users.filter((u) => u.id !== target.id && u.role === 'admin').length;
+      const { envConfigured, claimed } = getSafeAdminConfigured();
+      if (otherAdmins === 0 && !envConfigured && !claimed) {
+        res.status(409).json({
+          code: 'LAST_ADMIN',
+          message: 'Minimal satu akun admin harus tetap aktif.',
+        });
+        return;
+      }
+    }
+    target.role = parsed.data.role;
+    db.persist();
+    res.json({ user: toPublicProfile(target) });
+  });
+
+  // Validated Media Upload (R18.4 — MIME, magic bytes & max 5MB -> generated filename)
+  app.post('/api/admin/upload', requireAdmin, (req, res) => {
+    const schema = z.object({
+      filename: z.string().trim().min(1).max(160),
+      mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+      dataBase64: z.string().min(10),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const cleanBase64 = parsed.data.dataBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    const maxBytes = 5 * 1024 * 1024;
+    if (buffer.length === 0 || buffer.length > maxBytes) {
+      res.status(400).json({
+        code: 'FILE_TOO_LARGE',
+        message: 'Ukuran gambar maksimal 5 MB dan tidak boleh kosong.',
+      });
+      return;
+    }
+    const ext = detectImageExtension(buffer, parsed.data.mimeType);
+    if (!ext) {
+      res.status(400).json({
+        code: 'INVALID_IMAGE_BYTES',
+        message: 'Konten file tidak sesuai format JPEG, PNG, atau WebP.',
+      });
+      return;
+    }
+    if (!fs.existsSync(UPLOADS_DIR)) {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    }
+    const fileName = `fazch-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+    const dest = path.resolve(UPLOADS_DIR, fileName);
+    if (!dest.startsWith(UPLOADS_DIR + path.sep)) {
+      res.status(400).json({ code: 'INVALID_PATH', message: 'Lokasi file tidak valid.' });
+      return;
+    }
+    fs.writeFileSync(dest, buffer);
+    res.status(201).json({
+      url: `/uploads/${fileName}`,
+      size: buffer.length,
+      mimeType: parsed.data.mimeType,
+    });
+  });
+
+  // Categories CRUD (R18.3)
+  app.post('/api/admin/categories', requireAdmin, (req, res) => {
+    const schema = z.object({
+      name: z.string().trim().min(2).max(80),
+      slug: z.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/).optional(),
+      description: z.string().trim().min(4).max(300).default('Koleksi busana muslim FAZCH'),
+      imageUrl: mediaUrlSchema,
+      sortOrder: z.number().int().min(0).max(999).optional(),
+      isActive: z.boolean().default(true),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const categories = db.getState().categories;
+    const baseSlug =
+      parsed.data.slug ||
+      parsed.data.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+    if (categories.some((c) => c.slug === baseSlug)) {
+      res.status(409).json({
+        code: 'SLUG_EXISTS',
+        message: 'Slug kategori sudah digunakan.',
+        fields: { slug: 'Slug kategori sudah digunakan.' },
+      });
+      return;
+    }
+    const category = {
+      id: `cat-${crypto.randomUUID().slice(0, 8)}`,
+      slug: baseSlug,
+      name: parsed.data.name,
+      description: parsed.data.description,
+      imageUrl: parsed.data.imageUrl,
+      sortOrder: parsed.data.sortOrder ?? categories.length + 1,
+      isActive: parsed.data.isActive,
+    };
+    categories.push(category);
+    db.persist();
+    res.status(201).json({ category });
+  });
+
+  app.patch('/api/admin/categories/:id', requireAdmin, (req, res) => {
+    const schema = z.object({
+      name: z.string().trim().min(2).max(80).optional(),
+      slug: z.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/).optional(),
+      description: z.string().trim().max(300).optional(),
+      imageUrl: mediaUrlSchema.optional(),
+      sortOrder: z.number().int().min(0).max(999).optional(),
+      isActive: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const state = db.getState();
+    const category = state.categories.find((c) => c.id === req.params.id);
+    if (!category) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Kategori tidak ditemukan.' });
+      return;
+    }
+    if (parsed.data.slug && parsed.data.slug !== category.slug) {
+      if (state.categories.some((c) => c.slug === parsed.data.slug && c.id !== category.id)) {
+        res.status(409).json({ code: 'SLUG_EXISTS', message: 'Slug kategori sudah digunakan.' });
+        return;
+      }
+      const oldSlug = category.slug;
+      category.slug = parsed.data.slug;
+      for (const p of state.products) {
+        if (p.categoryId === category.id || p.categorySlug === oldSlug) {
+          p.categorySlug = parsed.data.slug;
+        }
+      }
+    }
+    if (parsed.data.name !== undefined) category.name = parsed.data.name;
+    if (parsed.data.description !== undefined) category.description = parsed.data.description;
+    if (parsed.data.imageUrl !== undefined) category.imageUrl = parsed.data.imageUrl;
+    if (parsed.data.sortOrder !== undefined) category.sortOrder = parsed.data.sortOrder;
+    if (parsed.data.isActive !== undefined) category.isActive = parsed.data.isActive;
+    db.persist();
+    res.json({ category });
+  });
+
+  app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
+    const state = db.getState();
+    const category = state.categories.find((c) => c.id === req.params.id);
+    if (!category) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Kategori tidak ditemukan.' });
+      return;
+    }
+    const inUse = state.products.some((p) => p.categoryId === category.id || p.categorySlug === category.slug);
+    if (inUse) {
+      res.status(409).json({
+        code: 'CATEGORY_IN_USE',
+        message: 'Kategori masih digunakan oleh produk aktif/draft. Pindahkan produk terlebih dahulu.',
+      });
+      return;
+    }
+    state.categories = state.categories.filter((c) => c.id !== req.params.id);
+    db.persist();
+    res.json({ ok: true });
+  });
+
+  const productVariantInputSchema = z.object({
+    id: z.string().optional(),
+    colorName: z.string().trim().min(1).max(40),
+    colorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+    size: z.string().trim().min(1).max(16),
+    sku: z.string().trim().min(2).max(40).optional(),
+    price: z.number().int().min(10000).nullable().optional(),
+    stock: z.number().int().min(0).max(9999),
+  });
+
+  const productImageInputSchema = z.object({
+    id: z.string().optional(),
+    url: mediaUrlSchema,
+    alt: z.string().trim().max(160).default(''),
+    sortOrder: z.number().int().min(0).optional(),
   });
 
   app.post('/api/admin/products', requireAdmin, (req, res) => {
     const schema = z.object({
       name: z.string().trim().min(3).max(120),
-      categorySlug: z.enum(['muslim-pria', 'muslim-anak']),
+      slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
+      categorySlug: z.string().trim().min(1),
       collectionLabel: z.string().trim().min(2).max(40).default('Koleksi Baru'),
       basePrice: z.number().int().min(10000).max(10000000),
-      description: z.string().trim().min(10).max(1000),
-      material: z.string().trim().min(4).max(300),
-      care: z.string().trim().min(4).max(300),
-      imageUrl: z.string().trim().refine((u) => u.startsWith('/src/assets/images/') || u.startsWith('https://'), {
-        message: 'URL gambar tidak valid',
-      }),
+      comparePrice: z.number().int().min(10000).max(10000000).nullable().optional(),
+      weightGrams: z.number().int().min(50).max(20000).default(320),
+      modelNote: z.string().trim().max(140).optional(),
+      description: z.string().trim().min(10).max(3000),
+      material: z.string().trim().min(4).max(400),
+      care: z.string().trim().min(4).max(400),
+      isActive: z.boolean().default(true),
+      imageUrl: mediaUrlSchema.optional(),
+      images: z.array(productImageInputSchema).optional(),
       colorName: z.string().trim().min(2).max(40).default('Hitam Arang'),
       colorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default('#1F1F1F'),
-      sizes: z.array(z.string().min(1).max(12)).min(1),
+      sizes: z.array(z.string().min(1).max(16)).optional(),
       stockPerSize: z.number().int().min(0).max(500).default(10),
+      variants: z.array(productVariantInputSchema).optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -1108,53 +1360,118 @@ async function createServer() {
     }
 
     const d = parsed.data;
+    const state = db.getState();
     const id = `prod-${crypto.randomUUID().slice(0, 8)}`;
-    const slug = `${d.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')}-${id.slice(-4)}`;
-    const category = db.getState().categories.find((c) => c.slug === d.categorySlug);
+    const slug =
+      d.slug ||
+      `${d.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')}-${id.slice(-4)}`;
+
+    if (state.products.some((p) => p.slug === slug)) {
+      res.status(409).json({
+        code: 'SLUG_EXISTS',
+        message: 'Slug produk sudah digunakan.',
+        fields: { slug: 'Slug produk sudah digunakan.' },
+      });
+      return;
+    }
+
+    const category =
+      state.categories.find((c) => c.slug === d.categorySlug) ?? state.categories[0];
+
+    const resolvedImages =
+      d.images && d.images.length > 0
+        ? d.images.map((img, idx) => ({
+            id: img.id || `img-${id}-${idx + 1}`,
+            url: img.url,
+            alt: img.alt || d.name,
+            sortOrder: img.sortOrder ?? idx + 1,
+          }))
+        : d.imageUrl
+          ? [{ id: `img-${id}-1`, url: d.imageUrl, alt: d.name, sortOrder: 1 }]
+          : [];
+
+    if (resolvedImages.length === 0) {
+      res.status(400).json({
+        code: 'VALIDATION_ERROR',
+        message: 'Minimal satu gambar produk wajib tersedia.',
+        fields: { images: 'Tambahkan minimal satu gambar produk.' },
+      });
+      return;
+    }
+
+    const resolvedVariants =
+      d.variants && d.variants.length > 0
+        ? d.variants.map((v, idx) => ({
+            id: v.id || `var-${id}-${idx + 1}-${crypto.randomUUID().slice(0, 4)}`,
+            productId: id,
+            colorName: v.colorName,
+            colorHex: v.colorHex,
+            size: v.size,
+            sku:
+              v.sku ||
+              `FZC-${id.slice(-4).toUpperCase()}-${v.size.toUpperCase().replace(/[^A-Z0-9]/g, '')}-${idx + 1}`,
+            price: v.price ?? null,
+            stock: v.stock,
+            reserved: 0,
+          }))
+        : (d.sizes && d.sizes.length > 0 ? d.sizes : ['M', 'L', 'XL']).map((size) => ({
+            id: `var-${id}-${size.toLowerCase().replace(/\s+/g, '')}`,
+            productId: id,
+            colorName: d.colorName,
+            colorHex: d.colorHex,
+            size,
+            sku: `FZC-${id.slice(-4).toUpperCase()}-${size.toUpperCase()}`,
+            price: null,
+            stock: d.stockPerSize,
+            reserved: 0,
+          }));
 
     const product = {
       id,
       categoryId: category?.id || 'cat-pria',
-      categorySlug: d.categorySlug,
+      categorySlug: category?.slug || d.categorySlug,
       slug,
       name: d.name,
       collectionLabel: d.collectionLabel,
       description: d.description,
       material: d.material,
       care: d.care,
+      modelNote: d.modelNote || undefined,
       basePrice: d.basePrice,
-      comparePrice: null,
-      weightGrams: 300,
+      comparePrice: d.comparePrice ?? null,
+      weightGrams: d.weightGrams,
       soldCount: 0,
-      isActive: true,
+      isActive: d.isActive,
       createdAt: new Date().toISOString(),
-      images: [{ id: `img-${id}`, url: d.imageUrl, alt: d.name, sortOrder: 1 }],
-      variants: d.sizes.map((size) => ({
-        id: `var-${id}-${size.toLowerCase().replace(/\s+/g, '')}`,
-        productId: id,
-        colorName: d.colorName,
-        colorHex: d.colorHex,
-        size,
-        sku: `FZC-${id.slice(-4).toUpperCase()}-${size.toUpperCase()}`,
-        price: null,
-        stock: d.stockPerSize,
-        reserved: 0,
-      })),
+      images: resolvedImages,
+      variants: resolvedVariants,
       reviews: [],
     };
 
-    db.getState().products.unshift(product);
+    state.products.unshift(product);
     db.persist();
     res.status(201).json({ product });
   });
 
   app.patch('/api/admin/products/:id', requireAdmin, (req, res) => {
     const schema = z.object({
-      basePrice: z.number().int().min(10000).optional(),
+      name: z.string().trim().min(3).max(120).optional(),
+      slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
+      categorySlug: z.string().trim().min(1).optional(),
+      collectionLabel: z.string().trim().min(2).max(40).optional(),
+      description: z.string().trim().min(10).max(3000).optional(),
+      material: z.string().trim().min(4).max(400).optional(),
+      care: z.string().trim().min(4).max(400).optional(),
+      modelNote: z.string().trim().max(140).nullable().optional(),
+      basePrice: z.number().int().min(10000).max(10000000).optional(),
+      comparePrice: z.number().int().min(10000).max(10000000).nullable().optional(),
+      weightGrams: z.number().int().min(50).max(20000).optional(),
       isActive: z.boolean().optional(),
+      images: z.array(productImageInputSchema).min(1).optional(),
+      variants: z.array(productVariantInputSchema).min(1).optional(),
       variantStocks: z.array(z.object({ variantId: z.string(), stock: z.number().int().min(0) })).optional(),
     });
     const parsed = schema.safeParse(req.body);
@@ -1162,21 +1479,86 @@ async function createServer() {
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const product = db.getState().products.find((p) => p.id === req.params.id);
+    const state = db.getState();
+    const product = state.products.find((p) => p.id === req.params.id);
     if (!product) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Produk tidak ditemukan.' });
       return;
     }
-    if (parsed.data.basePrice !== undefined) product.basePrice = parsed.data.basePrice;
-    if (parsed.data.isActive !== undefined) product.isActive = parsed.data.isActive;
-    if (parsed.data.variantStocks) {
-      for (const vs of parsed.data.variantStocks) {
+    const d = parsed.data;
+    if (d.slug && d.slug !== product.slug) {
+      if (state.products.some((p) => p.slug === d.slug && p.id !== product.id)) {
+        res.status(409).json({ code: 'SLUG_EXISTS', message: 'Slug produk sudah digunakan.' });
+        return;
+      }
+      product.slug = d.slug;
+    }
+    if (d.categorySlug !== undefined) {
+      const cat = state.categories.find((c) => c.slug === d.categorySlug);
+      if (cat) {
+        product.categoryId = cat.id;
+        product.categorySlug = cat.slug;
+      } else {
+        product.categorySlug = d.categorySlug;
+      }
+    }
+    if (d.name !== undefined) product.name = d.name;
+    if (d.collectionLabel !== undefined) product.collectionLabel = d.collectionLabel;
+    if (d.description !== undefined) product.description = d.description;
+    if (d.material !== undefined) product.material = d.material;
+    if (d.care !== undefined) product.care = d.care;
+    if (d.modelNote !== undefined) product.modelNote = d.modelNote || undefined;
+    if (d.basePrice !== undefined) product.basePrice = d.basePrice;
+    if (d.comparePrice !== undefined) product.comparePrice = d.comparePrice;
+    if (d.weightGrams !== undefined) product.weightGrams = d.weightGrams;
+    if (d.isActive !== undefined) product.isActive = d.isActive;
+    if (d.images) {
+      product.images = d.images.map((img, idx) => ({
+        id: img.id || `img-${product.id}-${idx + 1}-${crypto.randomUUID().slice(0, 4)}`,
+        url: img.url,
+        alt: img.alt || product.name,
+        sortOrder: img.sortOrder ?? idx + 1,
+      }));
+    }
+    if (d.variants) {
+      const prevById = new Map(product.variants.map((v) => [v.id, v]));
+      product.variants = d.variants.map((v, idx) => {
+        const existing = v.id ? prevById.get(v.id) : undefined;
+        return {
+          id: existing?.id || v.id || `var-${product.id}-${idx + 1}-${crypto.randomUUID().slice(0, 4)}`,
+          productId: product.id,
+          colorName: v.colorName,
+          colorHex: v.colorHex,
+          size: v.size,
+          sku:
+            v.sku ||
+            `FZC-${product.id.slice(-4).toUpperCase()}-${v.size.toUpperCase().replace(/[^A-Z0-9]/g, '')}-${idx + 1}`,
+          price: v.price ?? null,
+          stock: v.stock,
+          reserved: existing?.reserved ?? 0,
+        };
+      });
+    }
+    if (d.variantStocks) {
+      for (const vs of d.variantStocks) {
         const v = product.variants.find((x) => x.id === vs.variantId);
         if (v) v.stock = vs.stock;
       }
     }
     db.persist();
     res.json({ product });
+  });
+
+  app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
+    const state = db.getState();
+    const exists = state.products.some((p) => p.id === req.params.id);
+    if (!exists) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Produk tidak ditemukan.' });
+      return;
+    }
+    state.products = state.products.filter((p) => p.id !== req.params.id);
+    db.persist();
+    res.json({ ok: true });
   });
 
   app.patch('/api/admin/orders/:id', requireAdmin, (req, res) => {
@@ -1216,10 +1598,13 @@ async function createServer() {
       failed: 'Pembayaran Gagal',
     };
 
+    const prevStatus = order.status;
     order.status = parsed.data.status;
     if (parsed.data.status === 'paid' && order.paymentStatus !== 'settlement') {
       order.paymentStatus = 'settlement';
       db.commitOrderStock(order);
+    } else if (parsed.data.status === 'cancelled' && prevStatus === 'pending_payment') {
+      db.releaseOrderStock(order);
     }
     if (parsed.data.trackingNo !== undefined) {
       order.trackingNo = parsed.data.trackingNo || null;
@@ -1241,13 +1626,17 @@ async function createServer() {
 
   app.post('/api/admin/banners', requireAdmin, (req, res) => {
     const schema = z.object({
-      title: z.string().trim().min(3).max(120),
-      subtitle: z.string().trim().min(5).max(260),
-      ctaLabel: z.string().trim().min(2).max(40),
+      slot: z.enum(['hero', 'promo', 'category_tile']).default('promo'),
+      eyebrow: z.string().trim().max(80).optional(),
+      title: z.string().trim().min(2).max(120),
+      subtitle: z.string().trim().min(2).max(320),
+      ctaLabel: z.string().trim().min(1).max(40),
       ctaUrl: z.string().trim().startsWith('/'),
-      imageUrl: z.string().trim().refine((u) => u.startsWith('/src/assets/images/') || u.startsWith('https://')),
-      startsAt: z.string().min(10),
-      endsAt: z.string().min(10),
+      imageUrl: mediaUrlSchema,
+      metadata: z.record(z.string(), z.string()).optional(),
+      startsAt: z.string().default('2026-01-01T00:00:00.000Z'),
+      endsAt: z.string().default('2028-12-31T23:59:59.000Z'),
+      sortOrder: z.number().int().min(0).max(999).optional(),
       isActive: z.boolean().default(true),
     });
     const parsed = schema.safeParse(req.body);
@@ -1259,7 +1648,9 @@ async function createServer() {
     const banner = {
       id: `ban-${crypto.randomUUID().slice(0, 8)}`,
       ...parsed.data,
-      sortOrder: banners.length + 1,
+      eyebrow: parsed.data.eyebrow ?? '',
+      metadata: parsed.data.metadata ?? {},
+      sortOrder: parsed.data.sortOrder ?? banners.filter((b) => b.slot === parsed.data.slot).length + 1,
     };
     banners.push(banner);
     db.persist();
@@ -1267,66 +1658,149 @@ async function createServer() {
   });
 
   app.patch('/api/admin/banners/:id', requireAdmin, (req, res) => {
-    const banner = db.getState().banners.find((b) => b.id === req.params.id);
-    if (!banner) {
-      res.status(404).json({ code: 'NOT_FOUND', message: 'Banner tidak ditemukan.' });
-      return;
-    }
-    if (typeof req.body.isActive === 'boolean') banner.isActive = req.body.isActive;
-    db.persist();
-    res.json({ banner });
-  });
-
-  app.post('/api/admin/posts', requireAdmin, (req, res) => {
     const schema = z.object({
-      title: z.string().trim().min(5).max(140),
-      category: z.string().trim().min(2).max(40),
-      excerpt: z.string().trim().min(10).max(260),
-      bodyMd: z.string().trim().min(20),
-      status: z.enum(['draft', 'published']).default('published'),
-      coverUrl: z.string().trim().refine((u) => u.startsWith('/src/assets/images/') || u.startsWith('https://')),
+      slot: z.enum(['hero', 'promo', 'category_tile']).optional(),
+      eyebrow: z.string().trim().max(80).optional(),
+      title: z.string().trim().min(2).max(120).optional(),
+      subtitle: z.string().trim().min(2).max(320).optional(),
+      ctaLabel: z.string().trim().min(1).max(40).optional(),
+      ctaUrl: z.string().trim().startsWith('/').optional(),
+      imageUrl: mediaUrlSchema.optional(),
+      metadata: z.record(z.string(), z.string()).optional(),
+      startsAt: z.string().optional(),
+      endsAt: z.string().optional(),
+      sortOrder: z.number().int().min(0).max(999).optional(),
+      isActive: z.boolean().optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
+    const banner = db.getState().banners.find((b) => b.id === req.params.id);
+    if (!banner) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Banner tidak ditemukan.' });
+      return;
+    }
+    Object.assign(banner, parsed.data);
+    db.persist();
+    res.json({ banner });
+  });
+
+  app.delete('/api/admin/banners/:id', requireAdmin, (req, res) => {
+    const state = db.getState();
+    if (!state.banners.some((b) => b.id === req.params.id)) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Banner tidak ditemukan.' });
+      return;
+    }
+    state.banners = state.banners.filter((b) => b.id !== req.params.id);
+    db.persist();
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/posts', requireAdmin, (req, res) => {
+    const schema = z.object({
+      title: z.string().trim().min(5).max(140),
+      slug: z.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/).optional(),
+      category: z.string().trim().min(2).max(40),
+      excerpt: z.string().trim().min(10).max(300),
+      bodyMd: z.string().trim().min(20),
+      status: z.enum(['draft', 'scheduled', 'published']).default('published'),
+      publishedAt: z.string().optional(),
+      coverUrl: mediaUrlSchema,
+      metaTitle: z.string().trim().max(160).optional(),
+      metaDesc: z.string().trim().max(300).optional(),
+      relatedProductSlugs: z.array(z.string()).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const state = db.getState();
     const id = `post-${crypto.randomUUID().slice(0, 8)}`;
-    const slug = `${parsed.data.title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')}-${id.slice(-4)}`;
+    const slug =
+      parsed.data.slug ||
+      `${parsed.data.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')}-${id.slice(-4)}`;
+    if (state.posts.some((p) => p.slug === slug)) {
+      res.status(409).json({ code: 'SLUG_EXISTS', message: 'Slug artikel sudah digunakan.' });
+      return;
+    }
     const post = {
       id,
       slug,
-      ...parsed.data,
-      publishedAt: new Date().toISOString(),
-      metaTitle: `${parsed.data.title} — Jurnal FAZCH`,
-      metaDesc: parsed.data.excerpt,
-      relatedProductSlugs: ['koko-kurta-linen-arkan'],
+      title: parsed.data.title,
+      category: parsed.data.category,
+      excerpt: parsed.data.excerpt,
+      bodyMd: parsed.data.bodyMd,
+      status: parsed.data.status,
+      coverUrl: parsed.data.coverUrl,
+      publishedAt: parsed.data.publishedAt || new Date().toISOString(),
+      metaTitle: parsed.data.metaTitle || `${parsed.data.title} — Jurnal FAZCH`,
+      metaDesc: parsed.data.metaDesc || parsed.data.excerpt,
+      relatedProductSlugs: parsed.data.relatedProductSlugs ?? ['koko-kurta-linen-arkan'],
     };
-    db.getState().posts.unshift(post);
+    state.posts.unshift(post);
     db.persist();
     res.status(201).json({ post });
   });
 
   app.patch('/api/admin/posts/:id', requireAdmin, (req, res) => {
-    const post = db.getState().posts.find((p) => p.id === req.params.id);
+    const schema = z.object({
+      title: z.string().trim().min(5).max(140).optional(),
+      slug: z.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/).optional(),
+      category: z.string().trim().min(2).max(40).optional(),
+      excerpt: z.string().trim().min(10).max(300).optional(),
+      bodyMd: z.string().trim().min(20).optional(),
+      status: z.enum(['draft', 'scheduled', 'published']).optional(),
+      publishedAt: z.string().optional(),
+      coverUrl: mediaUrlSchema.optional(),
+      metaTitle: z.string().trim().max(160).optional(),
+      metaDesc: z.string().trim().max(300).optional(),
+      relatedProductSlugs: z.array(z.string()).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const state = db.getState();
+    const post = state.posts.find((p) => p.id === req.params.id);
     if (!post) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Artikel tidak ditemukan.' });
       return;
     }
-    if (req.body.status === 'draft' || req.body.status === 'published') {
-      post.status = req.body.status;
+    if (parsed.data.slug && parsed.data.slug !== post.slug) {
+      if (state.posts.some((p) => p.slug === parsed.data.slug && p.id !== post.id)) {
+        res.status(409).json({ code: 'SLUG_EXISTS', message: 'Slug artikel sudah digunakan.' });
+        return;
+      }
     }
+    Object.assign(post, parsed.data);
     db.persist();
     res.json({ post });
+  });
+
+  app.delete('/api/admin/posts/:id', requireAdmin, (req, res) => {
+    const state = db.getState();
+    if (!state.posts.some((p) => p.id === req.params.id)) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Artikel tidak ditemukan.' });
+      return;
+    }
+    state.posts = state.posts.filter((p) => p.id !== req.params.id);
+    db.persist();
+    res.json({ ok: true });
   });
 
   app.post('/api/admin/faqs', requireAdmin, (req, res) => {
     const schema = z.object({
       question: z.string().trim().min(5).max(200),
       answer: z.string().trim().min(10).max(1000),
+      sortOrder: z.number().int().min(0).max(999).optional(),
+      isActive: z.boolean().default(true),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -1336,13 +1810,36 @@ async function createServer() {
     const faqs = db.getState().faqs;
     const faq = {
       id: `faq-${crypto.randomUUID().slice(0, 8)}`,
-      ...parsed.data,
-      sortOrder: faqs.length + 1,
-      isActive: true,
+      question: parsed.data.question,
+      answer: parsed.data.answer,
+      sortOrder: parsed.data.sortOrder ?? faqs.length + 1,
+      isActive: parsed.data.isActive,
     };
     faqs.push(faq);
     db.persist();
     res.status(201).json({ faq });
+  });
+
+  app.patch('/api/admin/faqs/:id', requireAdmin, (req, res) => {
+    const schema = z.object({
+      question: z.string().trim().min(5).max(200).optional(),
+      answer: z.string().trim().min(10).max(1000).optional(),
+      sortOrder: z.number().int().min(0).max(999).optional(),
+      isActive: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const faq = db.getState().faqs.find((f) => f.id === req.params.id);
+    if (!faq) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'FAQ tidak ditemukan.' });
+      return;
+    }
+    Object.assign(faq, parsed.data);
+    db.persist();
+    res.json({ faq });
   });
 
   app.delete('/api/admin/faqs/:id', requireAdmin, (req, res) => {
@@ -1358,8 +1855,13 @@ async function createServer() {
       exchangePolicyEnabled: z.boolean().optional(),
       exchangePolicyDays: z.number().int().min(1).max(30).optional(),
       exchangePolicySummary: z.string().trim().min(3).max(120).optional(),
+      exchangePolicyTerms: z.string().trim().max(1000).optional(),
       contactWhatsapp: z.string().trim().min(8).max(20).optional(),
       contactEmail: z.string().trim().email().optional(),
+      contactAddress: z.string().trim().max(300).optional(),
+      contactHours: z.string().trim().max(120).optional(),
+      contactMapUrl: z.string().trim().max(400).optional(),
+      shippingProviderMode: z.enum(['mock', 'biteship', 'rajaongkir']).optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {

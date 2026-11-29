@@ -83,3 +83,22 @@
 .text-balance {
   text-wrap: balance;
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #1f1f1f !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-slip {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}

@@ -8,6 +8,16 @@ export const whatsappSchema = z
   .refine(isValidWhatsapp, 'Gunakan nomor WhatsApp Indonesia yang valid (10–13 digit, mis. 081234567890)')
   .transform(normalizeWhatsapp);
 
+export function isValidMediaUrl(url: string): boolean {
+  const u = url.trim();
+  return u.startsWith('/src/assets/images/') || u.startsWith('/uploads/') || u.startsWith('https://');
+}
+
+export const mediaUrlSchema = z
+  .string()
+  .trim()
+  .refine(isValidMediaUrl, 'URL gambar harus berasal dari upload studio (/uploads/), aset lokal, atau https://');
+
 export const checkoutFormSchema = z.object({
   name: z.string().trim().min(2, 'Nama lengkap minimal 2 karakter').max(80, 'Nama terlalu panjang'),
   phone: whatsappSchema,

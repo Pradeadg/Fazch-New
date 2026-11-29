@@ -64,11 +64,13 @@ export function SafeImage({
   alt,
   className = '',
   fallbackTitle,
+  style,
 }: {
   src?: string;
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  style?: React.CSSProperties;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -91,6 +93,7 @@ export function SafeImage({
     <img
       src={src}
       alt={alt}
+      style={style}
       referrerPolicy="no-referrer"
       loading="lazy"
       onError={() => setFailed(true)}

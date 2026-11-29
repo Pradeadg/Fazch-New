@@ -69,6 +69,9 @@ interface StoreContextValue {
   categories: Category[];
   products: Product[];
   banners: Banner[];
+  heroBanners: Banner[];
+  categoryTileBanners: Banner[];
+  allBanners: Banner[];
   posts: BlogPost[];
   faqs: FaqItem[];
   sizeCharts: SizeChart[];
@@ -572,6 +575,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     showToast('Anda telah keluar dari akun.', 'info');
   }, [showToast]);
 
+  const promoBanners = useMemo(
+    () => bootstrap.banners.filter((b) => (b.slot || 'promo') === 'promo'),
+    [bootstrap.banners]
+  );
+  const heroBanners = useMemo(
+    () => bootstrap.banners.filter((b) => b.slot === 'hero'),
+    [bootstrap.banners]
+  );
+  const categoryTileBanners = useMemo(
+    () => bootstrap.banners.filter((b) => b.slot === 'category_tile'),
+    [bootstrap.banners]
+  );
+
   return (
     <StoreContext.Provider
       value={{
@@ -579,7 +595,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         offline,
         categories: bootstrap.categories,
         products: bootstrap.products,
-        banners: bootstrap.banners,
+        banners: promoBanners,
+        heroBanners,
+        categoryTileBanners,
+        allBanners: bootstrap.banners,
         posts: bootstrap.posts,
         faqs: bootstrap.faqs,
         sizeCharts: bootstrap.sizeCharts,

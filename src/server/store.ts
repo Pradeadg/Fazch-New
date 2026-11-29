@@ -2,6 +2,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  AdminCustomerSummary,
+  AdminUserSummary,
+  AnalyticsPeriod,
   Banner,
   BlogPost,
   Category,
@@ -15,6 +18,7 @@ import type {
   UserAddress,
   UserProfile,
 } from '../types/fazch';
+import { aggregateCustomers, computeAdminOverviewMetrics } from '../utils/adminMetrics';
 import {
   createSeedBanners,
   createSeedCategories,
@@ -63,6 +67,7 @@ export interface DatabaseState {
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'fazch-store.json');
+export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 
 // Ephemeral fallback signing key when SESSION_SECRET env var is unset (never written to disk)
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -179,6 +184,25 @@ class FazchStore {
     };
   }
 
+  private normalizeBanners(rawBanners: Banner[], fallbackBanners: Banner[]): Banner[] {
+    const normalized = rawBanners.map((b) => ({
+      ...b,
+      slot: b.slot ?? 'promo',
+      eyebrow: b.eyebrow ?? '',
+      metadata: b.metadata ?? {},
+    }));
+    const hasHero = normalized.some((b) => b.slot === 'hero');
+    const hasTiles = normalized.some((b) => b.slot === 'category_tile');
+    const additions: Banner[] = [];
+    if (!hasHero) {
+      additions.push(...fallbackBanners.filter((b) => b.slot === 'hero'));
+    }
+    if (!hasTiles) {
+      additions.push(...fallbackBanners.filter((b) => b.slot === 'category_tile'));
+    }
+    return [...normalized, ...additions];
+  }
+
   private loadInitialState(): DatabaseState {
     try {
       if (STORE_PATH.startsWith(DATA_DIR + path.sep) && fs.existsSync(STORE_PATH)) {
@@ -188,6 +212,7 @@ class FazchStore {
         return {
           ...fresh,
           ...parsed,
+          banners: this.normalizeBanners(parsed.banners ?? fresh.banners, fresh.banners),
           settings: { ...fresh.settings, ...(parsed.settings ?? {}) },
         };
       }
@@ -289,37 +314,28 @@ class FazchStore {
     }
   }
 
-  public computeFunnelMetrics(): FunnelMetrics {
-    const counts: Record<string, number> = {
-      view_item: 0,
-      add_to_cart: 0,
-      wishlist_add: 0,
-      view_cart: 0,
-      begin_checkout: 0,
-      add_shipping_info: 0,
-      payment_initiated: 0,
-      payment_success: 0,
-      payment_expired: 0,
-      promo_banner_click: 0,
-      blog_view: 0,
-    };
-    for (const rec of this.state.analytics) {
-      counts[rec.event] = (counts[rec.event] ?? 0) + 1;
-    }
-    const views = Math.max(1, counts.view_item);
-    const checkouts = counts.begin_checkout;
-    const paid = counts.payment_success;
-    const conversionRatePct = Number(((paid / views) * 100).toFixed(1));
-    const cartAbandonmentRatePct =
-      checkouts > 0 ? Number((Math.max(0, (checkouts - paid) / checkouts) * 100).toFixed(1)) : 0;
+  public computeFunnelMetrics(period: AnalyticsPeriod = '30d'): FunnelMetrics {
+    return computeAdminOverviewMetrics({
+      period,
+      orders: this.state.orders,
+      products: this.state.products,
+      analytics: this.state.analytics,
+    });
+  }
 
-    return {
-      counts,
-      conversionRatePct,
-      cartAbandonmentRatePct,
-      totalOrders: this.state.orders.length,
-      paidOrders: this.state.orders.filter((o) => o.paymentStatus === 'settlement').length,
-    };
+  public getCustomerSummaries(): AdminCustomerSummary[] {
+    return aggregateCustomers(this.state.orders, this.state.users);
+  }
+
+  public getAdminUsers(): AdminUserSummary[] {
+    return this.state.users.map((u) => ({
+      id: u.id,
+      email: u.email,
+      fullName: u.fullName,
+      phone: u.phone,
+      role: u.role,
+      createdAt: u.createdAt,
+    }));
   }
 }
 

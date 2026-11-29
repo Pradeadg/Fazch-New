@@ -1,3 +1,5 @@
+export type BannerSlot = 'hero' | 'promo' | 'category_tile';
+
 export interface Category {
   id: string;
   slug: string;
@@ -79,11 +81,14 @@ export interface SizeChart {
 
 export interface Banner {
   id: string;
+  slot: BannerSlot;
+  eyebrow?: string;
   title: string;
   subtitle: string;
   imageUrl: string;
   ctaLabel: string;
   ctaUrl: string;
+  metadata?: Record<string, string>;
   startsAt: string;
   endsAt: string;
   sortOrder: number;
@@ -98,7 +103,7 @@ export interface BlogPost {
   bodyMd: string;
   coverUrl: string;
   category: string;
-  status: 'draft' | 'published';
+  status: 'draft' | 'scheduled' | 'published';
   publishedAt: string;
   metaTitle: string;
   metaDesc: string;
@@ -124,6 +129,8 @@ export interface SiteSettings {
   contactWhatsapp: string;
   contactAddress: string;
   contactHours: string;
+  contactMapUrl?: string;
+  shippingProviderMode?: 'mock' | 'biteship' | 'rajaongkir';
 }
 
 export interface ShippingArea {
@@ -282,12 +289,85 @@ export interface UserProfile {
   addresses: UserAddress[];
 }
 
+export type AnalyticsPeriod = '7d' | '30d' | '90d';
+
+export interface AdminFunnelStep {
+  event: string;
+  label: string;
+  count: number;
+  stepRatePct: number;
+}
+
+export interface AdminTrendPoint {
+  date: string;
+  label: string;
+  orders: number;
+  paidOrders: number;
+  revenue: number;
+}
+
+export interface AdminTopProduct {
+  productId: string;
+  name: string;
+  categorySlug: string;
+  unitsSold: number;
+  revenue: number;
+  imageUrl: string;
+}
+
+export interface AdminRegionMetric {
+  region: string;
+  orders: number;
+  revenue: number;
+  sharePct: number;
+}
+
+export interface AdminCustomerSummary {
+  key: string;
+  userId: string | null;
+  name: string;
+  phone: string;
+  email: string | null;
+  isGuest: boolean;
+  orderCount: number;
+  paidOrderCount: number;
+  totalSpend: number;
+  lastOrderAt: string;
+  lastOrderNo: string;
+  orders: Array<{
+    id: string;
+    orderNo: string;
+    total: number;
+    status: OrderStatus;
+    paymentStatus: Order['paymentStatus'];
+    createdAt: string;
+  }>;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  role: 'user' | 'admin';
+  createdAt: string;
+}
+
 export interface FunnelMetrics {
+  period: AnalyticsPeriod;
   counts: Record<string, number>;
   conversionRatePct: number;
   cartAbandonmentRatePct: number;
   totalOrders: number;
   paidOrders: number;
+  totalRevenue: number;
+  averageOrderValue: number;
+  pendingOrders: number;
+  lowStockVariantsCount: number;
+  funnelSteps: AdminFunnelStep[];
+  trend: AdminTrendPoint[];
+  topProducts: AdminTopProduct[];
+  regions: AdminRegionMetric[];
 }
 
 export interface BootstrapPayload {
