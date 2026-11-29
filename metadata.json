@@ -1,0 +1,6 @@
+{
+  "name": "FAZCH — Busana Muslim Pria & Anak",
+  "description": "Toko online busana muslim pria dan anak modern berdesain monokrom dengan guest checkout cepat, estimasi ongkir transparan, dan pelacakan pesanan realtime.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

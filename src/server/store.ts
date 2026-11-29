@@ -1,0 +1,326 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type {
+  Banner,
+  BlogPost,
+  Category,
+  FaqItem,
+  FunnelMetrics,
+  LocalCartItem,
+  Order,
+  Product,
+  SiteSettings,
+  SizeChart,
+  UserAddress,
+  UserProfile,
+} from '../types/fazch';
+import {
+  createSeedBanners,
+  createSeedCategories,
+  createSeedFaqs,
+  createSeedOrders,
+  createSeedPosts,
+  createSeedProducts,
+  createSeedSettings,
+  createSeedSizeCharts,
+} from './seedData';
+
+export interface StoredUser {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  role: 'user' | 'admin';
+  passwordHash: string;
+  addresses: UserAddress[];
+  wishlistProductIds: string[];
+  cartItems: LocalCartItem[];
+  createdAt: string;
+}
+
+export interface AnalyticsRecord {
+  event: string;
+  payload: Record<string, string | number | boolean>;
+  timestamp: string;
+}
+
+export interface DatabaseState {
+  categories: Category[];
+  products: Product[];
+  sizeCharts: SizeChart[];
+  banners: Banner[];
+  posts: BlogPost[];
+  faqs: FaqItem[];
+  settings: SiteSettings;
+  orders: Order[];
+  users: StoredUser[];
+  adminCredentialHash: string | null;
+  newsletterSubscribers: Array<{ email: string; createdAt: string }>;
+  analytics: AnalyticsRecord[];
+  processedWebhookKeys: string[];
+}
+
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const STORE_PATH = path.resolve(DATA_DIR, 'fazch-store.json');
+
+// Ephemeral fallback signing key when SESSION_SECRET env var is unset (never written to disk)
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, keyHex] = parts;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const storedBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== storedBuf.length) return false;
+  return crypto.timingSafeEqual(derived, storedBuf);
+}
+
+export interface SessionPayload {
+  sub: string;
+  role: 'user' | 'admin';
+  email: string;
+  exp: number;
+}
+
+export function signSessionToken(payload: Omit<SessionPayload, 'exp'>, ttlSeconds = 60 * 60 * 24): string {
+  const full: SessionPayload = {
+    ...payload,
+    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+  };
+  const encoded = Buffer.from(JSON.stringify(full)).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifySessionToken(token: string | undefined): SessionPayload | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
+    if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function verifyMidtransSignature(params: {
+  orderId: string;
+  statusCode: string;
+  grossAmount: string;
+  signatureKey: string;
+  serverKey: string;
+}): boolean {
+  const raw = `${params.orderId}${params.statusCode}${params.grossAmount}${params.serverKey}`;
+  const expected = crypto.createHash('sha512').update(raw).digest('hex');
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(params.signatureKey, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function toPublicProfile(user: StoredUser): UserProfile {
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    phone: user.phone,
+    role: user.role,
+    addresses: user.addresses,
+  };
+}
+
+class FazchStore {
+  private state: DatabaseState;
+  private rateLimits = new Map<string, { count: number; resetAt: number }>();
+
+  constructor() {
+    this.state = this.loadInitialState();
+    this.sweepExpiredOrders();
+  }
+
+  private createFreshState(): DatabaseState {
+    return {
+      categories: createSeedCategories(),
+      products: createSeedProducts(),
+      sizeCharts: createSeedSizeCharts(),
+      banners: createSeedBanners(),
+      posts: createSeedPosts(),
+      faqs: createSeedFaqs(),
+      settings: createSeedSettings(),
+      orders: createSeedOrders(),
+      users: [],
+      adminCredentialHash: null,
+      newsletterSubscribers: [],
+      analytics: [
+        { event: 'view_item', payload: { productId: 'prod-arkan' }, timestamp: '2026-11-28T08:00:00.000Z' },
+        { event: 'add_to_cart', payload: { productId: 'prod-arkan' }, timestamp: '2026-11-28T08:15:00.000Z' },
+        { event: 'begin_checkout', payload: { itemCount: 2 }, timestamp: '2026-11-28T08:40:00.000Z' },
+        { event: 'payment_initiated', payload: { method: 'qris' }, timestamp: '2026-11-28T08:45:00.000Z' },
+        { event: 'payment_success', payload: { method: 'qris' }, timestamp: '2026-11-28T08:47:00.000Z' },
+      ],
+      processedWebhookKeys: [],
+    };
+  }
+
+  private loadInitialState(): DatabaseState {
+    try {
+      if (STORE_PATH.startsWith(DATA_DIR + path.sep) && fs.existsSync(STORE_PATH)) {
+        const raw = fs.readFileSync(STORE_PATH, 'utf8');
+        const parsed = JSON.parse(raw) as Partial<DatabaseState>;
+        const fresh = this.createFreshState();
+        return {
+          ...fresh,
+          ...parsed,
+          settings: { ...fresh.settings, ...(parsed.settings ?? {}) },
+        };
+      }
+    } catch {
+      // Fall back to fresh seed state if file unreadable
+    }
+    return this.createFreshState();
+  }
+
+  public persist(): void {
+    try {
+      if (!STORE_PATH.startsWith(DATA_DIR + path.sep)) return;
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(STORE_PATH, JSON.stringify(this.state, null, 2), 'utf8');
+    } catch {
+      // Keep running in memory if filesystem is read-only
+    }
+  }
+
+  public getState(): DatabaseState {
+    this.sweepExpiredOrders();
+    return this.state;
+  }
+
+  public checkRateLimit(bucketKey: string, limit: number, windowMs: number): boolean {
+    const now = Date.now();
+    const existing = this.rateLimits.get(bucketKey);
+    if (!existing || existing.resetAt <= now) {
+      this.rateLimits.set(bucketKey, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    if (existing.count >= limit) {
+      return false;
+    }
+    existing.count += 1;
+    return true;
+  }
+
+  /**
+   * Releases reserved stock for expired pending_payment orders (R12.6).
+   */
+  public sweepExpiredOrders(): void {
+    const now = Date.now();
+    let changed = false;
+    for (const order of this.state.orders) {
+      if (order.status === 'pending_payment' && new Date(order.expiresAt).getTime() <= now) {
+        order.status = 'expired';
+        order.paymentStatus = 'expired';
+        this.releaseOrderStock(order);
+        order.events.push({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          status: 'expired',
+          title: 'Batas Waktu Pembayaran Berakhir',
+          note: 'Reservasi stok dilepas otomatis. Anda dapat membuat kode bayar baru.',
+          createdAt: new Date().toISOString(),
+        });
+        changed = true;
+      }
+    }
+    if (changed) this.persist();
+  }
+
+  public reserveVariantStock(variantId: string, qty: number): boolean {
+    for (const product of this.state.products) {
+      const variant = product.variants.find((v) => v.id === variantId);
+      if (variant) {
+        const available = variant.stock - variant.reserved;
+        if (available < qty) return false;
+        variant.reserved += qty;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public releaseOrderStock(order: Order): void {
+    for (const item of order.items) {
+      for (const product of this.state.products) {
+        const variant = product.variants.find((v) => v.id === item.variantId);
+        if (variant) {
+          variant.reserved = Math.max(0, variant.reserved - item.qty);
+        }
+      }
+    }
+  }
+
+  public commitOrderStock(order: Order): void {
+    for (const item of order.items) {
+      for (const product of this.state.products) {
+        const variant = product.variants.find((v) => v.id === item.variantId);
+        if (variant) {
+          variant.reserved = Math.max(0, variant.reserved - item.qty);
+          variant.stock = Math.max(0, variant.stock - item.qty);
+          product.soldCount += item.qty;
+        }
+      }
+    }
+  }
+
+  public computeFunnelMetrics(): FunnelMetrics {
+    const counts: Record<string, number> = {
+      view_item: 0,
+      add_to_cart: 0,
+      wishlist_add: 0,
+      view_cart: 0,
+      begin_checkout: 0,
+      add_shipping_info: 0,
+      payment_initiated: 0,
+      payment_success: 0,
+      payment_expired: 0,
+      promo_banner_click: 0,
+      blog_view: 0,
+    };
+    for (const rec of this.state.analytics) {
+      counts[rec.event] = (counts[rec.event] ?? 0) + 1;
+    }
+    const views = Math.max(1, counts.view_item);
+    const checkouts = counts.begin_checkout;
+    const paid = counts.payment_success;
+    const conversionRatePct = Number(((paid / views) * 100).toFixed(1));
+    const cartAbandonmentRatePct =
+      checkouts > 0 ? Number((Math.max(0, (checkouts - paid) / checkouts) * 100).toFixed(1)) : 0;
+
+    return {
+      counts,
+      conversionRatePct,
+      cartAbandonmentRatePct,
+      totalOrders: this.state.orders.length,
+      paidOrders: this.state.orders.filter((o) => o.paymentStatus === 'settlement').length,
+    };
+  }
+}
+
+export const db = new FazchStore();

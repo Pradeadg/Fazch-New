@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+:root {
+  /* Monochrome Design Tokens (design.md §2.1) */
+  --text-primary: #1F1F1F;
+  --action-primary: #1F1F1F;
+  --text-section: #403F3F;
+  --text-body-strong: #4B4B4B;
+  --text-supporting: #707070;
+  --text-secondary: #8E8E8E;
+  --text-disabled: #CACACA;
+  --text-inverse: #FAFAFA;
+
+  --surface-canvas: #FFFFFF;
+  --surface-subtle: #F5F5F5;
+  --surface-cool: #F7F9FB;
+  --surface-control: #EEEEEE;
+  --surface-placeholder: #EFEFF0;
+  --surface-media: #D9D9D9;
+  --border-default: #E1E1E1;
+
+  --rating-star: #DDC018;
+  --product-brown: #96734F;
+  --product-purple: #7054F1;
+  --product-green: #58BD7F;
+  --product-red: #F46A6C;
+
+  --status-success: #2E7D5B;
+  --status-warning: #B26A00;
+  --status-danger: #C62828;
+
+  /* Elevation (design.md §2.3) */
+  --shadow-popover: 0 8px 12px rgba(9, 30, 66, 0.10);
+  --shadow-media: 0 12px 24px -8px rgba(31, 31, 31, 0.08), 0 4px 8px -2px rgba(31, 31, 31, 0.04);
+
+  /* Fonts (design.md §2.2) */
+  --font-display: 'Urbanist', system-ui, -apple-system, sans-serif;
+  --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    color: var(--text-primary);
+    background-color: var(--surface-canvas);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: 0.02em;
+  }
+
+  /* Accessible focus ring (design.md §2.3) */
+  :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Motion preferences (R20 / design.md §11) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.fazch-popover {
+  box-shadow: var(--shadow-popover);
+}
+
+.fazch-media-shadow {
+  box-shadow: var(--shadow-media);
+}
+
+.text-balance {
+  text-wrap: balance;
+}

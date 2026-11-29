@@ -1,0 +1,641 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { clearAllFazchLocalData, useLocalStore } from '../hooks/useLocalStore';
+import { track } from '../utils/analytics';
+import { calculateOrderTotals, mergeLocalAndServerCart, mergeLocalAndServerWishlist } from '../utils/format';
+import type {
+  Banner,
+  BlogPost,
+  BootstrapPayload,
+  Category,
+  CheckoutDraft,
+  FaqItem,
+  LocalCartItem,
+  Order,
+  Product,
+  ProductVariant,
+  ShippingArea,
+  ShippingRate,
+  SiteSettings,
+  SizeChart,
+  UserProfile,
+} from '../types/fazch';
+
+export interface ToastMessage {
+  id: string;
+  tone: 'info' | 'success' | 'error';
+  text: string;
+}
+
+export interface ResolvedCartItem {
+  variantId: string;
+  product: Product;
+  variant: ProductVariant;
+  unitPrice: number;
+  qty: number;
+  availableStock: number;
+  lineTotal: number;
+}
+
+const DEFAULT_CHECKOUT_DRAFT: CheckoutDraft = {
+  name: '',
+  phone: '',
+  areaCode: '',
+  areaLabel: '',
+  city: '',
+  district: '',
+  postalCode: '',
+  streetAddress: '',
+  shippingRateId: '',
+  paymentMethod: 'qris',
+  remember: true,
+};
+
+const DEFAULT_SETTINGS: SiteSettings = {
+  freeShippingThreshold: 250000,
+  freeShippingEnabled: true,
+  exchangePolicyEnabled: true,
+  exchangePolicyDays: 7,
+  exchangePolicySummary: 'Garansi Tukar Ukuran 7 Hari',
+  exchangePolicyTerms: '',
+  contactEmail: 'halo@fazch.id',
+  contactWhatsapp: '6281288004420',
+  contactAddress: '',
+  contactHours: 'Senin – Sabtu, 09.00 – 18.00 WIB',
+};
+
+interface StoreContextValue {
+  loading: boolean;
+  offline: boolean;
+  categories: Category[];
+  products: Product[];
+  banners: Banner[];
+  posts: BlogPost[];
+  faqs: FaqItem[];
+  sizeCharts: SizeChart[];
+  settings: SiteSettings;
+  refreshBootstrap: () => Promise<void>;
+
+  // Cart & shipping preview (shared between CartPanel and Checkout so totals stay identical — R9.10)
+  cart: LocalCartItem[];
+  resolvedCart: ResolvedCartItem[];
+  cartCount: number;
+  cartSubtotal: number;
+  cartWeightGrams: number;
+  selectedArea: ShippingArea | null;
+  availableRates: ShippingRate[];
+  outOfStandardCoverage: boolean;
+  ratesLoading: boolean;
+  selectedRate: ShippingRate | null;
+  orderTotals: ReturnType<typeof calculateOrderTotals>;
+  selectShippingArea: (area: ShippingArea | null) => Promise<void>;
+  selectShippingRateId: (rateId: string) => void;
+  addToCart: (variantId: string, qty?: number, options?: { openCart?: boolean; silent?: boolean }) => boolean;
+  updateCartQty: (variantId: string, nextQty: number) => void;
+  removeFromCart: (variantId: string) => void;
+  clearCart: () => void;
+
+  // Cart panel & quick variant picker modal
+  cartOpen: boolean;
+  setCartOpen: (open: boolean) => void;
+  variantPicker: { product: Product; intent: 'cart' | 'checkout' } | null;
+  openVariantPicker: (product: Product, intent: 'cart' | 'checkout') => void;
+  closeVariantPicker: () => void;
+
+  // Wishlist & recent (R11, R15)
+  wishlist: string[];
+  toggleWishlist: (productId: string) => void;
+  isWishlisted: (productId: string) => boolean;
+  recentIds: string[];
+  recordProductView: (productId: string) => void;
+
+  // Checkout draft & local data clearing (R11)
+  checkoutDraft: CheckoutDraft;
+  updateCheckoutDraft: (patch: Partial<CheckoutDraft>) => void;
+  onOrderPaidCleanup: () => void;
+  clearSavedDeviceData: () => void;
+
+  // Last created order in memory (for instant PaymentPage & Success transition without requiring re-entry)
+  activeOrder: Order | null;
+  setActiveOrder: (order: Order | null) => void;
+
+  // Optional user account (in-memory Bearer token — never stored in localStorage)
+  authToken: string | null;
+  userProfile: UserProfile | null;
+  loginUser: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  registerUser: (input: { fullName: string; email: string; phone: string; password: string }) => Promise<{ ok: boolean; error?: string; fields?: Record<string, string> }>;
+  logoutUser: () => void;
+  setUserProfile: (profile: UserProfile) => void;
+
+  // Toasts
+  toasts: ToastMessage[];
+  showToast: (text: string, tone?: ToastMessage['tone']) => void;
+  dismissToast: (id: string) => void;
+}
+
+const StoreContext = createContext<StoreContextValue | null>(null);
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [bootstrap, setBootstrap] = useState<BootstrapPayload>({
+    categories: [],
+    products: [],
+    banners: [],
+    posts: [],
+    faqs: [],
+    sizeCharts: [],
+    settings: DEFAULT_SETTINGS,
+  });
+
+  const [cart, setCart, resetCart] = useLocalStore<LocalCartItem[]>('cart', [], 250);
+  const [wishlist, setWishlist, resetWishlist] = useLocalStore<string[]>('wishlist', [], 250);
+  const [recentIds, setRecentIds, resetRecent] = useLocalStore<string[]>('recent', [], 300);
+  const [checkoutDraft, setCheckoutDraft, resetCheckoutDraft] = useLocalStore<CheckoutDraft>(
+    'checkout',
+    DEFAULT_CHECKOUT_DRAFT,
+    350
+  );
+
+  const [cartOpen, setCartOpen] = useState(false);
+  const [variantPicker, setVariantPicker] = useState<{
+    product: Product;
+    intent: 'cart' | 'checkout';
+  } | null>(null);
+
+  const [selectedArea, setSelectedArea] = useState<ShippingArea | null>(() =>
+    checkoutDraft.areaCode
+      ? {
+          code: checkoutDraft.areaCode,
+          label: checkoutDraft.areaLabel,
+          subdistrict: checkoutDraft.district,
+          district: checkoutDraft.district,
+          city: checkoutDraft.city,
+          province: '',
+          postalCode: checkoutDraft.postalCode,
+          zone: 'jabodetabek',
+        }
+      : null
+  );
+  const [availableRates, setAvailableRates] = useState<ShippingRate[]>([]);
+  const [outOfStandardCoverage, setOutOfStandardCoverage] = useState(false);
+  const [ratesLoading, setRatesLoading] = useState(false);
+
+  const [activeOrder, setActiveOrder] = useState<Order | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const showToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, tone, text }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3200);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const refreshBootstrap = useCallback(async () => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch('/api/bootstrap', { signal: controller.signal });
+      if (!res.ok) throw new Error('Bootstrap failed');
+      const data = (await res.json()) as BootstrapPayload;
+      setBootstrap(data);
+      setOffline(false);
+    } catch {
+      setOffline(true);
+    } finally {
+      window.clearTimeout(timeoutId);
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshBootstrap();
+  }, [refreshBootstrap]);
+
+  // EC-2: Offline detection & auto-retry when connection returns
+  useEffect(() => {
+    const onOffline = () => setOffline(true);
+    const onOnline = () => {
+      setOffline(false);
+      void refreshBootstrap();
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [refreshBootstrap]);
+
+  // Resolve cart items against current catalog
+  const resolvedCart = useMemo<ResolvedCartItem[]>(() => {
+    const list: ResolvedCartItem[] = [];
+    for (const item of cart) {
+      for (const product of bootstrap.products) {
+        const variant = product.variants.find((v) => v.id === item.variantId);
+        if (variant) {
+          const unitPrice = variant.price ?? product.basePrice;
+          const availableStock = Math.max(0, variant.stock - variant.reserved);
+          list.push({
+            variantId: variant.id,
+            product,
+            variant,
+            unitPrice,
+            qty: item.qty,
+            availableStock,
+            lineTotal: unitPrice * item.qty,
+          });
+          break;
+        }
+      }
+    }
+    return list;
+  }, [cart, bootstrap.products]);
+
+  const cartCount = useMemo(() => resolvedCart.reduce((s, i) => s + i.qty, 0), [resolvedCart]);
+  const cartSubtotal = useMemo(() => resolvedCart.reduce((s, i) => s + i.lineTotal, 0), [resolvedCart]);
+  const cartWeightGrams = useMemo(
+    () => Math.max(250, resolvedCart.reduce((s, i) => s + i.product.weightGrams * i.qty, 0)),
+    [resolvedCart]
+  );
+
+  // Fetch shipping rates whenever area or weight changes
+  const fetchRatesForArea = useCallback(
+    async (areaCode: string, weightGrams: number, preferredRateId?: string) => {
+      setRatesLoading(true);
+      try {
+        const res = await fetch('/api/shipping/rates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ areaCode, weightGrams }),
+        });
+        if (!res.ok) throw new Error('Rates error');
+        const data = (await res.json()) as {
+          area: ShippingArea;
+          rates: ShippingRate[];
+          outOfStandardCoverage: boolean;
+        };
+        setSelectedArea(data.area);
+        setAvailableRates(data.rates);
+        setOutOfStandardCoverage(data.outOfStandardCoverage);
+        const match =
+          data.rates.find((r) => r.id === (preferredRateId || checkoutDraft.shippingRateId)) ??
+          data.rates[0];
+        if (match) {
+          setCheckoutDraft((prev) => ({
+            ...prev,
+            areaCode: data.area.code,
+            areaLabel: data.area.label,
+            city: data.area.city,
+            district: data.area.district,
+            postalCode: data.area.postalCode,
+            shippingRateId: match.id,
+          }));
+        }
+        setOffline(false);
+      } catch {
+        setAvailableRates([]);
+      } finally {
+        setRatesLoading(false);
+      }
+    },
+    [checkoutDraft.shippingRateId, setCheckoutDraft]
+  );
+
+  const initialRateLoaded = useRef(false);
+  useEffect(() => {
+    if (!initialRateLoaded.current && checkoutDraft.areaCode) {
+      initialRateLoaded.current = true;
+      void fetchRatesForArea(checkoutDraft.areaCode, cartWeightGrams, checkoutDraft.shippingRateId);
+    }
+  }, [checkoutDraft.areaCode, checkoutDraft.shippingRateId, cartWeightGrams, fetchRatesForArea]);
+
+  const selectShippingArea = useCallback(
+    async (area: ShippingArea | null) => {
+      if (!area) {
+        setSelectedArea(null);
+        setAvailableRates([]);
+        setOutOfStandardCoverage(false);
+        setCheckoutDraft((prev) => ({
+          ...prev,
+          areaCode: '',
+          areaLabel: '',
+          city: '',
+          district: '',
+          postalCode: '',
+          shippingRateId: '',
+        }));
+        return;
+      }
+      setSelectedArea(area);
+      track('add_shipping_info', { areaZone: area.zone });
+      await fetchRatesForArea(area.code, cartWeightGrams);
+    },
+    [cartWeightGrams, fetchRatesForArea, setCheckoutDraft]
+  );
+
+  const selectShippingRateId = useCallback(
+    (rateId: string) => {
+      setCheckoutDraft((prev) => ({ ...prev, shippingRateId: rateId }));
+    },
+    [setCheckoutDraft]
+  );
+
+  const selectedRate = useMemo(() => {
+    if (availableRates.length === 0) return null;
+    return availableRates.find((r) => r.id === checkoutDraft.shippingRateId) ?? availableRates[0];
+  }, [availableRates, checkoutDraft.shippingRateId]);
+
+  const orderTotals = useMemo(
+    () =>
+      calculateOrderTotals({
+        items: resolvedCart.map((i) => ({ unitPrice: i.unitPrice, qty: i.qty })),
+        shippingCost: selectedRate ? selectedRate.cost : null,
+        freeShippingThreshold: bootstrap.settings.freeShippingThreshold,
+        freeShippingEnabled: bootstrap.settings.freeShippingEnabled,
+      }),
+    [resolvedCart, selectedRate, bootstrap.settings]
+  );
+
+  // Sync wishlist & cart to account when authenticated
+  const syncAccountData = useCallback(
+    (nextCart: LocalCartItem[], nextWishlist: string[]) => {
+      if (!authToken) return;
+      fetch('/api/auth/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ cartItems: nextCart, wishlistProductIds: nextWishlist }),
+      }).catch(() => {});
+    },
+    [authToken]
+  );
+
+  const addToCart = useCallback(
+    (variantId: string, qty = 1, options?: { openCart?: boolean; silent?: boolean }): boolean => {
+      let foundProduct: Product | undefined;
+      let foundVariant: ProductVariant | undefined;
+      for (const p of bootstrap.products) {
+        const v = p.variants.find((x) => x.id === variantId);
+        if (v) {
+          foundProduct = p;
+          foundVariant = v;
+          break;
+        }
+      }
+      if (!foundProduct || !foundVariant) return false;
+      const available = Math.max(0, foundVariant.stock - foundVariant.reserved);
+      if (available <= 0) {
+        showToast('Maaf, varian ini sedang habis.', 'error');
+        return false;
+      }
+
+      const existing = cart.find((c) => c.variantId === variantId);
+      const desired = (existing?.qty ?? 0) + qty;
+      const clamped = Math.min(available, desired);
+      if (desired > available) {
+        showToast(`Maksimal ${available} item tersedia untuk ukuran ${foundVariant.size}.`, 'info');
+      } else if (!options?.silent) {
+        showToast(`${foundProduct.name} (${foundVariant.size}) ditambahkan ke keranjang.`, 'success');
+      }
+
+      const nextCart = existing
+        ? cart.map((c) => (c.variantId === variantId ? { ...c, qty: clamped } : c))
+        : [...cart, { variantId, qty: clamped }];
+      setCart(nextCart);
+      syncAccountData(nextCart, wishlist);
+      track('add_to_cart', { productId: foundProduct.id, qty });
+      if (options?.openCart) {
+        setCartOpen(true);
+        track('view_cart', { itemCount: nextCart.length });
+      }
+      return true;
+    },
+    [bootstrap.products, cart, setCart, showToast, syncAccountData, wishlist]
+  );
+
+  const updateCartQty = useCallback(
+    (variantId: string, nextQty: number) => {
+      if (nextQty <= 0) {
+        const nextCart = cart.filter((c) => c.variantId !== variantId);
+        setCart(nextCart);
+        syncAccountData(nextCart, wishlist);
+        return;
+      }
+      const resolved = resolvedCart.find((r) => r.variantId === variantId);
+      const maxStock = resolved ? resolved.availableStock : 20;
+      if (nextQty > maxStock) {
+        showToast(`Stok tersisa hanya ${maxStock} item.`, 'info');
+      }
+      const clamped = Math.max(1, Math.min(maxStock, nextQty));
+      const nextCart = cart.map((c) => (c.variantId === variantId ? { ...c, qty: clamped } : c));
+      setCart(nextCart);
+      syncAccountData(nextCart, wishlist);
+    },
+    [cart, resolvedCart, setCart, showToast, syncAccountData, wishlist]
+  );
+
+  const removeFromCart = useCallback(
+    (variantId: string) => {
+      const nextCart = cart.filter((c) => c.variantId !== variantId);
+      setCart(nextCart);
+      syncAccountData(nextCart, wishlist);
+      showToast('Item dihapus dari keranjang.', 'info');
+    },
+    [cart, setCart, showToast, syncAccountData, wishlist]
+  );
+
+  const clearCart = useCallback(() => {
+    resetCart();
+    syncAccountData([], wishlist);
+  }, [resetCart, syncAccountData, wishlist]);
+
+  const toggleWishlist = useCallback(
+    (productId: string) => {
+      const exists = wishlist.includes(productId);
+      const next = exists ? wishlist.filter((id) => id !== productId) : [productId, ...wishlist];
+      setWishlist(next);
+      syncAccountData(cart, next);
+      if (!exists) {
+        track('wishlist_add', { productId });
+        showToast('Disimpan ke Wishlist.', 'success');
+      } else {
+        showToast('Dihapus dari Wishlist.', 'info');
+      }
+    },
+    [cart, setWishlist, showToast, syncAccountData, wishlist]
+  );
+
+  const isWishlisted = useCallback((productId: string) => wishlist.includes(productId), [wishlist]);
+
+  const recordProductView = useCallback(
+    (productId: string) => {
+      setRecentIds((prev) => [productId, ...prev.filter((id) => id !== productId)].slice(0, 12));
+    },
+    [setRecentIds]
+  );
+
+  const updateCheckoutDraft = useCallback(
+    (patch: Partial<CheckoutDraft>) => {
+      setCheckoutDraft((prev) => ({ ...prev, ...patch }));
+    },
+    [setCheckoutDraft]
+  );
+
+  // R11.6: On paid order, clear cart; keep contact/address only if "remember" is checked
+  const onOrderPaidCleanup = useCallback(() => {
+    resetCart();
+    if (!checkoutDraft.remember) {
+      resetCheckoutDraft();
+      setSelectedArea(null);
+      setAvailableRates([]);
+    }
+  }, [checkoutDraft.remember, resetCart, resetCheckoutDraft]);
+
+  // R11.5: Clear all saved local data
+  const clearSavedDeviceData = useCallback(() => {
+    clearAllFazchLocalData();
+    resetCart();
+    resetWishlist();
+    resetRecent();
+    resetCheckoutDraft();
+    setSelectedArea(null);
+    setAvailableRates([]);
+    showToast('Semua data tersimpan di perangkat ini telah dihapus.', 'info');
+  }, [resetCart, resetCheckoutDraft, resetRecent, resetWishlist, showToast]);
+
+  const loginUser = useCallback(
+    async (email: string, password: string) => {
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email,
+            password,
+            localWishlist: wishlist,
+            localCart: cart,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) return { ok: false, error: data.message || 'Gagal masuk.' };
+        setAuthToken(data.token);
+        setUserProfile(data.profile);
+        setWishlist(mergeLocalAndServerWishlist(wishlist, data.wishlistProductIds || []));
+        setCart(mergeLocalAndServerCart(cart, data.cartItems || []));
+        showToast(`Selamat datang kembali, ${data.profile.fullName}.`, 'success');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Koneksi bermasalah. Coba lagi.' };
+      }
+    },
+    [cart, setCart, setWishlist, showToast, wishlist]
+  );
+
+  const registerUser = useCallback(
+    async (input: { fullName: string; email: string; phone: string; password: string }) => {
+      try {
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return { ok: false, error: data.message || 'Pendaftaran gagal.', fields: data.fields };
+        }
+        setAuthToken(data.token);
+        setUserProfile(data.profile);
+        syncAccountData(cart, wishlist);
+        showToast('Akun FAZCH berhasil dibuat.', 'success');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Koneksi bermasalah. Coba lagi.' };
+      }
+    },
+    [cart, showToast, syncAccountData, wishlist]
+  );
+
+  const logoutUser = useCallback(() => {
+    setAuthToken(null);
+    setUserProfile(null);
+    showToast('Anda telah keluar dari akun.', 'info');
+  }, [showToast]);
+
+  return (
+    <StoreContext.Provider
+      value={{
+        loading,
+        offline,
+        categories: bootstrap.categories,
+        products: bootstrap.products,
+        banners: bootstrap.banners,
+        posts: bootstrap.posts,
+        faqs: bootstrap.faqs,
+        sizeCharts: bootstrap.sizeCharts,
+        settings: bootstrap.settings,
+        refreshBootstrap,
+        cart,
+        resolvedCart,
+        cartCount,
+        cartSubtotal,
+        cartWeightGrams,
+        selectedArea,
+        availableRates,
+        outOfStandardCoverage,
+        ratesLoading,
+        selectedRate,
+        orderTotals,
+        selectShippingArea,
+        selectShippingRateId,
+        addToCart,
+        updateCartQty,
+        removeFromCart,
+        clearCart,
+        cartOpen,
+        setCartOpen,
+        variantPicker,
+        openVariantPicker: (product, intent) => setVariantPicker({ product, intent }),
+        closeVariantPicker: () => setVariantPicker(null),
+        wishlist,
+        toggleWishlist,
+        isWishlisted,
+        recentIds,
+        recordProductView,
+        checkoutDraft,
+        updateCheckoutDraft,
+        onOrderPaidCleanup,
+        clearSavedDeviceData,
+        activeOrder,
+        setActiveOrder,
+        authToken,
+        userProfile,
+        loginUser,
+        registerUser,
+        logoutUser,
+        setUserProfile,
+        toasts,
+        showToast,
+        dismissToast,
+      }}
+    >
+      {children}
+    </StoreContext.Provider>
+  );
+}
+
+export function useStore(): StoreContextValue {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error('useStore must be used inside StoreProvider');
+  return ctx;
+}

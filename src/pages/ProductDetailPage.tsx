@@ -1,0 +1,647 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, Heart, Minus, Plus, Ruler, ShieldCheck, Star } from 'lucide-react';
+import { Link, useRouter } from '../context/RouterContext';
+import { useStore } from '../context/StoreContext';
+import {
+  formatDateIndo,
+  formatRupiah,
+  getProductAverageRating,
+  selectRecommendations,
+} from '../utils/format';
+import { track } from '../utils/analytics';
+import { ProductCard } from '../components/shop/ProductCard';
+import { SizeGuideModal } from '../components/shop/SizeGuideModal';
+import { TrustBand } from '../components/layout/TrustBand';
+import { Accordion, Button, Modal, SafeImage, Skeleton } from '../components/ui/Primitives';
+
+export function ProductDetailPage({ slug }: { slug: string }) {
+  const { navigate } = useRouter();
+  const {
+    loading,
+    products,
+    sizeCharts,
+    settings,
+    resolvedCart,
+    addToCart,
+    isWishlisted,
+    toggleWishlist,
+    recordProductView,
+  } = useStore();
+
+  const product = useMemo(() => products.find((p) => p.slug === slug) ?? null, [products, slug]);
+
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [selectedColor, setSelectedColor] = useState('');
+  const [selectedSize, setSelectedSize] = useState('');
+  const [qty, setQty] = useState(1);
+  const [selectionError, setSelectionError] = useState<string | null>(null);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
+  const [exchangeModalOpen, setExchangeModalOpen] = useState(false);
+  const [visibleReviewsCount, setVisibleReviewsCount] = useState(3);
+
+  // Record view to recent history & analytics (R5.2, R21)
+  useEffect(() => {
+    if (!product) return;
+    recordProductView(product.id);
+    track('view_item', { productId: product.id, category: product.categorySlug });
+    setActiveImageIdx(0);
+    const firstAvail = product.variants.find((v) => v.stock - v.reserved > 0) ?? product.variants[0];
+    setSelectedColor(firstAvail?.colorName ?? '');
+    setSelectedSize(product.variants.length === 1 ? firstAvail?.size ?? '' : '');
+    setQty(1);
+    setSelectionError(null);
+  }, [product, recordProductView]);
+
+  const colors = useMemo(() => {
+    if (!product) return [];
+    return Array.from(new Map(product.variants.map((v) => [v.colorName, v.colorHex])).entries()).map(
+      ([colorName, colorHex]) => ({ colorName, colorHex })
+    );
+  }, [product]);
+
+  const variantsForColor = useMemo(() => {
+    if (!product) return [];
+    return product.variants.filter((v) => v.colorName === selectedColor);
+  }, [product, selectedColor]);
+
+  const selectedVariant = useMemo(() => {
+    return variantsForColor.find((v) => v.size === selectedSize) ?? null;
+  }, [variantsForColor, selectedSize]);
+
+  const relatedProducts = useMemo(() => {
+    if (!product) return [];
+    return selectRecommendations({
+      products,
+      recentIds: [],
+      cartProductIds: resolvedCart.map((c) => c.product.id),
+      excludeProductId: product.id,
+      preferredCategorySlug: product.categorySlug,
+      max: 3,
+    });
+  }, [product, products, resolvedCart]);
+
+  if (loading) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 grid grid-cols-1 lg:grid-cols-2 gap-10">
+        <Skeleton className="aspect-[3/4] w-full" />
+        <div className="space-y-4">
+          <Skeleton className="h-8 w-3/4 rounded-md" />
+          <Skeleton className="h-10 w-1/3 rounded-md" />
+          <Skeleton className="h-32 w-full" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4">
+        <h1 className="font-display text-3xl font-semibold text-[#1F1F1F]">Produk Tidak Ditemukan</h1>
+        <p className="text-sm text-[#707070]">
+          Produk yang Anda cari mungkin sudah tidak tersedia atau alamat tautannya berubah.
+        </p>
+        <Button variant="primary" onClick={() => navigate('/katalog')}>
+          Kembali ke Katalog
+        </Button>
+      </div>
+    );
+  }
+
+  const sizeChart = sizeCharts.find((sc) => sc.categorySlug === product.categorySlug);
+  const { avg, count } = getProductAverageRating(product);
+  const wishlisted = isWishlisted(product.id);
+  const activePrice = selectedVariant?.price ?? product.basePrice;
+  const availableStock = selectedVariant
+    ? Math.max(0, selectedVariant.stock - selectedVariant.reserved)
+    : product.variants.reduce((sum, v) => sum + Math.max(0, v.stock - v.reserved), 0);
+
+  const validateAndGetVariant = () => {
+    if (!selectedColor) {
+      setSelectionError('Silakan pilih warna terlebih dahulu.');
+      return null;
+    }
+    if (!selectedSize || !selectedVariant) {
+      setSelectionError('Silakan pilih ukuran sebelum melanjutkan.');
+      return null;
+    }
+    if (selectedVariant.stock - selectedVariant.reserved <= 0) {
+      setSelectionError('Stok ukuran ini sedang habis. Pilih ukuran lain.');
+      return null;
+    }
+    setSelectionError(null);
+    return selectedVariant;
+  };
+
+  const handleBuyNow = () => {
+    const variant = validateAndGetVariant();
+    if (!variant) return;
+    const ok = addToCart(variant.id, qty, { openCart: false, silent: true });
+    if (ok) {
+      track('begin_checkout', { productId: product.id, qty });
+      navigate('/checkout');
+    }
+  };
+
+  const handleAddToCart = () => {
+    const variant = validateAndGetVariant();
+    if (!variant) return;
+    addToCart(variant.id, qty, { openCart: true });
+  };
+
+  // Star distribution for verified reviews (R8.10)
+  const starDistribution = [5, 4, 3, 2, 1].map((stars) => {
+    const matched = product.reviews.filter((r) => r.rating === stars).length;
+    const pct = count > 0 ? Math.round((matched / count) * 100) : 0;
+    return { stars, matched, pct };
+  });
+
+  return (
+    <div className="pb-20 md:pb-0">
+      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-6 md:py-10">
+        {/* Breadcrumb */}
+        <nav aria-label="Breadcrumb" className="text-xs text-[#707070] mb-6 flex items-center gap-2">
+          <Link to="/" className="hover:text-[#1F1F1F]">
+            Home
+          </Link>
+          <span aria-hidden="true">/</span>
+          <Link to={`/katalog?kategori=${product.categorySlug}`} className="hover:text-[#1F1F1F]">
+            {product.categorySlug === 'muslim-anak' ? 'Muslim Anak' : 'Muslim Pria'}
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span className="text-[#1F1F1F] truncate">{product.name}</span>
+        </nav>
+
+        {/* Contiguous PDP 2-Column Layout matching Figma */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left: Studio Portrait Gallery + Dots + Thumbnails */}
+          <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-3.5">
+            <div className="aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA]">
+              <SafeImage
+                src={product.images[activeImageIdx]?.url || product.images[0]?.url}
+                alt={product.images[activeImageIdx]?.alt || product.name}
+                className="h-full w-full object-cover object-top"
+              />
+            </div>
+
+            {/* Minimalist dot indicators matching Figma */}
+            {product.images.length > 1 && (
+              <>
+                <div className="flex items-center justify-center gap-1.5">
+                  {product.images.map((img, idx) => (
+                    <button
+                      key={img.id}
+                      type="button"
+                      onClick={() => setActiveImageIdx(idx)}
+                      aria-label={`Foto ${idx + 1}`}
+                      className={`h-2 rounded-full transition-all cursor-pointer ${
+                        idx === activeImageIdx ? 'w-5 bg-[#1F1F1F]' : 'w-2 bg-[#CACACA]'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center gap-3 overflow-x-auto pb-1">
+                  {product.images.map((img, idx) => (
+                    <button
+                      key={img.id}
+                      type="button"
+                      onClick={() => setActiveImageIdx(idx)}
+                      aria-label={`Lihat foto ${idx + 1} dari ${product.name}`}
+                      className={`h-20 w-16 rounded-lg overflow-hidden bg-[#EAEAEA] border-2 shrink-0 cursor-pointer transition-colors ${
+                        idx === activeImageIdx ? 'border-[#1F1F1F]' : 'border-transparent hover:border-[#CACACA]'
+                      }`}
+                    >
+                      <SafeImage src={img.url} alt={img.alt} className="h-full w-full object-cover object-top" />
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Right: Contiguous Purchase Module matching Figma (R8) */}
+          <div className="lg:col-span-6 space-y-6">
+            <div>
+              <h1 className="font-display text-3xl sm:text-[36px] sm:leading-[42px] font-semibold text-[#1F1F1F]">
+                {product.name}
+              </h1>
+              <p className="text-sm text-[#707070] mt-1">
+                {product.categorySlug === 'muslim-anak' ? 'Muslim Anak' : 'Muslim Pria'} · {product.collectionLabel}
+              </p>
+
+              {/* Verified Rating (hidden if 0 reviews — D7) */}
+              {count > 0 && (
+                <div className="mt-2.5 flex items-center gap-2 text-sm">
+                  <div className="flex items-center gap-0.5" aria-label={`Rating ${avg} dari 5`}>
+                    {[1, 2, 3, 4, 5].map((i) => (
+                      <Star
+                        key={i}
+                        className={`h-4 w-4 ${
+                          i <= Math.round(avg)
+                            ? 'fill-[#DDC018] text-[#DDC018]'
+                            : 'text-[#E1E1E1]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    ))}
+                  </div>
+                  <span className="font-semibold text-[#1F1F1F] tabular-nums">{avg}</span>
+                  <span className="text-[#707070]">({count} ulasan)</span>
+                </div>
+              )}
+
+              {/* Price (h1 scale 40/48 — design.md §2.2) */}
+              <div className="mt-4 flex items-baseline gap-3">
+                <p className="font-display text-3xl sm:text-[40px] sm:leading-[46px] font-bold text-[#1F1F1F] tabular-nums">
+                  {formatRupiah(activePrice)}
+                </p>
+                {product.comparePrice && product.comparePrice > activePrice && (
+                  <p className="text-base text-[#707070] line-through tabular-nums">
+                    {formatRupiah(product.comparePrice)}
+                  </p>
+                )}
+              </div>
+
+              {/* Concise description directly under price matching Figma */}
+              <p className="mt-4 text-sm sm:text-[15px] text-[#4B4B4B] leading-relaxed">
+                {product.description}
+              </p>
+
+              {product.modelNote && (
+                <p className="mt-2 text-xs text-[#707070]">{product.modelNote}</p>
+              )}
+            </div>
+
+            {/* Pilihan Warna — crisp circular swatches matching Figma */}
+            <div>
+              <p className="text-xs font-medium text-[#707070] mb-2.5">
+                Pilihan Warna: <span className="font-semibold text-[#1F1F1F]">{selectedColor}</span>
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                {colors.map((c) => {
+                  const active = c.colorName === selectedColor;
+                  return (
+                    <button
+                      key={c.colorName}
+                      type="button"
+                      title={c.colorName}
+                      aria-label={`Pilih warna ${c.colorName}`}
+                      aria-pressed={active}
+                      onClick={() => {
+                        setSelectedColor(c.colorName);
+                        setSelectedSize('');
+                        setSelectionError(null);
+                      }}
+                      className={`h-9 w-9 rounded-full cursor-pointer transition-transform ${
+                        active
+                          ? 'ring-2 ring-[#1F1F1F] ring-offset-2 scale-105'
+                          : 'ring-1 ring-black/15 hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: c.colorHex }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Pilihan Ukuran + Panduan Ukuran (R8.4, R8.5, R8.7) */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-[#707070]">Pilihan Ukuran</span>
+                  {selectedVariant &&
+                    selectedVariant.stock - selectedVariant.reserved > 0 &&
+                    selectedVariant.stock - selectedVariant.reserved <= 3 && (
+                      <span className="text-xs font-semibold text-[#B26A00]">
+                        Sisa {selectedVariant.stock - selectedVariant.reserved}
+                      </span>
+                    )}
+                </div>
+                {sizeChart && (
+                  <button
+                    type="button"
+                    onClick={() => setSizeGuideOpen(true)}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline hover:text-[#403F3F] cursor-pointer"
+                  >
+                    <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Panduan Ukuran</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2.5">
+                {variantsForColor.map((v) => {
+                  const avail = v.stock - v.reserved;
+                  const out = avail <= 0;
+                  const active = v.size === selectedSize;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      disabled={out}
+                      onClick={() => {
+                        setSelectedSize(v.size);
+                        setQty(1);
+                        setSelectionError(null);
+                      }}
+                      aria-pressed={active}
+                      className={`min-w-[60px] min-h-[42px] px-4 rounded-full border text-xs font-semibold transition-colors ${
+                        out
+                          ? 'border-[#E1E1E1] bg-[#F5F5F5] text-[#CACACA] line-through cursor-not-allowed'
+                          : active
+                            ? 'border-[#1F1F1F] bg-[#1F1F1F] text-[#FAFAFA] cursor-pointer'
+                            : selectionError && !selectedSize
+                              ? 'border-[#C62828] bg-white text-[#1F1F1F] cursor-pointer'
+                              : 'border-[#1F1F1F]/60 bg-white text-[#1F1F1F] hover:border-[#1F1F1F] cursor-pointer'
+                      }`}
+                    >
+                      {v.size}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectionError && (
+                <p role="alert" className="mt-2 text-sm text-[#C62828] font-medium">
+                  {selectionError}
+                </p>
+              )}
+
+              {/* Conditional Exchange Policy Badge (R8.6, D2) */}
+              {settings.exchangePolicyEnabled && (
+                <div className="mt-4 flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F5F5F5] border border-[#E1E1E1]">
+                  <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#1F1F1F]">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-[#403F3F]" aria-hidden="true" />
+                    <span className="font-medium">{settings.exchangePolicySummary}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExchangeModalOpen(true)}
+                    className="text-xs font-semibold text-[#1F1F1F] underline whitespace-nowrap cursor-pointer"
+                  >
+                    Syarat Klaim
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Qty + Dominant Primary CTA "Beli Langsung" & Secondary Outline "Keranjang" (R8.2) */}
+            <div className="space-y-3.5 pt-1">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-medium text-[#707070]">Jumlah</span>
+                <div className="inline-flex items-center border border-[#E1E1E1] rounded-full bg-white">
+                  <button
+                    type="button"
+                    onClick={() => setQty((q) => Math.max(1, q - 1))}
+                    aria-label="Kurangi jumlah"
+                    className="h-10 w-10 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] rounded-l-full cursor-pointer"
+                  >
+                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <span className="w-9 text-center text-sm font-semibold tabular-nums">{qty}</span>
+                  <button
+                    type="button"
+                    disabled={qty >= Math.max(1, availableStock)}
+                    onClick={() => setQty((q) => Math.min(Math.max(1, availableStock), q + 1))}
+                    aria-label="Tambah jumlah"
+                    className="h-10 w-10 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] disabled:text-[#CACACA] rounded-r-full cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-[1.2fr_1fr_auto] gap-3">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  disabled={availableStock <= 0}
+                  onClick={handleBuyNow}
+                >
+                  {availableStock <= 0 ? 'Stok Habis' : 'Beli Langsung'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  fullWidth
+                  disabled={availableStock <= 0}
+                  onClick={handleAddToCart}
+                >
+                  Keranjang
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => toggleWishlist(product.id)}
+                  aria-label={wishlisted ? 'Hapus dari wishlist' : 'Simpan ke wishlist'}
+                  aria-pressed={wishlisted}
+                  className="min-h-[48px] min-w-[48px] px-4 rounded-full border-[1.5px] border-[#E1E1E1] inline-flex items-center justify-center text-[#1F1F1F] hover:border-[#1F1F1F] cursor-pointer shrink-0"
+                >
+                  <Heart
+                    className={`h-5 w-5 ${wishlisted ? 'fill-[#1F1F1F]' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Material & Care Accordion (design.md §4.3) */}
+            <div className="pt-2">
+              <Accordion
+                defaultOpenIndex={0}
+                items={[
+                  {
+                    id: 'material',
+                    title: 'Spesifikasi Bahan',
+                    content: <p>{product.material}</p>,
+                  },
+                  {
+                    id: 'care',
+                    title: 'Panduan Perawatan',
+                    content: <p>{product.care}</p>,
+                  },
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* TERLARIS DISINI / Produk Terkait matching Figma (R5.4 & R8.10) */}
+        {relatedProducts.length > 0 && (
+          <section aria-labelledby="heading-terkait" className="mt-16 pt-12 border-t border-[#EEEEEE]">
+            <h2
+              id="heading-terkait"
+              className="font-display text-xl sm:text-2xl font-semibold uppercase tracking-[0.06em] text-[#1F1F1F] mb-8"
+            >
+              Terlaris Di Sini
+            </h2>
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-8 md:gap-x-7">
+              {relatedProducts.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* REVIEW Section matching Figma (yellow progress bars + avatar review list; hidden when 0 reviews per D7) */}
+        {count > 0 && (
+          <section aria-labelledby="heading-ulasan" className="mt-16 pt-12 border-t border-[#EEEEEE]">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+              {/* Left: Rating Breakdown with #DDC018 bars matching Figma */}
+              <div className="lg:col-span-4 space-y-4">
+                <h2
+                  id="heading-ulasan"
+                  className="font-display text-xl font-semibold uppercase tracking-[0.08em] text-[#1F1F1F]"
+                >
+                  Review
+                </h2>
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-0.5" aria-label={`Rating ${avg} dari 5`}>
+                    {[1, 2, 3, 4, 5].map((i) => (
+                      <Star
+                        key={i}
+                        className={`h-4 w-4 ${
+                          i <= Math.round(avg)
+                            ? 'fill-[#DDC018] text-[#DDC018]'
+                            : 'text-[#E1E1E1]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    ))}
+                  </div>
+                  <span className="text-xs text-[#707070] underline">
+                    Berdasarkan {count} ulasan
+                  </span>
+                </div>
+
+                <div className="space-y-2.5 pt-2">
+                  {starDistribution.map((row) => (
+                    <div key={row.stars} className="flex items-center gap-3 text-xs">
+                      <span className="w-8 flex items-center gap-1 text-[#1F1F1F] font-medium tabular-nums">
+                        {row.stars}
+                        <Star className="h-3 w-3 fill-[#DDC018] text-[#DDC018]" aria-hidden="true" />
+                      </span>
+                      <div className="flex-1 h-2 rounded-full bg-[#EEEEEE] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#DDC018]"
+                          style={{ width: `${row.pct}%` }}
+                        />
+                      </div>
+                      <span className="w-9 text-right text-[#4B4B4B] font-medium tabular-nums">
+                        {row.pct}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Right: Clean Reviewer Feed matching Figma */}
+              <div className="lg:col-span-8 divide-y divide-[#EEEEEE]">
+                {product.reviews.slice(0, visibleReviewsCount).map((rev) => {
+                  const initials = rev.authorName
+                    .split(' ')
+                    .map((w) => w[0])
+                    .slice(0, 2)
+                    .join('')
+                    .toUpperCase();
+                  return (
+                    <article key={rev.id} className="py-5 first:pt-0 space-y-2.5">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="h-9 w-9 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold flex items-center justify-center shrink-0">
+                            {initials}
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-[#1F1F1F]">{rev.authorName}</p>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <div className="flex items-center gap-0.5" aria-label={`${rev.rating} dari 5 bintang`}>
+                                {[1, 2, 3, 4, 5].map((i) => (
+                                  <Star
+                                    key={i}
+                                    className={`h-3 w-3 ${
+                                      i <= rev.rating ? 'fill-[#DDC018] text-[#DDC018]' : 'text-[#E1E1E1]'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                ))}
+                              </div>
+                              <span className="text-xs text-[#707070]">· {rev.variantLabel}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <time className="text-xs text-[#707070]" dateTime={rev.createdAt}>
+                          {formatDateIndo(rev.createdAt)}
+                        </time>
+                      </div>
+                      <p className="text-sm text-[#4B4B4B] leading-relaxed pl-12">{rev.body}</p>
+                    </article>
+                  );
+                })}
+
+                {product.reviews.length > visibleReviewsCount && (
+                  <div className="pt-5">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleReviewsCount((c) => c + 5)}
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1F1F1F] hover:underline cursor-pointer"
+                    >
+                      <span>Lihat Lebih Banyak</span>
+                      <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
+
+      <div className="mt-14">
+        <TrustBand />
+      </div>
+
+      {/* Mobile Sticky Action Bar (R8.11 — slim <= 15% mobile viewport) */}
+      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur border-t border-[#E1E1E1] px-4 py-2.5 flex items-center gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] text-[#707070] truncate">
+            {selectedSize ? `Ukuran ${selectedSize}` : 'Pilih ukuran'}
+          </p>
+          <p className="text-base font-semibold text-[#1F1F1F] tabular-nums">
+            {formatRupiah(activePrice)}
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={availableStock <= 0}
+          onClick={handleAddToCart}
+          className="ml-auto"
+        >
+          Keranjang
+        </Button>
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={availableStock <= 0}
+          onClick={handleBuyNow}
+        >
+          Beli
+        </Button>
+      </div>
+
+      <SizeGuideModal
+        open={sizeGuideOpen}
+        onClose={() => setSizeGuideOpen(false)}
+        sizeChart={sizeChart}
+        isKids={product.categorySlug === 'muslim-anak'}
+      />
+
+      <Modal
+        open={exchangeModalOpen}
+        onClose={() => setExchangeModalOpen(false)}
+        title={settings.exchangePolicySummary}
+      >
+        <p className="text-sm text-[#4B4B4B] leading-relaxed">{settings.exchangePolicyTerms}</p>
+      </Modal>
+    </div>
+  );
+}
