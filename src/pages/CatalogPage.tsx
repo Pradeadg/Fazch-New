@@ -284,12 +284,14 @@ export function CatalogPage() {
 
   return (
     <div>
-      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-8 md:py-12">
-        {/* Header Row matching Figma ("Kategori" eyebrow + Title on left, pill outline "Urutkan Berdasarkan" on right) */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#EEEEEE] mb-8">
+      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-10 md:py-16">
+        {/* Header Row matching editorial layout ("Kategori" eyebrow + Title on left, pill outline "Urutkan Berdasarkan" on right) */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-[#E1E1E1] mb-10">
           <div>
-            <p className="text-xs font-medium text-[#707070] mb-1">Kategori</p>
-            <h1 className="font-display text-3xl md:text-[38px] md:leading-[44px] font-semibold text-[#1F1F1F]">
+            <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
+              Kategori
+            </p>
+            <h1 className="font-display text-3xl md:text-[40px] md:leading-[48px] font-semibold text-[#1F1F1F]">
               {searchQuery
                 ? `Hasil Pencarian "${searchQuery}"`
                 : activeCategoryObj
@@ -298,7 +300,7 @@ export function CatalogPage() {
                     ? `Koleksi ${OCCASION_LABELS[selectedOccasion as OccasionTag]}`
                     : 'Semua Koleksi FAZCH'}
             </h1>
-            <p className="text-xs text-[#707070] mt-1.5 tabular-nums">
+            <p className="text-xs text-[#707070] mt-2 tabular-nums">
               Menampilkan {filteredProducts.length} produk
             </p>
           </div>
@@ -337,16 +339,16 @@ export function CatalogPage() {
         </div>
 
         {/* Main Layout: Minimal Sidebar + 3-Col Studio Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
           <aside aria-label="Filter katalog" className="hidden lg:block lg:col-span-3 pr-2">
             {renderFilterControls()}
           </aside>
 
           <div className="lg:col-span-9">
             {loading ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7 md:gap-y-12">
                 {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <Skeleton key={i} className="aspect-[3/4] w-full" />
+                  <Skeleton key={i} className="aspect-[5/7] w-full" />
                 ))}
               </div>
             ) : pageItems.length === 0 ? (
@@ -360,7 +362,7 @@ export function CatalogPage() {
               />
             ) : (
               <>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-8 md:gap-x-6 md:gap-y-10">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7 md:gap-y-12">
                   {pageItems.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}

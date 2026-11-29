@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Star } from 'lucide-react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import {
@@ -14,6 +14,23 @@ import { BundleSection } from '../components/shop/BundleSection';
 import { LookbookSection } from '../components/shop/LookbookSection';
 import { TrustBand } from '../components/layout/TrustBand';
 import { Button, SafeImage, Skeleton } from '../components/ui/Primitives';
+
+function formatPromoEndBadge(endsAt: string | undefined, nowMs: number): string | null {
+  if (!endsAt) return null;
+  const endMs = new Date(endsAt).getTime();
+  if (Number.isNaN(endMs) || endMs <= nowMs) return null;
+  const diffMs = endMs - nowMs;
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+  if (diffMs <= sevenDaysMs) {
+    const totalMinutes = Math.max(1, Math.floor(diffMs / 60000));
+    const days = Math.floor(totalMinutes / (60 * 24));
+    const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+    const mins = totalMinutes % 60;
+    if (days > 0) return `Berakhir dlm ${days}h ${hours}j`;
+    return `Berakhir dlm ${hours}j ${mins}m`;
+  }
+  return `Berlaku s.d. ${formatDateIndo(endsAt)}`;
+}
 
 const FALLBACK_HERO_SLIDES = [
   {
@@ -54,6 +71,7 @@ export function HomePage() {
   const [bannerIdx, setBannerIdx] = useState(0);
   const [bannerPaused, setBannerPaused] = useState(false);
   const [activeOccasion, setActiveOccasion] = useState<OccasionTag>('harian');
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const heroSlides = useMemo(() => {
     if (heroBanners.length > 0) {
@@ -122,6 +140,11 @@ export function HomePage() {
     return () => window.clearInterval(id);
   }, [banners.length, bannerPaused]);
 
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const latestProducts = useMemo(() => {
     return [...products]
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -164,92 +187,143 @@ export function HomePage() {
 
   const latestPosts = useMemo(() => posts.slice(0, 3), [posts]);
 
-  const activeHero = heroSlides[heroIdx % Math.max(1, heroSlides.length)];
+  const activeHeroIdx = heroIdx % Math.max(1, heroSlides.length);
+  const activeHero = heroSlides[activeHeroIdx];
   const activeBanner = banners[bannerIdx % Math.max(1, banners.length)];
+  const promoCountdownBadge = formatPromoEndBadge(activeBanner?.endsAt, nowMs);
   const material = settings.materialHighlight;
 
   return (
     <div>
-      {/* Block 1 — Editorial Hero (slot='hero', eager LCP image) */}
+      {/* Block 1 — Full-Bleed Editorial Hero (slot='hero', eager LCP image, smooth crossfade) */}
       <section
         aria-label="Sorotan Utama FAZCH"
-        className="bg-[#F5F5F5] border-b border-[#E1E1E1]"
+        className="relative w-full min-h-[76vh] lg:min-h-[86vh] overflow-hidden bg-[#1F1F1F] flex items-end"
         onMouseEnter={() => setHeroPaused(true)}
         onMouseLeave={() => setHeroPaused(false)}
         onFocus={() => setHeroPaused(true)}
         onBlur={() => setHeroPaused(false)}
       >
-        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12">
-          <div className="grid grid-cols-1 md:grid-cols-12 items-center gap-6 md:gap-10 py-8 md:py-12 lg:py-14">
-            <div className="md:col-span-6 lg:col-span-6">
-              <div className="w-full aspect-[4/3] md:aspect-[5/4] rounded-2xl overflow-hidden bg-[#D9D9D9] border border-[#E1E1E1]">
+        {/* Stacked Full-Bleed Slide Media with Smooth Crossfade */}
+        <div className="absolute inset-0">
+          {heroSlides.map((slide, idx) => {
+            const isActive = idx === activeHeroIdx;
+            return (
+              <div
+                key={slide.id}
+                aria-hidden={!isActive}
+                className={`absolute inset-0 transition-opacity duration-200 ease-out ${
+                  isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                }`}
+              >
                 <SafeImage
-                  src={activeHero.imageUrl}
-                  alt={activeHero.title}
-                  loading="eager"
-                  fetchPriority="high"
-                  style={{ objectPosition: activeHero.imagePosition }}
-                  className="h-full w-full object-cover transition-opacity duration-200"
+                  src={slide.imageUrl}
+                  alt={isActive ? slide.title : ''}
+                  loading={idx === 0 || isActive ? 'eager' : 'lazy'}
+                  fetchPriority={idx === 0 || isActive ? 'high' : undefined}
+                  style={{ objectPosition: slide.imagePosition }}
+                  className="h-full w-full object-cover"
                 />
               </div>
-            </div>
+            );
+          })}
+          {/* Multi-layer editorial dark scrim (rgba(0,0,0,0.35-0.55) equivalent for WCAG AA contrast) */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
+            style={{ backgroundColor: 'rgba(0, 0, 0, 0.35)' }}
+          />
+          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/15" />
+          <div aria-hidden="true" className="hidden md:block absolute inset-0 bg-gradient-to-r from-black/55 via-black/20 to-transparent" />
+        </div>
 
-            <div className="md:col-span-6 lg:col-span-6 py-2 md:py-10 md:pl-4 lg:pl-8 flex flex-col justify-center">
-              <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-3">
+        {/* Foreground Editorial Copy & Floating Pill CTA */}
+        <div className="relative z-10 w-full max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 sm:py-16 lg:py-20">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+            <div className="max-w-2xl">
+              <p className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white/12 backdrop-blur-sm border border-white/25 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#FAFAFA] mb-5">
                 {activeHero.eyebrow}
               </p>
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-[48px] lg:leading-[54px] font-semibold text-[#1F1F1F] text-balance">
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-[58px] lg:leading-[64px] font-semibold text-[#FAFAFA] text-balance">
                 {activeHero.title}
               </h1>
-              <p className="mt-4 text-sm sm:text-base text-[#4B4B4B] leading-relaxed max-w-lg">
+              <p className="mt-4 sm:mt-5 text-sm sm:text-base lg:text-[17px] text-[#FAFAFA]/85 leading-relaxed max-w-xl">
                 {activeHero.subtitle}
               </p>
 
-              <div className="mt-7 flex flex-wrap items-center gap-4">
+              <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <button
                   type="button"
                   onClick={() => navigate(activeHero.ctaUrl)}
-                  className="min-h-[48px] px-7 rounded-full bg-[#1F1F1F] text-[#FAFAFA] hover:bg-black text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2.5 transition-colors duration-150 cursor-pointer"
+                  className="min-h-[48px] px-7 rounded-full bg-[#FAFAFA] text-[#1F1F1F] hover:bg-white shadow-lg text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2.5 transition-all duration-150 ease-out cursor-pointer"
                 >
                   <span>{activeHero.ctaLabel}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
                 <Link
                   to="/lacak"
-                  className="min-h-[44px] px-4 rounded-full border border-[#E1E1E1] bg-white inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-[#403F3F] hover:border-[#1F1F1F] hover:text-[#1F1F1F] transition-colors duration-150"
+                  className="min-h-[48px] px-6 rounded-full border border-white/35 bg-black/25 backdrop-blur-sm inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.1em] text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150"
                 >
                   <span>Lacak Pesanan</span>
                 </Link>
               </div>
-
-              {heroSlides.length > 1 && (
-                <div className="mt-8 flex items-center justify-end gap-2" role="tablist" aria-label="Pilih sorotan utama">
-                  {heroSlides.map((s, idx) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={idx === heroIdx % heroSlides.length}
-                      aria-label={`Slide ${idx + 1}: ${s.title}`}
-                      onClick={() => setHeroIdx(idx)}
-                      className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
-                        idx === heroIdx % heroSlides.length
-                          ? 'w-6 bg-[#1F1F1F]'
-                          : 'w-2 bg-[#CACACA] hover:bg-[#707070]'
-                      }`}
-                    />
-                  ))}
-                </div>
-              )}
             </div>
+
+            {heroSlides.length > 1 && (
+              <div className="flex items-center justify-between lg:justify-end gap-4 pt-2 lg:pt-0">
+                <div className="flex items-center gap-2" role="tablist" aria-label="Pilih sorotan utama">
+                  {heroSlides.map((s, idx) => {
+                    const selected = idx === activeHeroIdx;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        aria-label={`Slide ${idx + 1}: ${s.title}`}
+                        onClick={() => setHeroIdx(idx)}
+                        className="min-h-[44px] min-w-[24px] px-1 inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <span
+                          className={`h-1.5 rounded-full transition-all duration-200 ${
+                            selected ? 'w-8 bg-[#FAFAFA]' : 'w-2.5 bg-white/45 hover:bg-white/75'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Sorotan sebelumnya"
+                    onClick={() =>
+                      setHeroIdx((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)
+                    }
+                    className="h-11 w-11 rounded-full border border-white/30 bg-black/25 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Sorotan berikutnya"
+                    onClick={() => setHeroIdx((prev) => (prev + 1) % heroSlides.length)}
+                    className="h-11 w-11 rounded-full border border-white/30 bg-black/25 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
 
       {/* Block 2 — Shop by Category (slot='category_tile', R2 always-visible labels) */}
-      <section aria-label="Kategori Utama" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 pt-12 pb-8 md:pt-14 md:pb-10">
+      <section aria-label="Kategori Utama" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 pt-16 pb-10 lg:pt-20 lg:pb-12">
         <div
-          className={`grid grid-cols-1 gap-6 ${
+          className={`grid grid-cols-1 gap-6 lg:gap-8 ${
             categoryTiles.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'
           }`}
         >
@@ -259,23 +333,23 @@ export function HomePage() {
                 <Link
                   key={tile.id}
                   to={tile.ctaUrl}
-                  className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#EFEFF0] border border-[#E1E1E1] block"
+                  className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#EFEFF0] border border-[#E1E1E1] block transition-shadow duration-200 hover:fazch-media-shadow"
                 >
                   <SafeImage
                     src={tile.imageUrl}
                     alt={tile.title}
-                    className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.04]"
+                    className="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
                   />
                   <div
                     aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/80 via-black/35 to-transparent"
+                    className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/80 via-black/35 to-transparent"
                   />
-                  <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex items-end justify-between gap-4 text-[#FAFAFA]">
+                  <div className="absolute inset-x-0 bottom-0 p-6 sm:p-7 flex items-end justify-between gap-4 text-[#FAFAFA]">
                     <div>
                       <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-wide">
                         {tile.title}
                       </h2>
-                      <p className="text-xs sm:text-sm text-white/85 mt-0.5 line-clamp-1">
+                      <p className="text-xs sm:text-sm text-white/85 mt-1 line-clamp-1">
                         {tile.subtitle}
                       </p>
                     </div>
@@ -293,34 +367,37 @@ export function HomePage() {
       </section>
 
       {/* Block 3 — Produk Terbaru (ProductCard with interactive color swatches) */}
-      <section aria-labelledby="heading-terbaru" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-10 md:py-12">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+      <section aria-labelledby="heading-terbaru" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
           <div>
+            <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
+              Rilis Terpilih
+            </p>
             <h2
               id="heading-terbaru"
-              className="font-display text-2xl md:text-[32px] md:leading-[40px] font-semibold text-[#1F1F1F]"
+              className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
             >
               Produk Terbaru
             </h2>
-            <p className="text-sm text-[#707070] mt-1">
+            <p className="text-sm text-[#707070] mt-1.5">
               Klik dot warna pada kartu untuk melihat pratinjau varian sebelum memilih ukuran.
             </p>
           </div>
           <button
             type="button"
             onClick={() => navigate('/katalog?urut=terbaru')}
-            className="min-h-[42px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors cursor-pointer"
+            className="min-h-[44px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors duration-150 cursor-pointer"
           >
             <span>More</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-8 md:gap-x-7 md:gap-y-10">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-8 md:gap-y-12">
           {loading
             ? [0, 1, 2, 3, 4, 5].map((i) => (
                 <div key={i} className="space-y-3">
-                  <Skeleton className="aspect-[3/4] w-full" />
+                  <Skeleton className="aspect-[5/7] w-full" />
                   <Skeleton className="h-4 w-2/3 mx-auto rounded-md" />
                   <Skeleton className="h-4 w-1/3 mx-auto rounded-md" />
                 </div>
@@ -328,11 +405,11 @@ export function HomePage() {
             : latestProducts.map((product) => <ProductCard key={product.id} product={product} />)}
         </div>
 
-        <div className="mt-10 flex justify-center">
+        <div className="mt-12 flex justify-center">
           <button
             type="button"
             onClick={() => navigate('/katalog')}
-            className="min-h-[44px] px-8 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.12em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] transition-colors cursor-pointer"
+            className="min-h-[46px] px-9 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.12em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] transition-colors duration-150 cursor-pointer"
           >
             Lebih Banyak
           </button>
@@ -345,10 +422,10 @@ export function HomePage() {
           aria-labelledby="heading-material"
           className="bg-[#F5F5F5] border-y border-[#E1E1E1]"
         >
-          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-16">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
               <div className="lg:col-span-6">
-                <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1]">
+                <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1] fazch-media-shadow">
                   <SafeImage
                     src={material.imageUrl}
                     alt={material.title}
@@ -356,13 +433,13 @@ export function HomePage() {
                   />
                 </div>
               </div>
-              <div className="lg:col-span-6 space-y-4">
+              <div className="lg:col-span-6 space-y-5">
                 <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070]">
                   {material.eyebrow}
                 </p>
                 <h2
                   id="heading-material"
-                  className="font-display text-2xl sm:text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F] text-balance"
+                  className="font-display text-3xl sm:text-4xl md:text-[38px] md:leading-[46px] font-semibold text-[#1F1F1F] text-balance"
                 >
                   {material.title}
                 </h2>
@@ -372,9 +449,9 @@ export function HomePage() {
                 <p className="text-sm text-[#4B4B4B] leading-relaxed">{material.body}</p>
 
                 {material.highlights.length > 0 && (
-                  <ul className="space-y-2.5 pt-1">
+                  <ul className="space-y-3 pt-1">
                     {material.highlights.map((item) => (
-                      <li key={item} className="flex items-start gap-2.5 text-sm text-[#1F1F1F]">
+                      <li key={item} className="flex items-start gap-3 text-sm text-[#1F1F1F]">
                         <span className="h-5 w-5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] inline-flex items-center justify-center shrink-0 mt-0.5">
                           <Check className="h-3 w-3" aria-hidden="true" />
                         </span>
@@ -387,7 +464,7 @@ export function HomePage() {
                 <div className="pt-3">
                   <Link
                     to={material.ctaUrl}
-                    className="inline-flex items-center gap-2 min-h-[44px] px-6 rounded-full border-[1.5px] border-[#1F1F1F] bg-white text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] transition-colors"
+                    className="inline-flex items-center gap-2 min-h-[46px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] bg-white text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] transition-colors duration-150"
                   >
                     <span>{material.ctaLabel}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -399,16 +476,16 @@ export function HomePage() {
         </section>
       )}
 
-      {/* Block 5 — Koleksi per Momen (Occasion Tabs) + Conditional Promo Banner */}
-      <section aria-labelledby="heading-momen" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-16">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+      {/* Block 5 — Koleksi per Momen (Occasion Tabs) + Asymmetric Dark Promo Banner */}
+      <section aria-labelledby="heading-momen" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-10">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
               Kurasi Sesuai Aktivitas
             </p>
             <h2
               id="heading-momen"
-              className="font-display text-2xl md:text-[32px] md:leading-[40px] font-semibold text-[#1F1F1F]"
+              className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
             >
               Koleksi per Momen
             </h2>
@@ -428,7 +505,7 @@ export function HomePage() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveOccasion(tab.id)}
-                  className={`min-h-[40px] px-4 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+                  className={`min-h-[44px] px-5 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                     selected
                       ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                       : 'bg-[#F5F5F5] text-[#4B4B4B] border border-[#E1E1E1] hover:border-[#1F1F1F] hover:text-[#1F1F1F]'
@@ -442,55 +519,66 @@ export function HomePage() {
         </div>
 
         {occasionProducts.length > 0 ? (
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-8 md:gap-x-7 md:gap-y-10">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-8 md:gap-y-12">
             {occasionProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>
         ) : (
-          <div className="rounded-2xl border border-[#E1E1E1] bg-[#FAFAFA] p-8 text-center">
+          <div className="rounded-2xl border border-[#E1E1E1] bg-[#FAFAFA] p-10 text-center">
             <p className="text-sm text-[#707070]">
               Belum ada produk yang ditandai untuk momen {OCCASION_LABELS[activeOccasion]}.
             </p>
           </div>
         )}
 
-        <div className="mt-8 flex justify-end">
+        <div className="mt-10 flex justify-end">
           <Link
             to={`/katalog?momen=${activeOccasion}`}
-            className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:underline"
+            className="min-h-[44px] inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:underline"
           >
             <span>Lihat Semua Koleksi {OCCASION_LABELS[activeOccasion]}</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
 
-        {/* Conditional Promo Banner inside Block 5 (R4) */}
+        {/* Conditional Asymmetric Dark Promo Banner inside Block 5 (R4) */}
         {banners.length > 0 && activeBanner && (
           <div
             aria-label="Promosi FAZCH"
-            className="mt-10 md:mt-12"
+            className="mt-14 lg:mt-16"
             onMouseEnter={() => setBannerPaused(true)}
             onMouseLeave={() => setBannerPaused(false)}
             onFocus={() => setBannerPaused(true)}
             onBlur={() => setBannerPaused(false)}
           >
-            <div className="relative rounded-2xl overflow-hidden bg-[#1F1F1F] text-[#FAFAFA] grid grid-cols-1 lg:grid-cols-12 items-stretch">
-              <div className="lg:col-span-7 p-8 md:p-12 flex flex-col justify-center space-y-4">
-                <p className="text-xs font-medium uppercase tracking-[0.12em] text-white/70">
-                  {activeBanner.eyebrow || 'Penawaran Koleksi FAZCH'}
-                </p>
-                <h3 className="font-display text-2xl sm:text-3xl md:text-4xl font-semibold text-white text-balance">
-                  {activeBanner.title}
-                </h3>
-                <p className="text-sm md:text-base text-white/80 leading-relaxed max-w-lg">
-                  {activeBanner.subtitle}
-                </p>
+            <div className="group relative rounded-2xl overflow-hidden bg-[#1F1F1F] border border-[#1F1F1F] text-[#FAFAFA] grid grid-cols-1 lg:grid-cols-12 items-stretch">
+              <div className="lg:col-span-7 p-8 sm:p-10 lg:p-14 flex flex-col justify-between gap-6">
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-xs font-medium uppercase tracking-[0.14em] text-white/75">
+                      {activeBanner.eyebrow || 'Penawaran Koleksi FAZCH'}
+                    </span>
+                    {promoCountdownBadge && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[11px] font-semibold tracking-[0.06em] text-[#FAFAFA] tabular-nums">
+                        <Clock className="h-3 w-3" aria-hidden="true" />
+                        <span>{promoCountdownBadge}</span>
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="font-display text-3xl sm:text-4xl lg:text-[42px] lg:leading-[48px] font-semibold text-[#FAFAFA] text-balance">
+                    {activeBanner.title}
+                  </h3>
+                  <p className="text-sm sm:text-base text-white/80 leading-relaxed max-w-lg">
+                    {activeBanner.subtitle}
+                  </p>
+                </div>
+
                 <div className="pt-2 flex flex-wrap items-center gap-4">
                   <Link
                     to={activeBanner.ctaUrl}
                     onClick={() => track('promo_banner_click', { bannerId: activeBanner.id })}
-                    className="inline-flex items-center gap-2 min-h-[44px] px-6 rounded-full bg-white text-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] hover:bg-[#EEEEEE] transition-colors"
+                    className="inline-flex items-center gap-2.5 min-h-[48px] px-7 rounded-full bg-[#FAFAFA] text-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.12em] hover:bg-white transition-colors duration-150"
                   >
                     <span>{activeBanner.ctaLabel}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -504,18 +592,18 @@ export function HomePage() {
                         onClick={() =>
                           setBannerIdx((prev) => (prev - 1 + banners.length) % banners.length)
                         }
-                        className="h-10 w-10 rounded-full border border-white/25 inline-flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
+                        className="h-11 w-11 rounded-full border border-white/25 inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/10 transition-colors duration-150 cursor-pointer"
                       >
                         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                       </button>
-                      <span className="text-xs text-white/75 tabular-nums">
+                      <span className="text-xs text-white/75 tabular-nums px-1">
                         {bannerIdx + 1} / {banners.length}
                       </span>
                       <button
                         type="button"
                         aria-label="Banner berikutnya"
                         onClick={() => setBannerIdx((prev) => (prev + 1) % banners.length)}
-                        className="h-10 w-10 rounded-full border border-white/25 inline-flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
+                        className="h-11 w-11 rounded-full border border-white/25 inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/10 transition-colors duration-150 cursor-pointer"
                       >
                         <ChevronRight className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -523,12 +611,20 @@ export function HomePage() {
                   )}
                 </div>
               </div>
-              <div className="lg:col-span-5 min-h-[240px] lg:min-h-[340px] bg-[#403F3F]">
-                <SafeImage
-                  src={activeBanner.imageUrl}
-                  alt={activeBanner.title}
-                  className="h-full w-full object-cover object-top"
-                />
+
+              {/* Bold Framed/Bleed Product Visual on Right */}
+              <div className="lg:col-span-5 relative min-h-[280px] sm:min-h-[340px] lg:min-h-[420px] p-4 sm:p-6 lg:p-5 flex items-stretch">
+                <div className="relative w-full rounded-xl overflow-hidden bg-[#2C2C2C] border border-white/10">
+                  <SafeImage
+                    src={activeBanner.imageUrl}
+                    alt={activeBanner.title}
+                    className="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none"
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -547,25 +643,25 @@ export function HomePage() {
           aria-labelledby="heading-reviews"
           className="border-t border-[#E1E1E1] bg-white"
         >
-          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-14">
-            <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
               <div>
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1">
+                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
                   Ulasan Pembeli Terverifikasi
                 </p>
                 <h2
                   id="heading-reviews"
-                  className="font-display text-2xl md:text-[32px] md:leading-[40px] font-semibold text-[#1F1F1F]"
+                  className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
                 >
                   Kata Keluarga FAZCH
                 </h2>
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
               {verifiedReviews.map((rev) => (
                 <article
                   key={rev.id}
-                  className="rounded-2xl border border-[#E1E1E1] bg-[#FAFAFA] p-6 flex flex-col justify-between space-y-4"
+                  className="rounded-2xl border border-[#E1E1E1] bg-[#FAFAFA] p-6 sm:p-7 flex flex-col justify-between space-y-5"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -584,7 +680,7 @@ export function HomePage() {
                     </div>
                     <p className="text-sm text-[#1F1F1F] leading-relaxed">“{rev.body}”</p>
                   </div>
-                  <div className="pt-3 border-t border-[#E1E1E1] flex items-center justify-between gap-2 text-xs">
+                  <div className="pt-4 border-t border-[#E1E1E1] flex items-center justify-between gap-2 text-xs">
                     <div>
                       <p className="font-semibold text-[#1F1F1F]">{rev.authorName}</p>
                       <p className="text-[#707070]">{rev.variantLabel}</p>
@@ -606,16 +702,19 @@ export function HomePage() {
       {/* Block 8B — Latest Stories (Blog 3 articles — R6.1) */}
       {latestPosts.length > 0 && (
         <section aria-labelledby="heading-blog" className="bg-[#F5F5F5] border-t border-[#E1E1E1]">
-          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-14 md:py-16">
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
               <div>
+                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
+                  Catatan Editorial
+                </p>
                 <h2
                   id="heading-blog"
-                  className="font-display text-2xl md:text-[32px] md:leading-[40px] font-semibold text-[#1F1F1F]"
+                  className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
                 >
                   Jurnal &amp; Panduan
                 </h2>
-                <p className="text-sm text-[#707070] mt-1">
+                <p className="text-sm text-[#707070] mt-1.5">
                   Tips bahan, panduan ukuran, dan cara merawat busana muslim agar tahan lama.
                 </p>
               </div>
@@ -624,21 +723,21 @@ export function HomePage() {
               </Button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
               {latestPosts.map((post) => (
                 <article
                   key={post.id}
-                  className="group bg-white rounded-2xl overflow-hidden border border-[#E1E1E1] flex flex-col"
+                  className="group bg-white rounded-2xl overflow-hidden border border-[#E1E1E1] flex flex-col transition-shadow duration-200 hover:fazch-media-shadow"
                 >
-                  <Link to={`/blog/${post.slug}`} className="block aspect-[4/3] bg-[#EAEAEA] overflow-hidden">
+                  <Link to={`/blog/${post.slug}`} className="block aspect-[4/3] bg-[#EAEAEA] overflow-hidden border-b border-[#E1E1E1]">
                     <SafeImage
                       src={post.coverUrl}
                       alt={post.title}
-                      className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.03]"
+                      className="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
                     />
                   </Link>
-                  <div className="p-5 flex flex-col flex-1">
-                    <div className="flex items-center gap-2 text-xs text-[#707070] mb-2">
+                  <div className="p-6 flex flex-col flex-1">
+                    <div className="flex items-center gap-2 text-xs text-[#707070] mb-2.5">
                       <span>{post.category}</span>
                       <span aria-hidden="true">·</span>
                       <time dateTime={post.publishedAt}>{formatDateIndo(post.publishedAt)}</time>
@@ -648,7 +747,7 @@ export function HomePage() {
                         {post.title}
                       </Link>
                     </h3>
-                    <p className="text-sm text-[#4B4B4B] leading-relaxed line-clamp-3 mb-4">
+                    <p className="text-sm text-[#4B4B4B] leading-relaxed line-clamp-3 mb-5">
                       {post.excerpt}
                     </p>
                     <Link

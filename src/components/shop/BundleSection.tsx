@@ -92,19 +92,19 @@ export function BundleSection() {
       aria-labelledby="heading-bundle"
       className="bg-[#F5F5F5] border-y border-[#E1E1E1]"
     >
-      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-16">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-10">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
               Paket Hemat &amp; Set Serasi
             </p>
             <h2
               id="heading-bundle"
-              className="font-display text-2xl md:text-[32px] md:leading-[40px] font-semibold text-[#1F1F1F]"
+              className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
             >
               Bundle Ayah &amp; Anak
             </h2>
-            <p className="text-sm text-[#707070] mt-1">
+            <p className="text-sm text-[#707070] mt-1.5">
               Rakit ukuran &amp; warna tiap item dalam 1 paket — diskon otomatis terhitung di keranjang.
             </p>
           </div>
@@ -120,7 +120,7 @@ export function BundleSection() {
                     role="tab"
                     aria-selected={selected}
                     onClick={() => setSelectedBundleId(b.id)}
-                    className={`min-h-[40px] px-4 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+                    className={`min-h-[44px] px-5 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                       selected
                         ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                         : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F] hover:text-[#1F1F1F]'

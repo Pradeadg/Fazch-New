@@ -139,7 +139,7 @@ export function Header() {
         </div>
       </div>
 
-      <header className="bg-white/95 backdrop-blur border-b border-[#EEEEEE]">
+      <header className="bg-white/95 backdrop-blur border-b border-[#E1E1E1]">
         <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 h-16 md:h-[74px] flex items-center justify-between gap-4">
         {/* Left: Brand Wordmark + Mobile Hamburger */}
         <div className="flex items-center gap-2 shrink-0">

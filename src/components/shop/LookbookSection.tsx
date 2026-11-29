@@ -76,32 +76,32 @@ export function LookbookSection() {
   };
 
   return (
-    <section id="lookbook" aria-labelledby="heading-lookbook" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-16">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+    <section id="lookbook" aria-labelledby="heading-lookbook" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
             Editorial &amp; Styling
           </p>
           <h2
             id="heading-lookbook"
-            className="font-display text-2xl md:text-[32px] md:leading-[40px] font-semibold text-[#1F1F1F]"
+            className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
           >
             Lookbook — Shop the Look
           </h2>
-          <p className="text-sm text-[#707070] mt-1">
+          <p className="text-sm text-[#707070] mt-1.5">
             Klik foto untuk memilih varian busana yang dikenakan dan langsung masukkan ke keranjang.
           </p>
         </div>
         <Link
           to="/katalog"
-          className="min-h-[40px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors"
+          className="min-h-[44px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors duration-150"
         >
           <span>Semua Produk</span>
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 md:gap-7">
         {activeLooks.map((look) => {
           const itemCount = look.productIds.filter((id) => products.some((p) => p.id === id)).length;
           return (
@@ -109,12 +109,12 @@ export function LookbookSection() {
               key={look.id}
               type="button"
               onClick={() => setSelectedLook(look)}
-              className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1] text-left cursor-pointer"
+              className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1] text-left cursor-pointer transition-shadow duration-200 hover:fazch-media-shadow"
             >
               <SafeImage
                 src={look.imageUrl}
                 alt={look.title}
-                className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.04]"
+                className="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
               />
               <div
                 aria-hidden="true"
