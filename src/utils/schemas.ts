@@ -8,6 +8,108 @@ export const whatsappSchema = z
   .refine(isValidWhatsapp, 'Gunakan nomor WhatsApp Indonesia yang valid (10–13 digit, mis. 081234567890)')
   .transform(normalizeWhatsapp);
 
+export function isValidMediaUrl(url: string): boolean {
+  const u = url.trim();
+  return u.startsWith('/src/assets/images/') || u.startsWith('/uploads/') || u.startsWith('https://');
+}
+
+export const mediaUrlSchema = z
+  .string()
+  .trim()
+  .refine(isValidMediaUrl, 'URL gambar harus berasal dari upload studio (/uploads/), aset lokal, atau https://');
+
+export function isValidVideoUrl(url: string): boolean {
+  const u = url.trim();
+  if (!u || /\s/.test(u)) return false;
+  if (u.startsWith('/uploads/') || u.startsWith('/src/assets/')) {
+    return /\.(mp4|webm)(\?.*)?$/i.test(u);
+  }
+  if (u.startsWith('https://')) {
+    try {
+      const parsed = new URL(u);
+      return parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export const optionalVideoUrlSchema = z
+  .union([
+    z.literal(''),
+    z.null(),
+    z
+      .string()
+      .trim()
+      .refine(
+        isValidVideoUrl,
+        'URL video harus berformat .mp4 / .webm dari /uploads/ atau URL https:// yang valid'
+      ),
+  ])
+  .optional()
+  .transform((val) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    const trimmed = val.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  });
+
+export type AllowedUploadMimeType =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'video/mp4'
+  | 'video/webm';
+
+export const IMAGE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+export const VIDEO_UPLOAD_MAX_BYTES = 15 * 1024 * 1024;
+
+export function detectMediaExtension(
+  buf: Uint8Array,
+  mimeType: AllowedUploadMimeType
+): { ext: string; mediaType: 'image' | 'video'; maxBytes: number } | null {
+  if (mimeType === 'image/jpeg' && buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { ext: 'jpg', mediaType: 'image', maxBytes: IMAGE_UPLOAD_MAX_BYTES };
+  }
+  if (
+    mimeType === 'image/png' &&
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47
+  ) {
+    return { ext: 'png', mediaType: 'image', maxBytes: IMAGE_UPLOAD_MAX_BYTES };
+  }
+  if (
+    mimeType === 'image/webp' &&
+    buf.length >= 12 &&
+    String.fromCharCode(buf[0], buf[1], buf[2], buf[3]) === 'RIFF' &&
+    String.fromCharCode(buf[8], buf[9], buf[10], buf[11]) === 'WEBP'
+  ) {
+    return { ext: 'webp', mediaType: 'image', maxBytes: IMAGE_UPLOAD_MAX_BYTES };
+  }
+  if (
+    mimeType === 'video/mp4' &&
+    buf.length >= 12 &&
+    String.fromCharCode(buf[4], buf[5], buf[6], buf[7]) === 'ftyp'
+  ) {
+    return { ext: 'mp4', mediaType: 'video', maxBytes: VIDEO_UPLOAD_MAX_BYTES };
+  }
+  if (
+    mimeType === 'video/webm' &&
+    buf.length >= 8 &&
+    buf[0] === 0x1a &&
+    buf[1] === 0x45 &&
+    buf[2] === 0xdf &&
+    buf[3] === 0xa3
+  ) {
+    return { ext: 'webm', mediaType: 'video', maxBytes: VIDEO_UPLOAD_MAX_BYTES };
+  }
+  return null;
+}
+
 export const checkoutFormSchema = z.object({
   name: z.string().trim().min(2, 'Nama lengkap minimal 2 karakter').max(80, 'Nama terlalu panjang'),
   phone: whatsappSchema,

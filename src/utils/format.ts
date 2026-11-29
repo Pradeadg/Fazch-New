@@ -1,4 +1,11 @@
-import type { LocalCartItem, Product } from '../types/fazch';
+import type {
+  AppliedBundleSummary,
+  Bundle,
+  LocalCartItem,
+  OccasionTag,
+  Product,
+  SiteSettings,
+} from '../types/fazch';
 
 /**
  * Formats integer IDR into exact FAZCH standard: "Rp 125.000" (R17.7).
@@ -70,6 +77,8 @@ export function computeFreeShippingProgress(
 
 export interface OrderTotalCalculation {
   subtotal: number;
+  bundleDiscount: number;
+  discountedSubtotal: number;
   shippingCost: number;
   effectiveShippingCost: number;
   freeShippingApplied: boolean;
@@ -81,6 +90,7 @@ export interface OrderTotalCalculation {
  */
 export function calculateOrderTotals(params: {
   items: Array<{ unitPrice: number; qty: number }>;
+  bundleDiscount?: number;
   shippingCost: number | null;
   freeShippingThreshold: number;
   freeShippingEnabled: boolean;
@@ -89,22 +99,168 @@ export function calculateOrderTotals(params: {
     (sum, item) => sum + Math.max(0, Math.round(item.unitPrice)) * Math.max(0, Math.floor(item.qty)),
     0
   );
+  const bundleDiscount = Math.min(subtotal, Math.max(0, Math.round(params.bundleDiscount ?? 0)));
+  const discountedSubtotal = Math.max(0, subtotal - bundleDiscount);
   const rawShipping = params.shippingCost !== null ? Math.max(0, Math.round(params.shippingCost)) : 0;
   const freeShippingApplied =
     params.freeShippingEnabled &&
     params.freeShippingThreshold > 0 &&
-    subtotal >= params.freeShippingThreshold &&
+    discountedSubtotal >= params.freeShippingThreshold &&
     params.shippingCost !== null;
   const effectiveShippingCost = freeShippingApplied ? 0 : rawShipping;
-  const total = subtotal + effectiveShippingCost;
+  const total = discountedSubtotal + effectiveShippingCost;
 
   return {
     subtotal,
+    bundleDiscount,
+    discountedSubtotal,
     shippingCost: rawShipping,
     effectiveShippingCost,
     freeShippingApplied,
     total,
   };
+}
+
+export interface BundlePricingSummary {
+  normalTotal: number;
+  finalPrice: number;
+  savings: number;
+  discountPct: number;
+}
+
+/**
+ * Computes normal price, package price, and Rp savings for a Bundle (R5.3).
+ */
+export function computeBundlePricingSummary(bundle: Bundle, products: Product[]): BundlePricingSummary {
+  let normalTotal = 0;
+  for (const item of bundle.items) {
+    const product = products.find((p) => p.id === item.productId);
+    if (product) {
+      normalTotal += product.basePrice * Math.max(1, item.qty);
+    }
+  }
+  if (normalTotal <= 0) {
+    return { normalTotal: 0, finalPrice: 0, savings: 0, discountPct: 0 };
+  }
+
+  let finalPrice = normalTotal;
+  if (bundle.bundlePrice !== null && bundle.bundlePrice > 0 && bundle.bundlePrice < normalTotal) {
+    finalPrice = Math.round(bundle.bundlePrice);
+  } else if (bundle.discountPercent !== null && bundle.discountPercent > 0) {
+    const pct = Math.min(80, Math.max(1, bundle.discountPercent));
+    finalPrice = Math.round(normalTotal * (1 - pct / 100));
+  }
+
+  const savings = Math.max(0, normalTotal - finalPrice);
+  const discountPct = normalTotal > 0 ? Math.round((savings / normalTotal) * 100) : 0;
+  return { normalTotal, finalPrice, savings, discountPct };
+}
+
+/**
+ * Server & client shared deterministic bundle discount calculator (R5.3, R19.6).
+ * Matches active bundles greedily against cart product quantities without trusting client prices.
+ */
+export function calculateBundleDiscounts(params: {
+  items: Array<{ productId: string; unitPrice: number; qty: number }>;
+  bundles: Bundle[];
+}): { bundleDiscount: number; appliedBundles: AppliedBundleSummary[] } {
+  const activeBundles = params.bundles
+    .filter((b) => b.isActive && b.items.length > 0)
+    .slice()
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  if (activeBundles.length === 0 || params.items.length === 0) {
+    return { bundleDiscount: 0, appliedBundles: [] };
+  }
+
+  // Build mutable pool of unit prices per productId
+  const unitPool = new Map<string, number[]>();
+  for (const item of params.items) {
+    if (item.qty <= 0) continue;
+    const list = unitPool.get(item.productId) ?? [];
+    for (let i = 0; i < item.qty; i += 1) {
+      list.push(Math.max(0, Math.round(item.unitPrice)));
+    }
+    list.sort((a, b) => b - a);
+    unitPool.set(item.productId, list);
+  }
+
+  const appliedBundles: AppliedBundleSummary[] = [];
+  let totalDiscount = 0;
+
+  for (const bundle of activeBundles) {
+    // Aggregate required quantities per productId in this bundle
+    const reqCounts = new Map<string, number>();
+    for (const bi of bundle.items) {
+      reqCounts.set(bi.productId, (reqCounts.get(bi.productId) ?? 0) + Math.max(1, bi.qty));
+    }
+
+    let applications = 0;
+    let bundleSavingsTotal = 0;
+
+    while (true) {
+      let canApply = true;
+      for (const [pid, need] of reqCounts.entries()) {
+        if ((unitPool.get(pid)?.length ?? 0) < need) {
+          canApply = false;
+          break;
+        }
+      }
+      if (!canApply) break;
+
+      let normalSetSum = 0;
+      for (const [pid, need] of reqCounts.entries()) {
+        const pool = unitPool.get(pid)!;
+        for (let i = 0; i < need; i += 1) {
+          normalSetSum += pool.shift() ?? 0;
+        }
+      }
+
+      let singleSavings = 0;
+      if (bundle.bundlePrice !== null && bundle.bundlePrice > 0 && bundle.bundlePrice < normalSetSum) {
+        singleSavings = Math.max(0, normalSetSum - Math.round(bundle.bundlePrice));
+      } else if (bundle.discountPercent !== null && bundle.discountPercent > 0) {
+        const pct = Math.min(80, Math.max(1, bundle.discountPercent));
+        singleSavings = Math.round((normalSetSum * pct) / 100);
+      }
+
+      if (singleSavings <= 0) break;
+      applications += 1;
+      bundleSavingsTotal += singleSavings;
+    }
+
+    if (applications > 0 && bundleSavingsTotal > 0) {
+      totalDiscount += bundleSavingsTotal;
+      appliedBundles.push({
+        bundleId: bundle.id,
+        title: bundle.title,
+        discountAmount: bundleSavingsTotal,
+        applications,
+      });
+    }
+  }
+
+  return { bundleDiscount: totalDiscount, appliedBundles };
+}
+
+export const OCCASION_LABELS: Record<OccasionTag, string> = {
+  harian: 'Harian',
+  shalat: 'Shalat & Kajian',
+  formal: 'Formal / Hari Raya',
+  couple: 'Ayah & Anak',
+};
+
+export function filterProductsByOccasion(products: Product[], occasion: OccasionTag): Product[] {
+  return products.filter((p) => p.isActive && Array.isArray(p.occasions) && p.occasions.includes(occasion));
+}
+
+export function resolveAnnouncementText(settings: SiteSettings): string {
+  const custom = settings.announcementText?.trim();
+  if (custom) return custom;
+  if (settings.freeShippingEnabled && settings.freeShippingThreshold > 0) {
+    return `Gratis Ongkir seluruh Indonesia untuk belanja mulai ${formatRupiah(settings.freeShippingThreshold)} · Dikirim dalam 24 Jam`;
+  }
+  return 'Koleksi Busana Muslim Pria & Anak FAZCH · Dikirim dalam 24 Jam';
 }
 
 /**

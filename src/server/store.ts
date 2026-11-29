@@ -2,12 +2,18 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  AdminCustomerSummary,
+  AdminUserSummary,
+  AnalyticsPeriod,
   Banner,
   BlogPost,
+  Bundle,
   Category,
   FaqItem,
   FunnelMetrics,
   LocalCartItem,
+  LookbookItem,
+  OccasionTag,
   Order,
   Product,
   SiteSettings,
@@ -15,15 +21,19 @@ import type {
   UserAddress,
   UserProfile,
 } from '../types/fazch';
+import { aggregateCustomers, computeAdminOverviewMetrics } from '../utils/adminMetrics';
 import {
   createSeedBanners,
+  createSeedBundles,
   createSeedCategories,
   createSeedFaqs,
+  createSeedLookbooks,
   createSeedOrders,
   createSeedPosts,
   createSeedProducts,
   createSeedSettings,
   createSeedSizeCharts,
+  DEFAULT_MATERIAL_HIGHLIGHT,
 } from './seedData';
 
 export interface StoredUser {
@@ -50,6 +60,8 @@ export interface DatabaseState {
   products: Product[];
   sizeCharts: SizeChart[];
   banners: Banner[];
+  bundles: Bundle[];
+  lookbooks: LookbookItem[];
   posts: BlogPost[];
   faqs: FaqItem[];
   settings: SiteSettings;
@@ -63,6 +75,7 @@ export interface DatabaseState {
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'fazch-store.json');
+export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 
 // Ephemeral fallback signing key when SESSION_SECRET env var is unset (never written to disk)
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -146,6 +159,105 @@ export function toPublicProfile(user: StoredUser): UserProfile {
   };
 }
 
+export function createFreshSeedState(): DatabaseState {
+  return {
+    categories: createSeedCategories(),
+    products: createSeedProducts(),
+    sizeCharts: createSeedSizeCharts(),
+    banners: createSeedBanners(),
+    bundles: createSeedBundles(),
+    lookbooks: createSeedLookbooks(),
+    posts: createSeedPosts(),
+    faqs: createSeedFaqs(),
+    settings: createSeedSettings(),
+    orders: createSeedOrders(),
+    users: [],
+    adminCredentialHash: null,
+    newsletterSubscribers: [],
+    analytics: [
+      { event: 'view_item', payload: { productId: 'prod-arkan' }, timestamp: '2026-11-28T08:00:00.000Z' },
+      { event: 'add_to_cart', payload: { productId: 'prod-arkan' }, timestamp: '2026-11-28T08:15:00.000Z' },
+      { event: 'begin_checkout', payload: { itemCount: 2 }, timestamp: '2026-11-28T08:40:00.000Z' },
+      { event: 'payment_initiated', payload: { method: 'qris' }, timestamp: '2026-11-28T08:45:00.000Z' },
+      { event: 'payment_success', payload: { method: 'qris' }, timestamp: '2026-11-28T08:47:00.000Z' },
+    ],
+    processedWebhookKeys: [],
+  };
+}
+
+function normalizeBanners(rawBanners: Banner[], fallbackBanners: Banner[]): Banner[] {
+  const normalized = rawBanners.map((b) => {
+    const cleanVideoUrl = typeof b.videoUrl === 'string' && b.videoUrl.trim() ? b.videoUrl.trim() : undefined;
+    return {
+      ...b,
+      slot: b.slot ?? 'promo',
+      eyebrow: b.eyebrow ?? '',
+      metadata: b.metadata ?? {},
+      ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : { videoUrl: undefined }),
+    };
+  });
+  const hasHero = normalized.some((b) => b.slot === 'hero');
+  const hasTiles = normalized.some((b) => b.slot === 'category_tile');
+  const additions: Banner[] = [];
+  if (!hasHero) {
+    additions.push(...fallbackBanners.filter((b) => b.slot === 'hero'));
+  }
+  if (!hasTiles) {
+    additions.push(...fallbackBanners.filter((b) => b.slot === 'category_tile'));
+  }
+  return [...normalized, ...additions];
+}
+
+function normalizeLookbooks(rawLookbooks: LookbookItem[]): LookbookItem[] {
+  return rawLookbooks.map((l) => {
+    const cleanVideoUrl = typeof l.videoUrl === 'string' && l.videoUrl.trim() ? l.videoUrl.trim() : undefined;
+    return {
+      ...l,
+      productIds: Array.isArray(l.productIds) ? l.productIds : [],
+      ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : { videoUrl: undefined }),
+    };
+  });
+}
+
+/**
+ * Backward-compatible hydration for existing data/fazch-store.json files.
+ */
+export function hydrateDatabaseState(parsed: Partial<DatabaseState>): DatabaseState {
+  const fresh = createFreshSeedState();
+  const seedOccasionById = new Map<string, OccasionTag[]>(
+    fresh.products.map((p) => [p.id, p.occasions ?? ['harian']])
+  );
+
+  const products: Product[] = (parsed.products ?? fresh.products).map((p) => ({
+    ...p,
+    occasions:
+      Array.isArray(p.occasions) && p.occasions.length > 0
+        ? p.occasions
+        : (seedOccasionById.get(p.id) ?? (['harian'] as OccasionTag[])),
+  }));
+
+  const bundles = Array.isArray(parsed.bundles) ? parsed.bundles : fresh.bundles;
+  const lookbooks = normalizeLookbooks(Array.isArray(parsed.lookbooks) ? parsed.lookbooks : fresh.lookbooks);
+  const parsedSettings = parsed.settings ?? ({} as Partial<SiteSettings>);
+
+  return {
+    ...fresh,
+    ...parsed,
+    products,
+    bundles,
+    lookbooks,
+    banners: normalizeBanners(parsed.banners ?? fresh.banners, fresh.banners),
+    settings: {
+      ...fresh.settings,
+      ...parsedSettings,
+      announcementText: parsedSettings.announcementText ?? fresh.settings.announcementText ?? '',
+      materialHighlight: parsedSettings.materialHighlight
+        ? { ...DEFAULT_MATERIAL_HIGHLIGHT, ...parsedSettings.materialHighlight }
+        : DEFAULT_MATERIAL_HIGHLIGHT,
+    },
+  };
+}
+
 class FazchStore {
   private state: DatabaseState;
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
@@ -155,46 +267,17 @@ class FazchStore {
     this.sweepExpiredOrders();
   }
 
-  private createFreshState(): DatabaseState {
-    return {
-      categories: createSeedCategories(),
-      products: createSeedProducts(),
-      sizeCharts: createSeedSizeCharts(),
-      banners: createSeedBanners(),
-      posts: createSeedPosts(),
-      faqs: createSeedFaqs(),
-      settings: createSeedSettings(),
-      orders: createSeedOrders(),
-      users: [],
-      adminCredentialHash: null,
-      newsletterSubscribers: [],
-      analytics: [
-        { event: 'view_item', payload: { productId: 'prod-arkan' }, timestamp: '2026-11-28T08:00:00.000Z' },
-        { event: 'add_to_cart', payload: { productId: 'prod-arkan' }, timestamp: '2026-11-28T08:15:00.000Z' },
-        { event: 'begin_checkout', payload: { itemCount: 2 }, timestamp: '2026-11-28T08:40:00.000Z' },
-        { event: 'payment_initiated', payload: { method: 'qris' }, timestamp: '2026-11-28T08:45:00.000Z' },
-        { event: 'payment_success', payload: { method: 'qris' }, timestamp: '2026-11-28T08:47:00.000Z' },
-      ],
-      processedWebhookKeys: [],
-    };
-  }
-
   private loadInitialState(): DatabaseState {
     try {
       if (STORE_PATH.startsWith(DATA_DIR + path.sep) && fs.existsSync(STORE_PATH)) {
         const raw = fs.readFileSync(STORE_PATH, 'utf8');
         const parsed = JSON.parse(raw) as Partial<DatabaseState>;
-        const fresh = this.createFreshState();
-        return {
-          ...fresh,
-          ...parsed,
-          settings: { ...fresh.settings, ...(parsed.settings ?? {}) },
-        };
+        return hydrateDatabaseState(parsed);
       }
     } catch {
       // Fall back to fresh seed state if file unreadable
     }
-    return this.createFreshState();
+    return createFreshSeedState();
   }
 
   public persist(): void {
@@ -289,37 +372,28 @@ class FazchStore {
     }
   }
 
-  public computeFunnelMetrics(): FunnelMetrics {
-    const counts: Record<string, number> = {
-      view_item: 0,
-      add_to_cart: 0,
-      wishlist_add: 0,
-      view_cart: 0,
-      begin_checkout: 0,
-      add_shipping_info: 0,
-      payment_initiated: 0,
-      payment_success: 0,
-      payment_expired: 0,
-      promo_banner_click: 0,
-      blog_view: 0,
-    };
-    for (const rec of this.state.analytics) {
-      counts[rec.event] = (counts[rec.event] ?? 0) + 1;
-    }
-    const views = Math.max(1, counts.view_item);
-    const checkouts = counts.begin_checkout;
-    const paid = counts.payment_success;
-    const conversionRatePct = Number(((paid / views) * 100).toFixed(1));
-    const cartAbandonmentRatePct =
-      checkouts > 0 ? Number((Math.max(0, (checkouts - paid) / checkouts) * 100).toFixed(1)) : 0;
+  public computeFunnelMetrics(period: AnalyticsPeriod = '30d'): FunnelMetrics {
+    return computeAdminOverviewMetrics({
+      period,
+      orders: this.state.orders,
+      products: this.state.products,
+      analytics: this.state.analytics,
+    });
+  }
 
-    return {
-      counts,
-      conversionRatePct,
-      cartAbandonmentRatePct,
-      totalOrders: this.state.orders.length,
-      paidOrders: this.state.orders.filter((o) => o.paymentStatus === 'settlement').length,
-    };
+  public getCustomerSummaries(): AdminCustomerSummary[] {
+    return aggregateCustomers(this.state.orders, this.state.users);
+  }
+
+  public getAdminUsers(): AdminUserSummary[] {
+    return this.state.users.map((u) => ({
+      id: u.id,
+      email: u.email,
+      fullName: u.fullName,
+      phone: u.phone,
+      role: u.role,
+      createdAt: u.createdAt,
+    }));
   }
 }
 

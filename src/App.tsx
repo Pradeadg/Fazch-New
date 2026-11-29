@@ -50,7 +50,20 @@ function PageView() {
 }
 
 function StorefrontShell() {
+  const { pathname } = useRouter();
   const { offline, refreshBootstrap, toasts, dismissToast } = useStore();
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  const isAdminRoute = clean === '/admin';
+
+  if (isAdminRoute) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#F5F5F5] text-[#1F1F1F]">
+        <OfflineBanner offline={offline} onRetry={() => void refreshBootstrap()} />
+        <AdminPage />
+        <ToastViewport toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#1F1F1F]">

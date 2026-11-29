@@ -1,3 +1,7 @@
+export type BannerSlot = 'hero' | 'promo' | 'category_tile';
+
+export type OccasionTag = 'harian' | 'shalat' | 'formal' | 'couple';
+
 export interface Category {
   id: string;
   slug: string;
@@ -52,12 +56,63 @@ export interface Product {
   basePrice: number;
   comparePrice: number | null;
   weightGrams: number;
+  occasions?: OccasionTag[];
   soldCount: number;
   isActive: boolean;
   createdAt: string;
   images: ProductImage[];
   variants: ProductVariant[];
   reviews: Review[];
+}
+
+export interface BundleItem {
+  productId: string;
+  qty: number;
+}
+
+export interface Bundle {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  imageUrl: string;
+  items: BundleItem[];
+  discountPercent: number | null;
+  bundlePrice: number | null;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AppliedBundleSummary {
+  bundleId: string;
+  title: string;
+  discountAmount: number;
+  applications: number;
+}
+
+export interface LookbookItem {
+  id: string;
+  title: string;
+  caption: string;
+  imageUrl: string;
+  videoUrl?: string;
+  productIds: string[];
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface MaterialHighlight {
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  body: string;
+  imageUrl: string;
+  highlights: string[];
+  ctaLabel: string;
+  ctaUrl: string;
 }
 
 export interface SizeChartRow {
@@ -79,11 +134,15 @@ export interface SizeChart {
 
 export interface Banner {
   id: string;
+  slot: BannerSlot;
+  eyebrow?: string;
   title: string;
   subtitle: string;
   imageUrl: string;
+  videoUrl?: string;
   ctaLabel: string;
   ctaUrl: string;
+  metadata?: Record<string, string>;
   startsAt: string;
   endsAt: string;
   sortOrder: number;
@@ -98,7 +157,7 @@ export interface BlogPost {
   bodyMd: string;
   coverUrl: string;
   category: string;
-  status: 'draft' | 'published';
+  status: 'draft' | 'scheduled' | 'published';
   publishedAt: string;
   metaTitle: string;
   metaDesc: string;
@@ -116,6 +175,8 @@ export interface FaqItem {
 export interface SiteSettings {
   freeShippingThreshold: number;
   freeShippingEnabled: boolean;
+  announcementText?: string;
+  materialHighlight?: MaterialHighlight;
   exchangePolicyEnabled: boolean;
   exchangePolicyDays: number;
   exchangePolicySummary: string;
@@ -124,6 +185,8 @@ export interface SiteSettings {
   contactWhatsapp: string;
   contactAddress: string;
   contactHours: string;
+  contactMapUrl?: string;
+  shippingProviderMode?: 'mock' | 'biteship' | 'rajaongkir';
 }
 
 export interface ShippingArea {
@@ -209,6 +272,8 @@ export interface Order {
   estimatedArrival: string;
   shippingCost: number;
   freeShippingApplied: boolean;
+  bundleDiscount?: number;
+  appliedBundles?: AppliedBundleSummary[];
   subtotal: number;
   total: number;
   status: OrderStatus;
@@ -282,18 +347,93 @@ export interface UserProfile {
   addresses: UserAddress[];
 }
 
+export type AnalyticsPeriod = '7d' | '30d' | '90d';
+
+export interface AdminFunnelStep {
+  event: string;
+  label: string;
+  count: number;
+  stepRatePct: number;
+}
+
+export interface AdminTrendPoint {
+  date: string;
+  label: string;
+  orders: number;
+  paidOrders: number;
+  revenue: number;
+}
+
+export interface AdminTopProduct {
+  productId: string;
+  name: string;
+  categorySlug: string;
+  unitsSold: number;
+  revenue: number;
+  imageUrl: string;
+}
+
+export interface AdminRegionMetric {
+  region: string;
+  orders: number;
+  revenue: number;
+  sharePct: number;
+}
+
+export interface AdminCustomerSummary {
+  key: string;
+  userId: string | null;
+  name: string;
+  phone: string;
+  email: string | null;
+  isGuest: boolean;
+  orderCount: number;
+  paidOrderCount: number;
+  totalSpend: number;
+  lastOrderAt: string;
+  lastOrderNo: string;
+  orders: Array<{
+    id: string;
+    orderNo: string;
+    total: number;
+    status: OrderStatus;
+    paymentStatus: Order['paymentStatus'];
+    createdAt: string;
+  }>;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  role: 'user' | 'admin';
+  createdAt: string;
+}
+
 export interface FunnelMetrics {
+  period: AnalyticsPeriod;
   counts: Record<string, number>;
   conversionRatePct: number;
   cartAbandonmentRatePct: number;
   totalOrders: number;
   paidOrders: number;
+  totalRevenue: number;
+  averageOrderValue: number;
+  pendingOrders: number;
+  lowStockVariantsCount: number;
+  funnelSteps: AdminFunnelStep[];
+  trend: AdminTrendPoint[];
+  topProducts: AdminTopProduct[];
+  regions: AdminRegionMetric[];
 }
 
 export interface BootstrapPayload {
   categories: Category[];
   products: Product[];
   banners: Banner[];
+  bundles: Bundle[];
+  lookbooks: LookbookItem[];
   posts: BlogPost[];
   faqs: FaqItem[];
   sizeCharts: SizeChart[];

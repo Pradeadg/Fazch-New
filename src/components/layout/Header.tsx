@@ -14,16 +14,25 @@ import {
 } from 'lucide-react';
 import { Link, useRouter } from '../../context/RouterContext';
 import { useStore } from '../../context/StoreContext';
-import { formatRupiah } from '../../utils/format';
+import { formatRupiah, OCCASION_LABELS, resolveAnnouncementText } from '../../utils/format';
 import { track } from '../../utils/analytics';
+import type { OccasionTag } from '../../types/fazch';
 import { SafeImage } from '../ui/Primitives';
 import { FazchLogo } from './TrustBand';
+
+const OCCASION_ENTRIES: Array<{ key: OccasionTag; label: string }> = [
+  { key: 'harian', label: OCCASION_LABELS.harian },
+  { key: 'shalat', label: OCCASION_LABELS.shalat },
+  { key: 'formal', label: OCCASION_LABELS.formal },
+  { key: 'couple', label: OCCASION_LABELS.couple },
+];
 
 export function Header() {
   const { pathname, navigate } = useRouter();
   const {
     categories,
     products,
+    settings,
     cartCount,
     wishlist,
     cartOpen,
@@ -32,7 +41,7 @@ export function Header() {
     logoutUser,
   } = useStore();
 
-  const [catOpen, setCatOpen] = useState(false);
+  const [megaOpen, setMegaOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -40,7 +49,7 @@ export function Header() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
 
   const searchRef = useRef<HTMLInputElement>(null);
-  const catRef = useRef<HTMLDivElement>(null);
+  const megaRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
 
   // R7.4: Debounce search suggestions <= 300ms
@@ -58,8 +67,8 @@ export function Header() {
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (catRef.current && !catRef.current.contains(target)) {
-        setCatOpen(false);
+      if (megaRef.current && !megaRef.current.contains(target)) {
+        setMegaOpen(false);
       }
       if (accountRef.current && !accountRef.current.contains(target)) {
         setAccountMenuOpen(false);
@@ -67,7 +76,7 @@ export function Header() {
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setCatOpen(false);
+        setMegaOpen(false);
         setAccountMenuOpen(false);
         setSearchOpen(false);
       }
@@ -79,6 +88,14 @@ export function Header() {
       document.removeEventListener('keydown', onKeyDown);
     };
   }, []);
+
+  const featuredMegaProducts = useMemo(() => {
+    return [...products]
+      .sort((a, b) => b.soldCount - a.soldCount)
+      .slice(0, 2);
+  }, [products]);
+
+  const announcementText = useMemo(() => resolveAnnouncementText(settings), [settings]);
 
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -109,8 +126,21 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#EEEEEE]">
-      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 h-16 md:h-[76px] flex items-center justify-between gap-4">
+    <div className="sticky top-0 z-40">
+      {/* Thin #1F1F1F Announcement Bar (R1.1, D1) */}
+      <div className="bg-[#1F1F1F] text-[#FAFAFA] border-b border-black/20">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 h-8 flex items-center justify-center text-center">
+          <Link
+            to="/katalog"
+            className="text-[11px] sm:text-xs font-medium tracking-[0.04em] text-[#FAFAFA] hover:underline truncate"
+          >
+            {announcementText}
+          </Link>
+        </div>
+      </div>
+
+      <header className="bg-white/95 backdrop-blur border-b border-[#E1E1E1]">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 h-16 md:h-[74px] flex items-center justify-between gap-4">
         {/* Left: Brand Wordmark + Mobile Hamburger */}
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -127,7 +157,7 @@ export function Header() {
           </Link>
         </div>
 
-        {/* Center: Clean Editorial Nav matching Figma order (Home, About, Kontak Kami, Kategori, Blog) */}
+        {/* Center: Clean Editorial Nav with Belanja Mega Menu (R1.2) */}
         <nav
           aria-label="Navigasi utama"
           className="hidden md:flex items-center gap-8 text-[14px] font-medium text-[#4B4B4B]"
@@ -142,6 +172,151 @@ export function Header() {
           >
             Home
           </Link>
+
+          <div
+            ref={megaRef}
+            className="relative"
+            onMouseEnter={() => setMegaOpen(true)}
+            onMouseLeave={() => setMegaOpen(false)}
+          >
+            <button
+              type="button"
+              aria-expanded={megaOpen}
+              aria-haspopup="true"
+              onClick={() => setMegaOpen((v) => !v)}
+              className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#1F1F1F] border-b-2 cursor-pointer ${
+                pathname.startsWith('/katalog')
+                  ? 'text-[#1F1F1F] font-semibold border-[#1F1F1F]'
+                  : 'border-transparent'
+              }`}
+            >
+              <span>Belanja</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-150 ${megaOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {megaOpen && (
+              <div
+                role="region"
+                aria-label="Mega Menu Belanja FAZCH"
+                className="absolute left-1/2 -translate-x-1/2 top-full pt-3 w-[680px] max-w-[calc(100vw-2rem)] z-50"
+              >
+                <div className="bg-white border border-[#E1E1E1] rounded-2xl fazch-popover p-6 grid grid-cols-12 gap-6">
+                  {/* Quick Curation Links */}
+                  <div className="col-span-3 space-y-2 border-r border-[#EEEEEE] pr-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-widest text-[#707070] mb-2.5">
+                      Kurasi
+                    </p>
+                    <Link
+                      to="/katalog?urut=populer"
+                      onClick={() => setMegaOpen(false)}
+                      className="block py-1.5 text-sm font-medium text-[#1F1F1F] hover:underline"
+                    >
+                      Terlaris
+                    </Link>
+                    <Link
+                      to="/katalog?urut=terbaru"
+                      onClick={() => setMegaOpen(false)}
+                      className="block py-1.5 text-sm font-medium text-[#1F1F1F] hover:underline"
+                    >
+                      Terbaru
+                    </Link>
+                    <Link
+                      to="/katalog"
+                      onClick={() => setMegaOpen(false)}
+                      className="block py-1.5 text-sm font-medium text-[#1F1F1F] hover:underline"
+                    >
+                      Semua Produk ({products.length})
+                    </Link>
+
+                    <div className="pt-2 border-t border-[#EEEEEE]">
+                      <p className="text-[11px] font-semibold uppercase tracking-widest text-[#707070] mb-2">
+                        Kategori
+                      </p>
+                      {categories.map((cat) => (
+                        <Link
+                          key={cat.id}
+                          to={`/katalog?kategori=${cat.slug}`}
+                          onClick={() => setMegaOpen(false)}
+                          className="flex items-center justify-between py-1.5 text-sm text-[#4B4B4B] hover:text-[#1F1F1F]"
+                        >
+                          <span>{cat.slug === 'muslim-pria' ? 'Muslim Pria' : cat.slug === 'muslim-anak' ? 'Muslim Anak' : cat.name}</span>
+                          <span className="text-xs text-[#707070] tabular-nums">
+                            {categoryCounts[cat.slug] ?? 0}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Momen Pemakaian */}
+                  <div className="col-span-3 space-y-2 border-r border-[#EEEEEE] pr-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-widest text-[#707070] mb-2.5">
+                      Per Momen
+                    </p>
+                    {OCCASION_ENTRIES.map((occ) => (
+                      <Link
+                        key={occ.key}
+                        to={`/katalog?momen=${occ.key}`}
+                        onClick={() => setMegaOpen(false)}
+                        className="block py-1.5 text-sm text-[#4B4B4B] hover:text-[#1F1F1F] hover:underline"
+                      >
+                        {occ.label}
+                      </Link>
+                    ))}
+                    <div className="pt-3">
+                      <Link
+                        to="/katalog"
+                        onClick={() => setMegaOpen(false)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:underline"
+                      >
+                        <span>Lihat Katalog</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* 2 Featured Product Preview Cards */}
+                  <div className="col-span-6 space-y-2.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-widest text-[#707070]">
+                      Sorotan Pilihan
+                    </p>
+                    <div className="grid grid-cols-2 gap-3.5">
+                      {featuredMegaProducts.map((fp) => (
+                        <Link
+                          key={fp.id}
+                          to={`/produk/${fp.slug}`}
+                          onClick={() => setMegaOpen(false)}
+                          className="group rounded-xl border border-[#E1E1E1] overflow-hidden bg-[#FAFAFA] hover:border-[#1F1F1F] transition-colors"
+                        >
+                          <div className="aspect-[4/3] bg-[#EAEAEA] overflow-hidden">
+                            <SafeImage
+                              src={fp.images[0]?.url}
+                              alt={fp.name}
+                              className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.03]"
+                            />
+                          </div>
+                          <div className="p-2.5">
+                            <p className="text-[10px] font-medium uppercase tracking-wider text-[#707070] truncate">
+                              {fp.collectionLabel}
+                            </p>
+                            <p className="font-display text-xs font-semibold text-[#1F1F1F] truncate mt-0.5">
+                              {fp.name}
+                            </p>
+                            <p className="text-xs font-semibold text-[#1F1F1F] tabular-nums mt-1">
+                              {formatRupiah(fp.basePrice)}
+                            </p>
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           <Link
             to="/tentang"
@@ -164,64 +339,6 @@ export function Header() {
           >
             Kontak Kami
           </Link>
-
-          <div ref={catRef} className="relative">
-            <button
-              type="button"
-              aria-expanded={catOpen}
-              aria-haspopup="menu"
-              onClick={() => setCatOpen((v) => !v)}
-              className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#1F1F1F] border-b-2 cursor-pointer ${
-                pathname.startsWith('/katalog')
-                  ? 'text-[#1F1F1F] font-semibold border-[#1F1F1F]'
-                  : 'border-transparent'
-              }`}
-            >
-              <span>Kategori</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-150 ${catOpen ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
-            {catOpen && (
-              <div
-                role="menu"
-                className="absolute left-0 top-full mt-3 w-72 bg-white border border-[#E1E1E1] rounded-2xl fazch-popover p-2.5 space-y-1"
-              >
-                {categories.map((cat) => (
-                  <Link
-                    key={cat.id}
-                    to={`/katalog?kategori=${cat.slug}`}
-                    role="menuitem"
-                    onClick={() => setCatOpen(false)}
-                    className="group flex items-center justify-between px-4 py-3 rounded-xl hover:bg-[#F5F5F5] text-sm font-medium text-[#1F1F1F]"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span>{cat.slug === 'muslim-pria' ? 'Muslim Pria' : 'Muslim Anak'}</span>
-                      <span className="text-xs text-[#707070] tabular-nums">
-                        ({categoryCounts[cat.slug] ?? 0})
-                      </span>
-                    </div>
-                    <ArrowRight
-                      className="h-4 w-4 text-[#707070] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#1F1F1F]"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                ))}
-                <div className="pt-1 mt-1 border-t border-[#EEEEEE]">
-                  <Link
-                    to="/katalog"
-                    role="menuitem"
-                    onClick={() => setCatOpen(false)}
-                    className="group flex items-center justify-between px-4 py-2.5 rounded-xl hover:bg-[#F5F5F5] text-xs font-medium text-[#707070] hover:text-[#1F1F1F]"
-                  >
-                    <span>Semua Koleksi ({products.length})</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                </div>
-              </div>
-            )}
-          </div>
 
           <Link
             to="/blog"
@@ -315,7 +432,7 @@ export function Header() {
                         setAccountMenuOpen(false);
                         logoutUser();
                       }}
-                      className="w-full min-h-[40px] rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-black cursor-pointer"
+                      className="w-full min-h-[44px] rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-black cursor-pointer"
                     >
                       <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Keluar</span>
@@ -369,7 +486,7 @@ export function Header() {
       {/* Figma-style Floating Search Bar & Suggestions Dropdown (R7.4) */}
       {searchOpen && (
         <div
-          className="fixed inset-0 top-16 md:top-[76px] z-50 bg-black/30 px-4 pt-4"
+          className="fixed inset-0 top-24 md:top-[106px] z-50 bg-black/30 px-4 pt-4"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setSearchOpen(false);
           }}
@@ -388,7 +505,7 @@ export function Header() {
               />
               <button
                 type="submit"
-                className="h-9 px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium hover:bg-black cursor-pointer whitespace-nowrap"
+                className="h-11 px-5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium hover:bg-black cursor-pointer whitespace-nowrap"
               >
                 Cari
               </button>
@@ -396,7 +513,7 @@ export function Header() {
                 type="button"
                 aria-label="Tutup pencarian"
                 onClick={() => setSearchOpen(false)}
-                className="h-9 w-9 inline-flex items-center justify-center rounded-full text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
+                className="h-11 w-11 inline-flex items-center justify-center rounded-full text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -462,10 +579,12 @@ export function Header() {
       {mobileMenuOpen && (
         <nav
           aria-label="Navigasi seluler"
-          className="md:hidden border-t border-[#EEEEEE] bg-white px-4 py-4 space-y-1"
+          className="md:hidden border-t border-[#EEEEEE] bg-white px-4 py-4 space-y-1 max-h-[75vh] overflow-y-auto"
         >
           {[
             { label: 'Home', to: '/' },
+            { label: 'Terlaris', to: '/katalog?urut=populer' },
+            { label: 'Terbaru', to: '/katalog?urut=terbaru' },
             { label: 'Semua Koleksi', to: '/katalog' },
             { label: `Muslim Pria (${categoryCounts['muslim-pria'] ?? 0})`, to: '/katalog?kategori=muslim-pria' },
             { label: `Muslim Anak (${categoryCounts['muslim-anak'] ?? 0})`, to: '/katalog?kategori=muslim-anak' },
@@ -486,6 +605,7 @@ export function Header() {
           ))}
         </nav>
       )}
-    </header>
+      </header>
+    </div>
   );
 }

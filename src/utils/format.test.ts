@@ -12,8 +12,19 @@ import {
   mergeLocalAndServerWishlist,
   parseVersionedPayload,
   recommendSizeFromFit,
+  computeBundlePricingSummary,
+  calculateBundleDiscounts,
+  filterProductsByOccasion,
+  resolveAnnouncementText,
 } from './format';
-import type { Product } from '../types/fazch';
+import { hydrateDatabaseState } from '../server/store';
+import {
+  detectMediaExtension,
+  isValidVideoUrl,
+  optionalVideoUrlSchema,
+  VIDEO_UPLOAD_MAX_BYTES,
+} from './schemas';
+import type { Banner, Bundle, LookbookItem, Product, SiteSettings } from '../types/fazch';
 
 function makeProduct(overrides: Partial<Product> & { id: string }): Product {
   return {
@@ -186,4 +197,239 @@ test('recommendSizeFromFit recommends reasonable adult and kids sizes (R8.9)', (
   assert.equal(recommendSizeFromFit(176, 70, false), 'L');
   assert.equal(recommendSizeFromFit(162, 55, false), 'S');
   assert.equal(recommendSizeFromFit(118, 22, true), '6T');
+});
+
+test('computeBundlePricingSummary and calculateBundleDiscounts compute savings & server-side totals accurately (R5.3, R19.6)', () => {
+  const products = [
+    makeProduct({ id: 'prod-a', basePrice: 215000 }),
+    makeProduct({ id: 'prod-b', basePrice: 165000 }),
+    makeProduct({ id: 'prod-c', basePrice: 55000 }),
+  ];
+
+  const pctBundle: Bundle = {
+    id: 'bnd-pct',
+    slug: 'ayah-anak',
+    title: 'Set Ayah & Anak',
+    subtitle: 'Arkan + Rayyan',
+    description: 'Set serasi',
+    imageUrl: '',
+    items: [
+      { productId: 'prod-a', qty: 1 },
+      { productId: 'prod-b', qty: 1 },
+    ],
+    discountPercent: 10,
+    bundlePrice: null,
+    sortOrder: 1,
+    isActive: true,
+    createdAt: '2026-11-29T00:00:00Z',
+  };
+
+  const fixedBundle: Bundle = {
+    id: 'bnd-fixed',
+    slug: 'hemat-peci',
+    title: 'Paket Ibadah',
+    subtitle: 'Arkan + Peci',
+    description: 'Paket lengkap',
+    imageUrl: '',
+    items: [
+      { productId: 'prod-a', qty: 1 },
+      { productId: 'prod-c', qty: 1 },
+    ],
+    discountPercent: null,
+    bundlePrice: 240000,
+    sortOrder: 2,
+    isActive: true,
+    createdAt: '2026-11-29T00:00:00Z',
+  };
+
+  const summaryPct = computeBundlePricingSummary(pctBundle, products);
+  assert.equal(summaryPct.normalTotal, 380000);
+  assert.equal(summaryPct.finalPrice, 342000);
+  assert.equal(summaryPct.savings, 38000);
+  assert.equal(summaryPct.discountPct, 10);
+
+  const summaryFixed = computeBundlePricingSummary(fixedBundle, products);
+  assert.equal(summaryFixed.normalTotal, 270000);
+  assert.equal(summaryFixed.finalPrice, 240000);
+  assert.equal(summaryFixed.savings, 30000);
+
+  // Cart contains 2x prod-a, 1x prod-b, 1x prod-c -> applies both bundles cleanly
+  const discountResult = calculateBundleDiscounts({
+    items: [
+      { productId: 'prod-a', unitPrice: 215000, qty: 2 },
+      { productId: 'prod-b', unitPrice: 165000, qty: 1 },
+      { productId: 'prod-c', unitPrice: 55000, qty: 1 },
+    ],
+    bundles: [pctBundle, fixedBundle],
+  });
+  assert.equal(discountResult.bundleDiscount, 68000);
+  assert.equal(discountResult.appliedBundles.length, 2);
+
+  // Order total respects bundleDiscount before free-shipping threshold check
+  const orderTotals = calculateOrderTotals({
+    items: [
+      { unitPrice: 215000, qty: 1 },
+      { unitPrice: 55000, qty: 1 },
+    ],
+    bundleDiscount: 30000, // discountedSubtotal = 240000 (< 250000 threshold)
+    shippingCost: 15000,
+    freeShippingThreshold: 250000,
+    freeShippingEnabled: true,
+  });
+  assert.equal(orderTotals.subtotal, 270000);
+  assert.equal(orderTotals.bundleDiscount, 30000);
+  assert.equal(orderTotals.discountedSubtotal, 240000);
+  assert.equal(orderTotals.freeShippingApplied, false);
+  assert.equal(orderTotals.total, 255000);
+});
+
+test('filterProductsByOccasion and resolveAnnouncementText behave reliably', () => {
+  const products = [
+    { ...makeProduct({ id: 'p1', isActive: true }), occasions: ['harian', 'shalat'] as const },
+    { ...makeProduct({ id: 'p2', isActive: true }), occasions: ['formal', 'couple'] as const },
+    { ...makeProduct({ id: 'p3', isActive: false }), occasions: ['shalat'] as const },
+  ] as unknown as Product[];
+
+  assert.deepEqual(
+    filterProductsByOccasion(products, 'shalat').map((p) => p.id),
+    ['p1']
+  );
+  assert.deepEqual(
+    filterProductsByOccasion(products, 'couple').map((p) => p.id),
+    ['p2']
+  );
+
+  const settingsBase: SiteSettings = {
+    freeShippingThreshold: 250000,
+    freeShippingEnabled: true,
+    exchangePolicyEnabled: true,
+    exchangePolicyDays: 7,
+    exchangePolicySummary: 'Tukar 7 Hari',
+    exchangePolicyTerms: '',
+    contactEmail: 'halo@fazch.id',
+    contactWhatsapp: '62812345',
+    contactAddress: '',
+    contactHours: '',
+  };
+  assert.match(resolveAnnouncementText(settingsBase), /Rp 250\.000/);
+  assert.equal(
+    resolveAnnouncementText({ ...settingsBase, announcementText: 'Koleksi Lebaran Kini Tersedia' }),
+    'Koleksi Lebaran Kini Tersedia'
+  );
+});
+
+test('hydrateDatabaseState preserves existing store records while hydrating new bundles, lookbooks & occasions', () => {
+  const legacyProduct = makeProduct({ id: 'prod-arkan', name: 'Koko Arkan Legacy' });
+  delete legacyProduct.occasions;
+
+  const hydrated = hydrateDatabaseState({
+    products: [legacyProduct],
+    settings: {
+      freeShippingThreshold: 300000,
+      freeShippingEnabled: true,
+      exchangePolicyEnabled: false,
+      exchangePolicyDays: 7,
+      exchangePolicySummary: 'Tukar',
+      exchangePolicyTerms: '',
+      contactEmail: 'halo@fazch.id',
+      contactWhatsapp: '628111',
+      contactAddress: 'Bandung',
+      contactHours: '09-17',
+    },
+  });
+
+  assert.equal(hydrated.settings.freeShippingThreshold, 300000);
+  assert.ok(hydrated.settings.materialHighlight?.title);
+  assert.ok(hydrated.bundles.length >= 2);
+  assert.ok(hydrated.lookbooks.length >= 3);
+  assert.ok(Array.isArray(hydrated.products[0].occasions));
+  assert.ok(hydrated.products[0].occasions!.length > 0);
+});
+
+test('optionalVideoUrlSchema & detectMediaExtension validate video URLs and magic bytes safely', () => {
+  assert.equal(isValidVideoUrl('/uploads/fazch-clip.mp4'), true);
+  assert.equal(isValidVideoUrl('/uploads/fazch-clip.webm'), true);
+  assert.equal(isValidVideoUrl('https://cdn.fazch.id/lookbook/friday.mp4?v=1'), true);
+  assert.equal(isValidVideoUrl('/uploads/evil.svg'), false);
+  assert.equal(isValidVideoUrl('http://insecure.example.com/clip.mp4'), false);
+  assert.equal(isValidVideoUrl('javascript:alert(1)'), false);
+
+  assert.equal(optionalVideoUrlSchema.parse(undefined), undefined);
+  assert.equal(optionalVideoUrlSchema.parse(''), null);
+  assert.equal(optionalVideoUrlSchema.parse('  /uploads/hero.mp4  '), '/uploads/hero.mp4');
+  assert.equal(optionalVideoUrlSchema.safeParse('ftp://bad.example/a.mp4').success, false);
+
+  // MP4 magic bytes: 4-byte size + 'ftyp' + 'isom'
+  const mp4Buf = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]);
+  const mp4Detected = detectMediaExtension(mp4Buf, 'video/mp4');
+  assert.ok(mp4Detected);
+  assert.equal(mp4Detected.ext, 'mp4');
+  assert.equal(mp4Detected.mediaType, 'video');
+  assert.equal(mp4Detected.maxBytes, VIDEO_UPLOAD_MAX_BYTES);
+
+  // WebM magic bytes: EBML 0x1A 0x45 0xDF 0xA3
+  const webmBuf = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81]);
+  const webmDetected = detectMediaExtension(webmBuf, 'video/webm');
+  assert.ok(webmDetected);
+  assert.equal(webmDetected.ext, 'webm');
+  assert.equal(webmDetected.mediaType, 'video');
+
+  // Spoofed text masquerading as MP4 must be rejected
+  const fakeBuf = new Uint8Array(Buffer.from('<html><script>alert(1)</script></html>'));
+  assert.equal(detectMediaExtension(fakeBuf, 'video/mp4'), null);
+  assert.equal(detectMediaExtension(fakeBuf, 'video/webm'), null);
+});
+
+test('hydrateDatabaseState preserves backward compatibility for legacy banners and lookbooks without videoUrl', () => {
+  const legacyBanner: Banner = {
+    id: 'ban-legacy-1',
+    slot: 'hero',
+    title: 'Hero Lama',
+    subtitle: 'Tanpa videoUrl',
+    imageUrl: '/src/assets/images/hero_fazch_editorial_1795944070562.jpg',
+    ctaLabel: 'Belanja',
+    ctaUrl: '/katalog',
+    startsAt: '2026-01-01T00:00:00.000Z',
+    endsAt: '2028-12-31T23:59:59.000Z',
+    sortOrder: 1,
+    isActive: true,
+  };
+  const videoBanner: Banner = {
+    ...legacyBanner,
+    id: 'ban-video-1',
+    slot: 'promo',
+    videoUrl: '/uploads/fazch-promo.mp4',
+  };
+  const legacyLookbook: LookbookItem = {
+    id: 'look-legacy-1',
+    title: 'Look Lama',
+    caption: 'Tanpa videoUrl',
+    imageUrl: '/src/assets/images/cat_muslim_pria_1795944069844.jpg',
+    productIds: ['prod-arkan'],
+    sortOrder: 1,
+    isActive: true,
+    createdAt: '2026-11-01T00:00:00.000Z',
+  };
+  const videoLookbook: LookbookItem = {
+    ...legacyLookbook,
+    id: 'look-video-1',
+    videoUrl: '/uploads/fazch-look.webm',
+  };
+
+  const hydrated = hydrateDatabaseState({
+    banners: [legacyBanner, videoBanner],
+    lookbooks: [legacyLookbook, videoLookbook],
+  });
+
+  const hLegacyBan = hydrated.banners.find((b) => b.id === 'ban-legacy-1');
+  const hVideoBan = hydrated.banners.find((b) => b.id === 'ban-video-1');
+  assert.ok(hLegacyBan);
+  assert.equal(hLegacyBan.videoUrl, undefined);
+  assert.equal(hVideoBan?.videoUrl, '/uploads/fazch-promo.mp4');
+
+  const hLegacyLook = hydrated.lookbooks.find((l) => l.id === 'look-legacy-1');
+  const hVideoLook = hydrated.lookbooks.find((l) => l.id === 'look-video-1');
+  assert.ok(hLegacyLook);
+  assert.equal(hLegacyLook.videoUrl, undefined);
+  assert.equal(hVideoLook?.videoUrl, '/uploads/fazch-look.webm');
 });

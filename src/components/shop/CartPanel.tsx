@@ -19,6 +19,7 @@ export function CartPanel() {
     resolvedCart,
     cartCount,
     cartSubtotal,
+    appliedBundles,
     products,
     settings,
     selectedArea,
@@ -44,11 +45,11 @@ export function CartPanel() {
   const freeShipping = useMemo(
     () =>
       computeFreeShippingProgress(
-        cartSubtotal,
+        orderTotals.discountedSubtotal,
         settings.freeShippingThreshold,
         settings.freeShippingEnabled
       ),
-    [cartSubtotal, settings.freeShippingEnabled, settings.freeShippingThreshold]
+    [orderTotals.discountedSubtotal, settings.freeShippingEnabled, settings.freeShippingThreshold]
   );
 
   // R5.6: Quick add-ons to help reach free shipping threshold
@@ -293,6 +294,16 @@ export function CartPanel() {
                   {formatRupiah(orderTotals.subtotal)}
                 </span>
               </div>
+              {orderTotals.bundleDiscount > 0 && (
+                <div className="flex items-center justify-between text-[#2E7D5B]">
+                  <span className="truncate pr-2">
+                    Diskon Paket ({appliedBundles.map((b) => b.title).join(', ')})
+                  </span>
+                  <span className="font-semibold tabular-nums shrink-0">
+                    -{formatRupiah(orderTotals.bundleDiscount)}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between text-[#4B4B4B]">
                 <span>Estimasi Ongkir</span>
                 {selectedRate ? (

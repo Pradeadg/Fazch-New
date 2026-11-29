@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronDown, Loader2, RefreshCw, Shirt, WifiOff, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Film, Loader2, Pause, Play, RefreshCw, Shirt, WifiOff, X } from 'lucide-react';
 import type { ToastMessage } from '../../context/StoreContext';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -20,7 +20,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-150 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed';
+    'inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-150 ease-out whitespace-nowrap cursor-pointer disabled:cursor-not-allowed';
 
   const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
     primary:
@@ -34,9 +34,9 @@ export function Button({
   };
 
   const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
-    sm: 'min-h-[40px] px-4 py-2 text-sm',
+    sm: 'min-h-[44px] px-4 py-2 text-xs uppercase tracking-[0.08em] font-semibold',
     md: 'min-h-[44px] px-6 py-2.5 text-[15px]',
-    lg: 'min-h-[48px] px-7 py-3 text-base',
+    lg: 'min-h-[48px] px-7 py-3 text-sm uppercase tracking-[0.1em] font-semibold',
   };
 
   return (
@@ -64,13 +64,23 @@ export function SafeImage({
   alt,
   className = '',
   fallbackTitle,
+  style,
+  loading = 'lazy',
+  fetchPriority,
 }: {
   src?: string;
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  style?: React.CSSProperties;
+  loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (!src || failed) {
     return (
@@ -91,16 +101,171 @@ export function SafeImage({
     <img
       src={src}
       alt={alt}
+      style={style}
       referrerPolicy="no-referrer"
-      loading="lazy"
+      loading={loading}
+      fetchPriority={fetchPriority}
       onError={() => setFailed(true)}
       className={className}
     />
   );
 }
 
+export interface VideoBannerMediaProps {
+  imageUrl: string;
+  videoUrl?: string;
+  alt: string;
+  className?: string;
+  imageClassName?: string;
+  videoClassName?: string;
+  style?: React.CSSProperties;
+  loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
+  active?: boolean;
+  showControls?: boolean;
+  controlPositionClass?: string;
+  showVideoBadge?: boolean;
+  badgePositionClass?: string;
+}
+
+export function VideoBannerMedia({
+  imageUrl,
+  videoUrl,
+  alt,
+  className = '',
+  imageClassName,
+  videoClassName,
+  style,
+  loading = 'lazy',
+  fetchPriority,
+  active = true,
+  showControls = true,
+  controlPositionClass = 'bottom-3 right-3 z-20',
+  showVideoBadge = false,
+  badgePositionClass = 'top-3 left-3 z-20',
+}: VideoBannerMediaProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+  const [userIntentPlaying, setUserIntentPlaying] = useState<boolean | null>(null);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
+
+  const cleanVideoUrl = videoUrl?.trim() || '';
+
+  useEffect(() => {
+    setVideoFailed(false);
+    setVideoReady(false);
+    setUserIntentPlaying(null);
+  }, [cleanVideoUrl]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handleChange = () => setPrefersReducedMotion(mq.matches);
+    handleChange();
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  const shouldPlay =
+    Boolean(cleanVideoUrl) &&
+    !videoFailed &&
+    active &&
+    (userIntentPlaying !== null ? userIntentPlaying : !prefersReducedMotion);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !cleanVideoUrl || videoFailed) return;
+    if (shouldPlay) {
+      const p = el.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // Browser autoplay policy blocked playback; user can toggle via Play/Pause button
+        });
+      }
+    } else {
+      el.pause();
+    }
+  }, [shouldPlay, cleanVideoUrl, videoFailed]);
+
+  const mediaClasses = imageClassName || className || 'h-full w-full object-cover';
+  const vidClasses = videoClassName || imageClassName || className || 'h-full w-full object-cover';
+
+  return (
+    <div className={`relative h-full w-full overflow-hidden ${className}`}>
+      <SafeImage
+        src={imageUrl}
+        alt={alt}
+        loading={loading}
+        fetchPriority={fetchPriority}
+        style={style}
+        className={mediaClasses}
+      />
+
+      {cleanVideoUrl && !videoFailed && (
+        <>
+          <video
+            ref={videoRef}
+            src={cleanVideoUrl}
+            poster={imageUrl}
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            autoPlay={!prefersReducedMotion && active}
+            aria-label={alt}
+            onLoadedData={() => setVideoReady(true)}
+            onError={() => setVideoFailed(true)}
+            style={style}
+            className={`absolute inset-0 transition-opacity duration-200 ease-out pointer-events-none ${vidClasses} ${
+              videoReady ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+
+          {showVideoBadge && (
+            <span
+              className={`pointer-events-none absolute ${badgePositionClass} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-sm border border-white/20 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#FAFAFA]`}
+            >
+              <Film className="h-3 w-3" aria-hidden="true" />
+              <span>Video</span>
+            </span>
+          )}
+
+          {showControls && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setUserIntentPlaying(!shouldPlay);
+              }}
+              aria-pressed={shouldPlay}
+              aria-label={shouldPlay ? `Jeda video ${alt}` : `Putar video ${alt}`}
+              className={`absolute ${controlPositionClass} h-11 w-11 min-h-[44px] min-w-[44px] rounded-full border border-white/35 bg-black/55 backdrop-blur-sm text-[#FAFAFA] hover:bg-black/80 hover:border-white/70 inline-flex items-center justify-center transition-colors duration-150 cursor-pointer`}
+            >
+              {shouldPlay ? (
+                <Pause className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Play className="h-4 w-4 translate-x-[1px]" aria-hidden="true" />
+              )}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div aria-hidden="true" className={`animate-pulse bg-[#EFEFF0] rounded-2xl ${className}`} />;
+  return (
+    <div
+      aria-hidden="true"
+      className={`animate-pulse bg-[#EFEFF0] border border-[#E1E1E1]/60 rounded-2xl ${className}`}
+    />
+  );
 }
 
 export function EmptyState({
@@ -121,7 +286,7 @@ export function EmptyState({
   icon?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center text-center py-14 px-6 border border-[#E1E1E1] rounded-2xl bg-[#FAFAFA]">
+    <div className="flex flex-col items-center justify-center text-center py-16 px-6 border border-[#E1E1E1] rounded-2xl bg-[#FAFAFA]">
       {icon && <div className="mb-4 text-[#403F3F]">{icon}</div>}
       <h3 className="font-display text-xl font-semibold text-[#1F1F1F] mb-2">{title}</h3>
       <p className="text-sm text-[#707070] max-w-md mb-6 leading-relaxed">{description}</p>

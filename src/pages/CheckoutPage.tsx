@@ -48,6 +48,7 @@ export function CheckoutPage() {
     ratesLoading,
     selectedRate,
     orderTotals,
+    appliedBundles,
     selectShippingArea,
     selectShippingRateId,
     setCartOpen,
@@ -337,6 +338,16 @@ export function CheckoutPage() {
                 {formatRupiah(orderTotals.subtotal)}
               </span>
             </div>
+            {orderTotals.bundleDiscount > 0 && (
+              <div className="flex items-center justify-between text-[#2E7D5B]">
+                <span className="truncate pr-2">
+                  Diskon Paket ({appliedBundles.map((b) => b.title).join(', ')})
+                </span>
+                <span className="font-semibold tabular-nums shrink-0">
+                  -{formatRupiah(orderTotals.bundleDiscount)}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between text-[#4B4B4B]">
               <span>Pengiriman</span>
               {selectedRate ? (

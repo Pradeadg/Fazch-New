@@ -2,11 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
+import { OCCASION_LABELS } from '../utils/format';
+import type { OccasionTag } from '../types/fazch';
 import { ProductCard } from '../components/shop/ProductCard';
 import { TrustBand } from '../components/layout/TrustBand';
 import { Button, EmptyState, Skeleton } from '../components/ui/Primitives';
 
 const ITEMS_PER_PAGE = 6;
+const OCCASION_KEYS: OccasionTag[] = ['harian', 'shalat', 'formal', 'couple'];
 
 const PRICE_BUCKETS = [
   { id: '', label: 'Semua Harga' },
@@ -21,6 +24,7 @@ export function CatalogPage() {
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const selectedCategory = searchParams.get('kategori') || '';
+  const selectedOccasion = searchParams.get('momen') || '';
   const selectedColor = searchParams.get('warna') || '';
   const selectedSize = searchParams.get('ukuran') || '';
   const selectedPrice = searchParams.get('harga') || '';
@@ -56,6 +60,9 @@ export function CatalogPage() {
     if (selectedCategory) {
       list = list.filter((p) => p.categorySlug === selectedCategory);
     }
+    if (selectedOccasion) {
+      list = list.filter((p) => p.occasions?.includes(selectedOccasion as OccasionTag));
+    }
     if (selectedColor) {
       list = list.filter((p) => p.variants.some((v) => v.colorName === selectedColor));
     }
@@ -85,12 +92,14 @@ export function CatalogPage() {
       list.sort((a, b) => a.basePrice - b.basePrice);
     } else if (sortBy === 'termahal') {
       list.sort((a, b) => b.basePrice - a.basePrice);
+    } else if (sortBy === 'terbaru') {
+      list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     } else {
       list.sort((a, b) => b.soldCount - a.soldCount);
     }
 
     return list;
-  }, [products, selectedCategory, selectedColor, selectedSize, selectedPrice, searchQuery, sortBy]);
+  }, [products, selectedCategory, selectedOccasion, selectedColor, selectedSize, selectedPrice, searchQuery, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
@@ -101,7 +110,7 @@ export function CatalogPage() {
 
   const activeCategoryObj = categories.find((c) => c.slug === selectedCategory);
   const hasAnyFilter = Boolean(
-    selectedCategory || selectedColor || selectedSize || selectedPrice || searchQuery
+    selectedCategory || selectedOccasion || selectedColor || selectedSize || selectedPrice || searchQuery
   );
 
   const resetAllFilters = () => {
@@ -152,8 +161,33 @@ export function CatalogPage() {
                   {active && <span className="h-2 w-2 rounded-full bg-[#1F1F1F]" />}
                 </span>
                 <span className={active ? 'font-semibold' : 'text-[#4B4B4B]'}>
-                  {cat.slug === 'muslim-pria' ? 'Baju Pria' : 'Baju Anak'}
+                  {cat.name}
                 </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Momen Pemakaian (R5.2, R7.1) */}
+      <div>
+        <h3 className="font-display text-sm font-semibold text-[#1F1F1F] mb-3.5">Momen Pemakaian</h3>
+        <div className="flex flex-wrap gap-2">
+          {OCCASION_KEYS.map((occ) => {
+            const active = selectedOccasion === occ;
+            return (
+              <button
+                key={occ}
+                type="button"
+                onClick={() => updateFilter('momen', active ? null : occ)}
+                aria-pressed={active}
+                className={`min-h-[36px] px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                  active
+                    ? 'border-[#1F1F1F] bg-[#1F1F1F] text-[#FAFAFA]'
+                    : 'border-[#E1E1E1] bg-white text-[#1F1F1F] hover:border-[#1F1F1F]'
+                }`}
+              >
+                {OCCASION_LABELS[occ]}
               </button>
             );
           })}
@@ -250,19 +284,23 @@ export function CatalogPage() {
 
   return (
     <div>
-      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-8 md:py-12">
-        {/* Header Row matching Figma ("Kategori" eyebrow + Title on left, pill outline "Urutkan Berdasarkan" on right) */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#EEEEEE] mb-8">
+      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-10 md:py-16">
+        {/* Header Row matching editorial layout ("Kategori" eyebrow + Title on left, pill outline "Urutkan Berdasarkan" on right) */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-[#E1E1E1] mb-10">
           <div>
-            <p className="text-xs font-medium text-[#707070] mb-1">Kategori</p>
-            <h1 className="font-display text-3xl md:text-[38px] md:leading-[44px] font-semibold text-[#1F1F1F]">
+            <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
+              Kategori
+            </p>
+            <h1 className="font-display text-3xl md:text-[40px] md:leading-[48px] font-semibold text-[#1F1F1F]">
               {searchQuery
                 ? `Hasil Pencarian "${searchQuery}"`
                 : activeCategoryObj
                   ? activeCategoryObj.name
-                  : 'Semua Koleksi FAZCH'}
+                  : selectedOccasion && OCCASION_LABELS[selectedOccasion as OccasionTag]
+                    ? `Koleksi ${OCCASION_LABELS[selectedOccasion as OccasionTag]}`
+                    : 'Semua Koleksi FAZCH'}
             </h1>
-            <p className="text-xs text-[#707070] mt-1.5 tabular-nums">
+            <p className="text-xs text-[#707070] mt-2 tabular-nums">
               Menampilkan {filteredProducts.length} produk
             </p>
           </div>
@@ -288,6 +326,7 @@ export function CatalogPage() {
                 className="appearance-none h-11 pl-5 pr-10 rounded-full bg-white border-[1.5px] border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] cursor-pointer"
               >
                 <option value="populer">Urutkan: Paling Populer</option>
+                <option value="terbaru">Urutkan: Terbaru</option>
                 <option value="termurah">Urutkan: Paling Murah</option>
                 <option value="termahal">Urutkan: Paling Mahal</option>
               </select>
@@ -300,16 +339,16 @@ export function CatalogPage() {
         </div>
 
         {/* Main Layout: Minimal Sidebar + 3-Col Studio Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
           <aside aria-label="Filter katalog" className="hidden lg:block lg:col-span-3 pr-2">
             {renderFilterControls()}
           </aside>
 
           <div className="lg:col-span-9">
             {loading ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7 md:gap-y-12">
                 {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <Skeleton key={i} className="aspect-[3/4] w-full" />
+                  <Skeleton key={i} className="aspect-[5/7] w-full" />
                 ))}
               </div>
             ) : pageItems.length === 0 ? (
@@ -323,7 +362,7 @@ export function CatalogPage() {
               />
             ) : (
               <>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-8 md:gap-x-6 md:gap-y-10">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7 md:gap-y-12">
                   {pageItems.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}
@@ -339,7 +378,7 @@ export function CatalogPage() {
                       type="button"
                       disabled={safePage <= 1}
                       onClick={() => setQueryParams({ hal: String(safePage - 1) }, false)}
-                      className="min-h-[42px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      className="min-h-[44px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
                     >
                       Kembali
                     </button>
@@ -350,7 +389,7 @@ export function CatalogPage() {
                           type="button"
                           aria-current={pageNum === safePage ? 'page' : undefined}
                           onClick={() => setQueryParams({ hal: String(pageNum) }, false)}
-                          className={`h-10 w-10 rounded-full text-sm font-semibold tabular-nums cursor-pointer transition-colors ${
+                          className={`h-11 w-11 rounded-full text-sm font-semibold tabular-nums cursor-pointer transition-colors ${
                             pageNum === safePage
                               ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                               : 'text-[#707070] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
@@ -364,7 +403,7 @@ export function CatalogPage() {
                       type="button"
                       disabled={safePage >= totalPages}
                       onClick={() => setQueryParams({ hal: String(safePage + 1) }, false)}
-                      className="min-h-[42px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      className="min-h-[44px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
                     >
                       Selanjutnya
                     </button>

@@ -8,10 +8,23 @@ import { ProductCard } from '../components/shop/ProductCard';
 import { EmptyState, SafeImage } from '../components/ui/Primitives';
 import { NotFoundPage } from './InfoPages';
 
+function renderInlineBold(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+      <strong key={i} className="font-semibold text-[#1F1F1F]">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <React.Fragment key={i}>{part}</React.Fragment>
+    )
+  );
+}
+
 /**
  * Safe Markdown renderer producing plain React elements (no raw HTML injection).
  */
-function SafeMarkdown({ content }: { content: string }) {
+export function SafeMarkdown({ content }: { content: string }) {
   const blocks = content.split(/\n{2,}/).filter(Boolean);
   return (
     <div className="space-y-5 text-base leading-relaxed text-[#4B4B4B]">
@@ -34,7 +47,17 @@ function SafeMarkdown({ content }: { content: string }) {
             </h3>
           );
         }
-        return <p key={idx}>{trimmed}</p>;
+        const lines = trimmed.split('\n').map((l) => l.trim());
+        if (lines.every((l) => l.startsWith('- ') || l.startsWith('* '))) {
+          return (
+            <ul key={idx} className="list-disc pl-5 space-y-1.5">
+              {lines.map((l, li) => (
+                <li key={li}>{renderInlineBold(l.slice(2))}</li>
+              ))}
+            </ul>
+          );
+        }
+        return <p key={idx}>{renderInlineBold(trimmed)}</p>;
       })}
     </div>
   );
