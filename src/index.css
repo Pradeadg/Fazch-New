@@ -72,15 +72,15 @@
   }
 }
 
-.fazch-popover {
+@utility fazch-popover {
   box-shadow: var(--shadow-popover);
 }
 
-.fazch-media-shadow {
+@utility fazch-media-shadow {
   box-shadow: var(--shadow-media);
 }
 
-.text-balance {
+@utility text-balance {
   text-wrap: balance;
 }
 

@@ -432,7 +432,7 @@ export function Header() {
                         setAccountMenuOpen(false);
                         logoutUser();
                       }}
-                      className="w-full min-h-[40px] rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-black cursor-pointer"
+                      className="w-full min-h-[44px] rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-black cursor-pointer"
                     >
                       <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Keluar</span>
@@ -505,7 +505,7 @@ export function Header() {
               />
               <button
                 type="submit"
-                className="h-9 px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium hover:bg-black cursor-pointer whitespace-nowrap"
+                className="h-11 px-5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium hover:bg-black cursor-pointer whitespace-nowrap"
               >
                 Cari
               </button>
@@ -513,7 +513,7 @@ export function Header() {
                 type="button"
                 aria-label="Tutup pencarian"
                 onClick={() => setSearchOpen(false)}
-                className="h-9 w-9 inline-flex items-center justify-center rounded-full text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
+                className="h-11 w-11 inline-flex items-center justify-center rounded-full text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

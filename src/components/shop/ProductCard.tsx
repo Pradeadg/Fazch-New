@@ -175,7 +175,7 @@ export function ProductCard({
                       e.stopPropagation();
                       setSelectedColor(c.name);
                     }}
-                    className={`h-6 w-6 rounded-full inline-flex items-center justify-center transition-transform duration-150 cursor-pointer ${
+                    className={`h-7 w-7 rounded-full inline-flex items-center justify-center transition-transform duration-150 cursor-pointer ${
                       isSelected
                         ? 'ring-2 ring-[#1F1F1F] ring-offset-1 scale-105'
                         : 'hover:scale-105'

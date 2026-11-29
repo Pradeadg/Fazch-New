@@ -189,7 +189,8 @@ export function HomePage() {
 
   const activeHeroIdx = heroIdx % Math.max(1, heroSlides.length);
   const activeHero = heroSlides[activeHeroIdx];
-  const activeBanner = banners[bannerIdx % Math.max(1, banners.length)];
+  const activeBannerIdx = bannerIdx % Math.max(1, banners.length);
+  const activeBanner = banners[activeBannerIdx];
   const promoCountdownBadge = formatPromoEndBadge(activeBanner?.endsAt, nowMs);
   const material = settings.materialHighlight;
 
@@ -282,7 +283,7 @@ export function HomePage() {
                         aria-selected={selected}
                         aria-label={`Slide ${idx + 1}: ${s.title}`}
                         onClick={() => setHeroIdx(idx)}
-                        className="min-h-[44px] min-w-[24px] px-1 inline-flex items-center justify-center cursor-pointer"
+                        className="min-h-[44px] min-w-[44px] px-1 inline-flex items-center justify-center cursor-pointer"
                       >
                         <span
                           className={`h-1.5 rounded-full transition-all duration-200 ${
@@ -597,7 +598,7 @@ export function HomePage() {
                         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                       </button>
                       <span className="text-xs text-white/75 tabular-nums px-1">
-                        {bannerIdx + 1} / {banners.length}
+                        {activeBannerIdx + 1} / {banners.length}
                       </span>
                       <button
                         type="button"

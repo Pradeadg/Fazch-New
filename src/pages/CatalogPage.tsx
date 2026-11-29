@@ -378,7 +378,7 @@ export function CatalogPage() {
                       type="button"
                       disabled={safePage <= 1}
                       onClick={() => setQueryParams({ hal: String(safePage - 1) }, false)}
-                      className="min-h-[42px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      className="min-h-[44px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
                     >
                       Kembali
                     </button>
@@ -389,7 +389,7 @@ export function CatalogPage() {
                           type="button"
                           aria-current={pageNum === safePage ? 'page' : undefined}
                           onClick={() => setQueryParams({ hal: String(pageNum) }, false)}
-                          className={`h-10 w-10 rounded-full text-sm font-semibold tabular-nums cursor-pointer transition-colors ${
+                          className={`h-11 w-11 rounded-full text-sm font-semibold tabular-nums cursor-pointer transition-colors ${
                             pageNum === safePage
                               ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                               : 'text-[#707070] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
@@ -403,7 +403,7 @@ export function CatalogPage() {
                       type="button"
                       disabled={safePage >= totalPages}
                       onClick={() => setQueryParams({ hal: String(safePage + 1) }, false)}
-                      className="min-h-[42px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      className="min-h-[44px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
                     >
                       Selanjutnya
                     </button>
