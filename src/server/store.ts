@@ -186,12 +186,16 @@ export function createFreshSeedState(): DatabaseState {
 }
 
 function normalizeBanners(rawBanners: Banner[], fallbackBanners: Banner[]): Banner[] {
-  const normalized = rawBanners.map((b) => ({
-    ...b,
-    slot: b.slot ?? 'promo',
-    eyebrow: b.eyebrow ?? '',
-    metadata: b.metadata ?? {},
-  }));
+  const normalized = rawBanners.map((b) => {
+    const cleanVideoUrl = typeof b.videoUrl === 'string' && b.videoUrl.trim() ? b.videoUrl.trim() : undefined;
+    return {
+      ...b,
+      slot: b.slot ?? 'promo',
+      eyebrow: b.eyebrow ?? '',
+      metadata: b.metadata ?? {},
+      ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : { videoUrl: undefined }),
+    };
+  });
   const hasHero = normalized.some((b) => b.slot === 'hero');
   const hasTiles = normalized.some((b) => b.slot === 'category_tile');
   const additions: Banner[] = [];
@@ -202,6 +206,17 @@ function normalizeBanners(rawBanners: Banner[], fallbackBanners: Banner[]): Bann
     additions.push(...fallbackBanners.filter((b) => b.slot === 'category_tile'));
   }
   return [...normalized, ...additions];
+}
+
+function normalizeLookbooks(rawLookbooks: LookbookItem[]): LookbookItem[] {
+  return rawLookbooks.map((l) => {
+    const cleanVideoUrl = typeof l.videoUrl === 'string' && l.videoUrl.trim() ? l.videoUrl.trim() : undefined;
+    return {
+      ...l,
+      productIds: Array.isArray(l.productIds) ? l.productIds : [],
+      ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : { videoUrl: undefined }),
+    };
+  });
 }
 
 /**
@@ -222,7 +237,7 @@ export function hydrateDatabaseState(parsed: Partial<DatabaseState>): DatabaseSt
   }));
 
   const bundles = Array.isArray(parsed.bundles) ? parsed.bundles : fresh.bundles;
-  const lookbooks = Array.isArray(parsed.lookbooks) ? parsed.lookbooks : fresh.lookbooks;
+  const lookbooks = normalizeLookbooks(Array.isArray(parsed.lookbooks) ? parsed.lookbooks : fresh.lookbooks);
   const parsedSettings = parsed.settings ?? ({} as Partial<SiteSettings>);
 
   return {

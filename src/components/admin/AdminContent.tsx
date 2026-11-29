@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Edit3, Plus, Trash2, Upload } from 'lucide-react';
+import { Edit3, Film, Plus, Trash2, Upload, X } from 'lucide-react';
 import { formatDateIndo } from '../../utils/format';
 import type { Banner, BannerSlot, BlogPost, Category } from '../../types/fazch';
 import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
 import { SafeMarkdown } from '../../pages/BlogPages';
-import { Button, SafeImage } from '../ui/Primitives';
+import { Button, SafeImage, VideoBannerMedia } from '../ui/Primitives';
 
 /* =========================================================
    1. CATEGORIES CRUD (R18.3)
@@ -281,6 +281,7 @@ interface AdminBannersProps {
       ctaLabel: string;
       ctaUrl: string;
       imageUrl: string;
+      videoUrl?: string;
       metadata?: Record<string, string>;
       startsAt: string;
       endsAt: string;
@@ -324,12 +325,15 @@ export function AdminBanners({
   const [ctaLabel, setCtaLabel] = useState('Belanja Sekarang');
   const [ctaUrl, setCtaUrl] = useState('/katalog');
   const [imageUrl, setImageUrl] = useState<string>(IMAGE_PRESETS[5].url);
+  const [videoUrl, setVideoUrl] = useState('');
   const [categorySlugMeta, setCategorySlugMeta] = useState(categories[0]?.slug || 'muslim-pria');
   const [startsAt, setStartsAt] = useState('2026-01-01');
   const [endsAt, setEndsAt] = useState('2028-12-31');
   const [sortOrder, setSortOrder] = useState('1');
   const [isActive, setIsActive] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const slotBanners = useMemo(
@@ -348,6 +352,8 @@ export function AdminBanners({
     setCtaLabel(nextSlot === 'category_tile' ? 'Lihat Koleksi' : 'Belanja Sekarang');
     setCtaUrl(nextSlot === 'category_tile' ? `/katalog?kategori=${categories[0]?.slug || 'muslim-pria'}` : '/katalog');
     setImageUrl(nextSlot === 'category_tile' ? IMAGE_PRESETS[3].url : IMAGE_PRESETS[5].url);
+    setVideoUrl('');
+    setUploadError(null);
     setCategorySlugMeta(categories[0]?.slug || 'muslim-pria');
     setStartsAt('2026-01-01');
     setEndsAt('2028-12-31');
@@ -364,6 +370,8 @@ export function AdminBanners({
     setCtaLabel(b.ctaLabel);
     setCtaUrl(b.ctaUrl);
     setImageUrl(b.imageUrl);
+    setVideoUrl(b.videoUrl || '');
+    setUploadError(null);
     setCategorySlugMeta(b.metadata?.categorySlug || 'muslim-pria');
     setStartsAt((b.startsAt || '2026-01-01').slice(0, 10));
     setEndsAt((b.endsAt || '2028-12-31').slice(0, 10));
@@ -376,22 +384,43 @@ export function AdminBanners({
     e.target.value = '';
     if (!file) return;
     setUploading(true);
+    setUploadError(null);
     try {
-      const { url } = await uploadAdminMedia(file, adminToken);
+      const { url } = await uploadAdminMedia(file, adminToken, 'image');
       setImageUrl(url);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Gagal mengunggah gambar.');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingVideo(true);
+    setUploadError(null);
+    try {
+      const { url } = await uploadAdminMedia(file, adminToken, 'video');
+      setVideoUrl(url);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Gagal mengunggah video.');
+    } finally {
+      setUploadingVideo(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setUploadError(null);
     try {
       const metadata: Record<string, string> = {};
       if (activeSlot === 'category_tile' && categorySlugMeta) {
         metadata.categorySlug = categorySlugMeta;
       }
+      const trimmedVideo = videoUrl.trim();
       const ok = await onSaveBanner(
         {
           slot: activeSlot,
@@ -401,6 +430,7 @@ export function AdminBanners({
           ctaLabel: ctaLabel.trim(),
           ctaUrl: ctaUrl.trim(),
           imageUrl: imageUrl.trim(),
+          videoUrl: trimmedVideo ? trimmedVideo : editingId ? '' : undefined,
           metadata,
           startsAt: new Date(`${startsAt}T00:00:00.000Z`).toISOString(),
           endsAt: new Date(`${endsAt}T23:59:59.000Z`).toISOString(),
@@ -540,10 +570,12 @@ export function AdminBanners({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#403F3F]">Gambar Slot</label>
+              <label className="text-xs font-medium text-[#403F3F]">
+                Gambar Poster / Fallback (wajib)
+              </label>
               <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{uploading ? 'Mengunggah…' : 'Upload File'}</span>
+                <span>{uploading ? 'Mengunggah…' : 'Upload Gambar'}</span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -573,6 +605,65 @@ export function AdminBanners({
               placeholder="/src/assets/images/... atau https://..."
               className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
             />
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-[#403F3F]">
+                Video URL (MP4/WebM, opsional)
+              </label>
+              <div className="flex items-center gap-3">
+                {videoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setVideoUrl('')}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C62828] hover:underline cursor-pointer"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    <span>Hapus Video</span>
+                  </button>
+                )}
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
+                  <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{uploadingVideo ? 'Mengunggah…' : 'Upload Video'}</span>
+                  <input
+                    type="file"
+                    accept="video/mp4,video/webm"
+                    onChange={handleVideoUpload}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+            </div>
+            <input
+              value={videoUrl}
+              onChange={(e) => setVideoUrl(e.target.value)}
+              placeholder="/uploads/...mp4 atau https://... (maks. 15 MB)"
+              className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
+            />
+            {uploadError && (
+              <p role="alert" className="text-xs font-medium text-[#C62828]">
+                {uploadError}
+              </p>
+            )}
+            <div className="rounded-xl border border-[#E1E1E1] bg-[#F5F5F5] p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-[#707070]">
+                <span>Pratinjau Media Langsung</span>
+                <span>{videoUrl.trim() ? 'Video + Poster' : 'Gambar Poster'}</span>
+              </div>
+              <div className="aspect-[16/9] rounded-lg overflow-hidden bg-[#1F1F1F] border border-[#E1E1E1]">
+                <VideoBannerMedia
+                  imageUrl={imageUrl}
+                  videoUrl={videoUrl.trim() || undefined}
+                  alt={title || 'Pratinjau Banner FAZCH'}
+                  imageClassName="h-full w-full object-cover object-top"
+                  videoClassName="h-full w-full object-cover object-top"
+                  showVideoBadge={Boolean(videoUrl.trim())}
+                  badgePositionClass="top-2 left-2 z-20"
+                  controlPositionClass="bottom-2 right-2 z-20"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -653,6 +744,12 @@ export function AdminBanners({
                     >
                       {b.isActive ? 'Aktif' : 'Nonaktif'}
                     </span>
+                    {b.videoUrl && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA]">
+                        <Film className="h-2.5 w-2.5" aria-hidden="true" />
+                        <span>Video</span>
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-[#4B4B4B] line-clamp-2 mt-0.5">{b.subtitle}</p>
                   <p className="text-[11px] text-[#707070] mt-1 tabular-nums">

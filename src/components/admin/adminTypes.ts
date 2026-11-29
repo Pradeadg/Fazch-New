@@ -88,20 +88,32 @@ export function formatPeriodLabel(period: AnalyticsPeriod): string {
 
 export async function uploadAdminMedia(
   file: File,
-  adminToken: string
-): Promise<{ url: string }> {
-  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  adminToken: string,
+  kind: 'image' | 'video' = 'image'
+): Promise<{ url: string; mediaType?: 'image' | 'video' }> {
+  const allowedImages = ['image/jpeg', 'image/png', 'image/webp'];
+  const allowedVideos = ['video/mp4', 'video/webm'];
+  const allowed = kind === 'video' ? allowedVideos : allowedImages;
+  const maxBytes = kind === 'video' ? 15 * 1024 * 1024 : 5 * 1024 * 1024;
+
   if (!allowed.includes(file.type)) {
-    throw new Error('Format gambar harus JPEG, PNG, atau WebP.');
+    throw new Error(
+      kind === 'video'
+        ? 'Format video harus MP4 atau WebM.'
+        : 'Format gambar harus JPEG, PNG, atau WebP.'
+    );
   }
-  if (file.size > 5 * 1024 * 1024) {
-    throw new Error('Ukuran gambar maksimal 5 MB.');
+  if (file.size > maxBytes) {
+    throw new Error(
+      kind === 'video' ? 'Ukuran video maksimal 15 MB.' : 'Ukuran gambar maksimal 5 MB.'
+    );
   }
 
   const dataBase64 = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onerror = () =>
+      reject(new Error(kind === 'video' ? 'Gagal membaca file video.' : 'Gagal membaca file gambar.'));
     reader.readAsDataURL(file);
   });
 
@@ -119,7 +131,9 @@ export async function uploadAdminMedia(
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data.message || 'Gagal mengunggah gambar.');
+    throw new Error(
+      data.message || (kind === 'video' ? 'Gagal mengunggah video.' : 'Gagal mengunggah gambar.')
+    );
   }
-  return { url: data.url as string };
+  return { url: data.url as string, mediaType: data.mediaType as 'image' | 'video' | undefined };
 }

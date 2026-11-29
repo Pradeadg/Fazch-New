@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Edit3, Trash2, Upload } from 'lucide-react';
+import { Edit3, Film, Trash2, Upload, X } from 'lucide-react';
 import { formatRupiah } from '../../utils/format';
 import type { LookbookItem, Product } from '../../types/fazch';
 import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
-import { Button, SafeImage } from '../ui/Primitives';
+import { Button, SafeImage, VideoBannerMedia } from '../ui/Primitives';
 
 interface AdminLookbookProps {
   lookbooks: LookbookItem[];
@@ -14,6 +14,7 @@ interface AdminLookbookProps {
       title: string;
       caption: string;
       imageUrl: string;
+      videoUrl?: string;
       productIds: string[];
       sortOrder: number;
       isActive: boolean;
@@ -36,12 +37,14 @@ export function AdminLookbook({
   const [title, setTitle] = useState('');
   const [caption, setCaption] = useState('');
   const [imageUrl, setImageUrl] = useState<string>(IMAGE_PRESETS[5].url);
+  const [videoUrl, setVideoUrl] = useState('');
   const [productIds, setProductIds] = useState<string[]>(() =>
     products[0]?.id ? [products[0].id] : []
   );
   const [sortOrder, setSortOrder] = useState(String(lookbooks.length + 1));
   const [isActive, setIsActive] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,6 +53,7 @@ export function AdminLookbook({
     setTitle('');
     setCaption('');
     setImageUrl(IMAGE_PRESETS[5].url);
+    setVideoUrl('');
     setProductIds(products[0]?.id ? [products[0].id] : []);
     setSortOrder(String(lookbooks.length + 1));
     setIsActive(true);
@@ -61,6 +65,7 @@ export function AdminLookbook({
     setTitle(item.title);
     setCaption(item.caption);
     setImageUrl(item.imageUrl);
+    setVideoUrl(item.videoUrl || '');
     setProductIds([...item.productIds]);
     setSortOrder(String(item.sortOrder));
     setIsActive(item.isActive);
@@ -74,12 +79,28 @@ export function AdminLookbook({
     setUploading(true);
     setError(null);
     try {
-      const { url } = await uploadAdminMedia(file, adminToken);
+      const { url } = await uploadAdminMedia(file, adminToken, 'image');
       setImageUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal unggah foto lookbook.');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingVideo(true);
+    setError(null);
+    try {
+      const { url } = await uploadAdminMedia(file, adminToken, 'video');
+      setVideoUrl(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal unggah video lookbook.');
+    } finally {
+      setUploadingVideo(false);
     }
   };
 
@@ -99,11 +120,13 @@ export function AdminLookbook({
 
     setSaving(true);
     try {
+      const trimmedVideo = videoUrl.trim();
       const ok = await onSaveLookbook(
         {
           title: title.trim(),
           caption: caption.trim(),
           imageUrl: imageUrl.trim(),
+          videoUrl: trimmedVideo ? trimmedVideo : editingId ? '' : undefined,
           productIds,
           sortOrder: Number(sortOrder) || 1,
           isActive,
@@ -167,10 +190,12 @@ export function AdminLookbook({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#403F3F]">Foto Editorial</label>
+              <label className="text-xs font-medium text-[#403F3F]">
+                Foto Poster / Fallback (wajib)
+              </label>
               <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{uploading ? 'Mengunggah…' : 'Upload File'}</span>
+                <span>{uploading ? 'Mengunggah…' : 'Upload Foto'}</span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -200,6 +225,60 @@ export function AdminLookbook({
               placeholder="/src/assets/images/... atau https://..."
               className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
             />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-[#403F3F]">
+                Video URL (MP4/WebM, opsional)
+              </label>
+              <div className="flex items-center gap-3">
+                {videoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setVideoUrl('')}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C62828] hover:underline cursor-pointer"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    <span>Hapus Video</span>
+                  </button>
+                )}
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
+                  <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{uploadingVideo ? 'Mengunggah…' : 'Upload Video'}</span>
+                  <input
+                    type="file"
+                    accept="video/mp4,video/webm"
+                    onChange={handleVideoUpload}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+            </div>
+            <input
+              value={videoUrl}
+              onChange={(e) => setVideoUrl(e.target.value)}
+              placeholder="/uploads/...mp4 atau https://... (maks. 15 MB)"
+              className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
+            />
+            <div className="rounded-xl border border-[#E1E1E1] bg-[#F5F5F5] p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-[#707070]">
+                <span>Pratinjau Media Lookbook</span>
+                <span>{videoUrl.trim() ? 'Video + Poster' : 'Foto Poster'}</span>
+              </div>
+              <div className="aspect-[4/3] rounded-lg overflow-hidden bg-[#1F1F1F] border border-[#E1E1E1]">
+                <VideoBannerMedia
+                  imageUrl={imageUrl}
+                  videoUrl={videoUrl.trim() || undefined}
+                  alt={title || 'Pratinjau Lookbook FAZCH'}
+                  imageClassName="h-full w-full object-cover object-top"
+                  videoClassName="h-full w-full object-cover object-top"
+                  showVideoBadge={Boolean(videoUrl.trim())}
+                  badgePositionClass="top-2 left-2 z-20"
+                  controlPositionClass="bottom-2 right-2 z-20"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -273,15 +352,20 @@ export function AdminLookbook({
               className="rounded-2xl border border-[#E1E1E1] bg-white overflow-hidden flex flex-col"
             >
               <div className="relative aspect-[4/3] bg-[#EAEAEA]">
-                <SafeImage
-                  src={look.imageUrl}
+                <VideoBannerMedia
+                  imageUrl={look.imageUrl}
+                  videoUrl={look.videoUrl}
                   alt={look.title}
-                  className="h-full w-full object-cover object-top"
+                  imageClassName="h-full w-full object-cover object-top"
+                  videoClassName="h-full w-full object-cover object-top"
+                  showVideoBadge={Boolean(look.videoUrl)}
+                  badgePositionClass="top-3 right-3 z-20"
+                  controlPositionClass="bottom-3 right-3 z-20"
                 />
                 <button
                   type="button"
                   onClick={() => void onToggleLookbook(look)}
-                  className={`absolute top-3 left-3 text-[10px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
+                  className={`absolute top-3 left-3 z-20 text-[10px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
                     look.isActive
                       ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                       : 'bg-white text-[#707070] border-[#E1E1E1]'

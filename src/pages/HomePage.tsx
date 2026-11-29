@@ -13,7 +13,7 @@ import { ProductCard } from '../components/shop/ProductCard';
 import { BundleSection } from '../components/shop/BundleSection';
 import { LookbookSection } from '../components/shop/LookbookSection';
 import { TrustBand } from '../components/layout/TrustBand';
-import { Button, SafeImage, Skeleton } from '../components/ui/Primitives';
+import { Button, SafeImage, Skeleton, VideoBannerMedia } from '../components/ui/Primitives';
 
 function formatPromoEndBadge(endsAt: string | undefined, nowMs: number): string | null {
   if (!endsAt) return null;
@@ -32,7 +32,17 @@ function formatPromoEndBadge(endsAt: string | undefined, nowMs: number): string 
   return `Berlaku s.d. ${formatDateIndo(endsAt)}`;
 }
 
-const FALLBACK_HERO_SLIDES = [
+const FALLBACK_HERO_SLIDES: Array<{
+  id: string;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  imageUrl: string;
+  videoUrl?: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  imagePosition: string;
+}> = [
   {
     id: 'fallback-hero-1',
     eyebrow: 'Koleksi Terbaru FAZCH',
@@ -81,6 +91,7 @@ export function HomePage() {
         title: b.title,
         subtitle: b.subtitle,
         imageUrl: b.imageUrl,
+        videoUrl: b.videoUrl,
         ctaLabel: b.ctaLabel || 'Belanja Sekarang',
         ctaUrl: b.ctaUrl || '/katalog',
         imagePosition: b.metadata?.imagePosition || 'center',
@@ -100,6 +111,7 @@ export function HomePage() {
         title: override?.title || cat.name,
         subtitle: override?.subtitle || cat.description,
         imageUrl: override?.imageUrl || cat.imageUrl,
+        videoUrl: override?.videoUrl,
         ctaLabel: override?.ctaLabel || 'Lihat Koleksi',
         ctaUrl: override?.ctaUrl || `/katalog?kategori=${cat.slug}`,
       };
@@ -116,6 +128,7 @@ export function HomePage() {
           title: b.title,
           subtitle: b.subtitle,
           imageUrl: b.imageUrl,
+          videoUrl: b.videoUrl,
           ctaLabel: b.ctaLabel || 'Lihat Koleksi',
           ctaUrl: b.ctaUrl || '/katalog',
         });
@@ -192,11 +205,16 @@ export function HomePage() {
   const activeBannerIdx = bannerIdx % Math.max(1, banners.length);
   const activeBanner = banners[activeBannerIdx];
   const promoCountdownBadge = formatPromoEndBadge(activeBanner?.endsAt, nowMs);
+  const campaignBanners = useMemo(() => {
+    if (banners.length >= 3) return banners.slice(1, 3);
+    if (banners.length === 2) return banners.slice(0, 2);
+    return [];
+  }, [banners]);
   const material = settings.materialHighlight;
 
   return (
     <div>
-      {/* Block 1 — Full-Bleed Editorial Hero (slot='hero', eager LCP image, smooth crossfade) */}
+      {/* Block 1 — Full-Bleed Editorial Hero (slot='hero', eager LCP poster, video showcase + crossfade) */}
       <section
         aria-label="Sorotan Utama FAZCH"
         className="relative w-full min-h-[76vh] lg:min-h-[86vh] overflow-hidden bg-[#1F1F1F] flex items-end"
@@ -217,13 +235,19 @@ export function HomePage() {
                   isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
               >
-                <SafeImage
-                  src={slide.imageUrl}
+                <VideoBannerMedia
+                  imageUrl={slide.imageUrl}
+                  videoUrl={slide.videoUrl}
                   alt={isActive ? slide.title : ''}
+                  active={isActive}
                   loading={idx === 0 || isActive ? 'eager' : 'lazy'}
                   fetchPriority={idx === 0 || isActive ? 'high' : undefined}
                   style={{ objectPosition: slide.imagePosition }}
-                  className="h-full w-full object-cover"
+                  imageClassName="h-full w-full object-cover"
+                  videoClassName="h-full w-full object-cover"
+                  controlPositionClass="top-6 right-4 md:top-8 md:right-8 lg:right-12 z-30"
+                  showVideoBadge={Boolean(slide.videoUrl)}
+                  badgePositionClass="top-6 left-4 md:top-8 md:left-8 lg:left-12 z-20"
                 />
               </div>
             );
@@ -231,11 +255,17 @@ export function HomePage() {
           {/* Multi-layer editorial dark scrim (rgba(0,0,0,0.35-0.55) equivalent for WCAG AA contrast) */}
           <div
             aria-hidden="true"
-            className="absolute inset-0"
+            className="absolute inset-0 pointer-events-none"
             style={{ backgroundColor: 'rgba(0, 0, 0, 0.35)' }}
           />
-          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/15" />
-          <div aria-hidden="true" className="hidden md:block absolute inset-0 bg-gradient-to-r from-black/55 via-black/20 to-transparent" />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/15 pointer-events-none"
+          />
+          <div
+            aria-hidden="true"
+            className="hidden md:block absolute inset-0 bg-gradient-to-r from-black/55 via-black/20 to-transparent pointer-events-none"
+          />
         </div>
 
         {/* Foreground Editorial Copy & Floating Pill CTA */}
@@ -331,21 +361,30 @@ export function HomePage() {
           {loading
             ? [0, 1].map((i) => <Skeleton key={i} className="aspect-[4/3] w-full" />)
             : categoryTiles.map((tile) => (
-                <Link
+                <div
                   key={tile.id}
-                  to={tile.ctaUrl}
-                  className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#EFEFF0] border border-[#E1E1E1] block transition-shadow duration-200 hover:fazch-media-shadow"
+                  className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#EFEFF0] border border-[#E1E1E1] transition-shadow duration-200 hover:fazch-media-shadow"
                 >
-                  <SafeImage
-                    src={tile.imageUrl}
+                  <VideoBannerMedia
+                    imageUrl={tile.imageUrl}
+                    videoUrl={tile.videoUrl}
                     alt={tile.title}
-                    className="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                    imageClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                    videoClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                    showVideoBadge={Boolean(tile.videoUrl)}
+                    badgePositionClass="top-4 left-4 z-20"
+                    controlPositionClass="top-4 right-4 z-20"
                   />
                   <div
                     aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/80 via-black/35 to-transparent"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/80 via-black/35 to-transparent z-10"
                   />
-                  <div className="absolute inset-x-0 bottom-0 p-6 sm:p-7 flex items-end justify-between gap-4 text-[#FAFAFA]">
+                  <Link
+                    to={tile.ctaUrl}
+                    aria-label={`${tile.title} — ${tile.ctaLabel}`}
+                    className="absolute inset-0 z-10"
+                  />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-6 sm:p-7 flex items-end justify-between gap-4 text-[#FAFAFA]">
                     <div>
                       <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-wide">
                         {tile.title}
@@ -362,7 +401,7 @@ export function HomePage() {
                       />
                     </span>
                   </div>
-                </Link>
+                </div>
               ))}
         </div>
       </section>
@@ -613,13 +652,18 @@ export function HomePage() {
                 </div>
               </div>
 
-              {/* Bold Framed/Bleed Product Visual on Right */}
+              {/* Bold Framed/Bleed Product or Video Showcase on Right */}
               <div className="lg:col-span-5 relative min-h-[280px] sm:min-h-[340px] lg:min-h-[420px] p-4 sm:p-6 lg:p-5 flex items-stretch">
                 <div className="relative w-full rounded-xl overflow-hidden bg-[#2C2C2C] border border-white/10">
-                  <SafeImage
-                    src={activeBanner.imageUrl}
+                  <VideoBannerMedia
+                    imageUrl={activeBanner.imageUrl}
+                    videoUrl={activeBanner.videoUrl}
                     alt={activeBanner.title}
-                    className="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                    imageClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                    videoClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                    showVideoBadge={Boolean(activeBanner.videoUrl)}
+                    badgePositionClass="top-3 left-3 z-20"
+                    controlPositionClass="bottom-3 right-3 z-20"
                   />
                   <div
                     aria-hidden="true"
@@ -628,6 +672,70 @@ export function HomePage() {
                 </div>
               </div>
             </div>
+
+            {/* Athora-Inspired 2-Up Editorial Campaign Banner Cards */}
+            {campaignBanners.length > 0 && (
+              <div className="mt-6 lg:mt-8 grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+                {campaignBanners.map((card) => {
+                  const cardBadge = formatPromoEndBadge(card.endsAt, nowMs);
+                  return (
+                    <div
+                      key={card.id}
+                      className="group relative aspect-[16/11] sm:aspect-[16/10] rounded-2xl overflow-hidden bg-[#1F1F1F] border border-[#E1E1E1] transition-shadow duration-200 hover:fazch-media-shadow"
+                    >
+                      <VideoBannerMedia
+                        imageUrl={card.imageUrl}
+                        videoUrl={card.videoUrl}
+                        alt={card.title}
+                        imageClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                        videoClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                        showVideoBadge={Boolean(card.videoUrl)}
+                        badgePositionClass="top-4 left-4 z-20"
+                        controlPositionClass="top-4 right-4 z-20"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15 z-10"
+                      />
+                      <Link
+                        to={card.ctaUrl}
+                        onClick={() => track('promo_banner_click', { bannerId: card.id })}
+                        aria-label={`${card.title} — ${card.ctaLabel}`}
+                        className="absolute inset-0 z-10"
+                      />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-6 sm:p-8 flex flex-col justify-end gap-2.5 text-[#FAFAFA]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/80">
+                            {card.eyebrow || 'Kampanye Editorial FAZCH'}
+                          </span>
+                          {cardBadge && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-semibold tracking-[0.06em] text-[#FAFAFA] tabular-nums">
+                              <Clock className="h-3 w-3" aria-hidden="true" />
+                              <span>{cardBadge}</span>
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="font-display text-2xl sm:text-[26px] sm:leading-[32px] font-semibold text-[#FAFAFA] text-balance">
+                          {card.title}
+                        </h4>
+                        <p className="text-xs sm:text-sm text-white/85 line-clamp-2 max-w-md">
+                          {card.subtitle}
+                        </p>
+                        <div className="pt-1">
+                          <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FAFAFA] text-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.08em]">
+                            <span>{card.ctaLabel}</span>
+                            <ArrowRight
+                              className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-1"
+                              aria-hidden="true"
+                            />
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </section>

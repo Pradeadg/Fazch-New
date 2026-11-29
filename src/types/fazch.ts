@@ -97,6 +97,7 @@ export interface LookbookItem {
   title: string;
   caption: string;
   imageUrl: string;
+  videoUrl?: string;
   productIds: string[];
   sortOrder: number;
   isActive: boolean;
@@ -138,6 +139,7 @@ export interface Banner {
   title: string;
   subtitle: string;
   imageUrl: string;
+  videoUrl?: string;
   ctaLabel: string;
   ctaUrl: string;
   metadata?: Record<string, string>;

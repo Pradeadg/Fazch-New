@@ -16,9 +16,11 @@ import { isBannerActiveInSlot, isPostPubliclyVisible } from './src/utils/adminMe
 import {
   changePasswordSchema,
   checkoutFormSchema,
+  detectMediaExtension,
   loginSchema,
   mediaUrlSchema,
   newsletterSchema,
+  optionalVideoUrlSchema,
   registerSchema,
   trackOrderSchema,
 } from './src/utils/schemas';
@@ -188,34 +190,17 @@ function getSafeAdminConfigured(): { envConfigured: boolean; claimed: boolean } 
   return { envConfigured, claimed };
 }
 
-function detectImageExtension(buf: Buffer, mimeType: string): string | null {
-  if (mimeType === 'image/jpeg' && buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return 'jpg';
-  }
-  if (
-    mimeType === 'image/png' &&
-    buf.length >= 8 &&
-    buf[0] === 0x89 &&
-    buf[1] === 0x50 &&
-    buf[2] === 0x4e &&
-    buf[3] === 0x47
-  ) {
-    return 'png';
-  }
-  if (
-    mimeType === 'image/webp' &&
-    buf.length >= 12 &&
-    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buf.subarray(8, 12).toString('ascii') === 'WEBP'
-  ) {
-    return 'webp';
-  }
-  return null;
-}
-
 async function createServer() {
   const app = express();
-  app.use(express.json({ limit: '8mb' }));
+  const defaultJsonParser = express.json({ limit: '8mb' });
+  const uploadJsonParser = express.json({ limit: '24mb' });
+  app.use((req, res, next) => {
+    if (req.path === '/api/admin/upload') {
+      uploadJsonParser(req, res, next);
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
 
   // Basic security headers (no X-Frame-Options to preserve iframe compatibility in preview)
   app.use((_req, res, next) => {
@@ -1189,11 +1174,11 @@ async function createServer() {
     res.json({ user: toPublicProfile(target) });
   });
 
-  // Validated Media Upload (R18.4 — MIME, magic bytes & max 5MB -> generated filename)
+  // Validated Media Upload (R18.4 — MIME, magic bytes & max 5MB image / 15MB video -> generated filename)
   app.post('/api/admin/upload', requireAdmin, (req, res) => {
     const schema = z.object({
       filename: z.string().trim().min(1).max(160),
-      mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+      mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm']),
       dataBase64: z.string().min(10),
     });
     const parsed = schema.safeParse(req.body);
@@ -1201,28 +1186,38 @@ async function createServer() {
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const cleanBase64 = parsed.data.dataBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+    const cleanBase64 = parsed.data.dataBase64.replace(
+      /^data:(?:image|video)\/[a-zA-Z0-9+.-]+;base64,/,
+      ''
+    );
     const buffer = Buffer.from(cleanBase64, 'base64');
-    const maxBytes = 5 * 1024 * 1024;
-    if (buffer.length === 0 || buffer.length > maxBytes) {
+    if (buffer.length === 0) {
       res.status(400).json({
-        code: 'FILE_TOO_LARGE',
-        message: 'Ukuran gambar maksimal 5 MB dan tidak boleh kosong.',
+        code: 'EMPTY_FILE',
+        message: 'File tidak boleh kosong.',
       });
       return;
     }
-    const ext = detectImageExtension(buffer, parsed.data.mimeType);
-    if (!ext) {
+    const detected = detectMediaExtension(buffer, parsed.data.mimeType);
+    if (!detected) {
       res.status(400).json({
-        code: 'INVALID_IMAGE_BYTES',
-        message: 'Konten file tidak sesuai format JPEG, PNG, atau WebP.',
+        code: 'INVALID_MEDIA_BYTES',
+        message: 'Konten file tidak sesuai format JPEG, PNG, WebP, MP4, atau WebM.',
+      });
+      return;
+    }
+    if (buffer.length > detected.maxBytes) {
+      const limitMb = Math.round(detected.maxBytes / (1024 * 1024));
+      res.status(400).json({
+        code: 'FILE_TOO_LARGE',
+        message: `Ukuran ${detected.mediaType === 'video' ? 'video' : 'gambar'} maksimal ${limitMb} MB.`,
       });
       return;
     }
     if (!fs.existsSync(UPLOADS_DIR)) {
       fs.mkdirSync(UPLOADS_DIR, { recursive: true });
     }
-    const fileName = `fazch-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+    const fileName = `fazch-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${detected.ext}`;
     const dest = path.resolve(UPLOADS_DIR, fileName);
     if (!dest.startsWith(UPLOADS_DIR + path.sep)) {
       res.status(400).json({ code: 'INVALID_PATH', message: 'Lokasi file tidak valid.' });
@@ -1233,6 +1228,7 @@ async function createServer() {
       url: `/uploads/${fileName}`,
       size: buffer.length,
       mimeType: parsed.data.mimeType,
+      mediaType: detected.mediaType,
     });
   });
 
@@ -1708,6 +1704,7 @@ async function createServer() {
       title: z.string().trim().min(3).max(120),
       caption: z.string().trim().min(3).max(320),
       imageUrl: mediaUrlSchema,
+      videoUrl: optionalVideoUrlSchema,
       productIds: z.array(z.string().min(1)).min(1, 'Tandai minimal 1 produk pada look ini'),
       sortOrder: z.number().int().min(0).max(999).optional(),
       isActive: z.boolean().default(true),
@@ -1723,6 +1720,7 @@ async function createServer() {
       title: parsed.data.title,
       caption: parsed.data.caption,
       imageUrl: parsed.data.imageUrl,
+      ...(parsed.data.videoUrl ? { videoUrl: parsed.data.videoUrl } : {}),
       productIds: parsed.data.productIds,
       sortOrder: parsed.data.sortOrder ?? state.lookbooks.length + 1,
       isActive: parsed.data.isActive,
@@ -1738,6 +1736,7 @@ async function createServer() {
       title: z.string().trim().min(3).max(120).optional(),
       caption: z.string().trim().min(3).max(320).optional(),
       imageUrl: mediaUrlSchema.optional(),
+      videoUrl: optionalVideoUrlSchema,
       productIds: z.array(z.string().min(1)).min(1).optional(),
       sortOrder: z.number().int().min(0).max(999).optional(),
       isActive: z.boolean().optional(),
@@ -1752,7 +1751,13 @@ async function createServer() {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Item lookbook tidak ditemukan.' });
       return;
     }
-    Object.assign(item, parsed.data);
+    const { videoUrl, ...rest } = parsed.data;
+    Object.assign(item, rest);
+    if (videoUrl === null) {
+      delete item.videoUrl;
+    } else if (videoUrl !== undefined) {
+      item.videoUrl = videoUrl;
+    }
     db.persist();
     res.json({ lookbook: item });
   });
@@ -1840,6 +1845,7 @@ async function createServer() {
       ctaLabel: z.string().trim().min(1).max(40),
       ctaUrl: z.string().trim().startsWith('/'),
       imageUrl: mediaUrlSchema,
+      videoUrl: optionalVideoUrlSchema,
       metadata: z.record(z.string(), z.string()).optional(),
       startsAt: z.string().default('2026-01-01T00:00:00.000Z'),
       endsAt: z.string().default('2028-12-31T23:59:59.000Z'),
@@ -1852,9 +1858,11 @@ async function createServer() {
       return;
     }
     const banners = db.getState().banners;
+    const { videoUrl, ...rest } = parsed.data;
     const banner = {
       id: `ban-${crypto.randomUUID().slice(0, 8)}`,
-      ...parsed.data,
+      ...rest,
+      ...(videoUrl ? { videoUrl } : {}),
       eyebrow: parsed.data.eyebrow ?? '',
       metadata: parsed.data.metadata ?? {},
       sortOrder: parsed.data.sortOrder ?? banners.filter((b) => b.slot === parsed.data.slot).length + 1,
@@ -1873,6 +1881,7 @@ async function createServer() {
       ctaLabel: z.string().trim().min(1).max(40).optional(),
       ctaUrl: z.string().trim().startsWith('/').optional(),
       imageUrl: mediaUrlSchema.optional(),
+      videoUrl: optionalVideoUrlSchema,
       metadata: z.record(z.string(), z.string()).optional(),
       startsAt: z.string().optional(),
       endsAt: z.string().optional(),
@@ -1889,7 +1898,13 @@ async function createServer() {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Banner tidak ditemukan.' });
       return;
     }
-    Object.assign(banner, parsed.data);
+    const { videoUrl, ...rest } = parsed.data;
+    Object.assign(banner, rest);
+    if (videoUrl === null) {
+      delete banner.videoUrl;
+    } else if (videoUrl !== undefined) {
+      banner.videoUrl = videoUrl;
+    }
     db.persist();
     res.json({ banner });
   });

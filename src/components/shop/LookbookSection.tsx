@@ -4,7 +4,7 @@ import { Link, useRouter } from '../../context/RouterContext';
 import { useStore } from '../../context/StoreContext';
 import { formatRupiah } from '../../utils/format';
 import type { LookbookItem, Product, ProductVariant } from '../../types/fazch';
-import { Button, SafeImage } from '../ui/Primitives';
+import { Button, SafeImage, VideoBannerMedia } from '../ui/Primitives';
 
 function pickDefaultVariant(product: Product): ProductVariant | undefined {
   return product.variants.find((v) => v.stock - v.reserved > 0) ?? product.variants[0];
@@ -105,26 +105,33 @@ export function LookbookSection() {
         {activeLooks.map((look) => {
           const itemCount = look.productIds.filter((id) => products.some((p) => p.id === id)).length;
           return (
-            <button
+            <div
               key={look.id}
-              type="button"
-              onClick={() => setSelectedLook(look)}
-              className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1] text-left cursor-pointer transition-shadow duration-200 hover:fazch-media-shadow"
+              className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1] text-left transition-shadow duration-200 hover:fazch-media-shadow"
             >
-              <SafeImage
-                src={look.imageUrl}
+              <VideoBannerMedia
+                imageUrl={look.imageUrl}
+                videoUrl={look.videoUrl}
                 alt={look.title}
-                className="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                imageClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                videoClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                controlPositionClass="top-3 left-3 z-20"
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/85 via-black/40 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/85 via-black/40 to-transparent z-10"
               />
-              <span className="absolute top-3 right-3 h-9 px-3 rounded-full bg-white/95 text-[#1F1F1F] text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setSelectedLook(look)}
+                aria-label={`Buka Shop the Look: ${look.title}`}
+                className="absolute inset-0 z-10 cursor-pointer"
+              />
+              <span className="pointer-events-none absolute top-3 right-3 z-10 h-9 px-3 rounded-full bg-white/95 text-[#1F1F1F] text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-sm">
                 <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Shop the Look</span>
               </span>
-              <div className="absolute inset-x-0 bottom-0 p-4 text-[#FAFAFA]">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-4 text-[#FAFAFA]">
                 <p className="text-[11px] uppercase tracking-wider text-white/75 tabular-nums">
                   {itemCount} Produk Terkait
                 </p>
@@ -133,7 +140,7 @@ export function LookbookSection() {
                 </h3>
                 <p className="text-xs text-white/80 line-clamp-1 mt-0.5">{look.caption}</p>
               </div>
-            </button>
+            </div>
           );
         })}
       </div>
@@ -174,10 +181,15 @@ export function LookbookSection() {
             <div className="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-12">
               <div className="md:col-span-5 bg-[#F5F5F5] border-b md:border-b-0 md:border-r border-[#E1E1E1] p-5 flex flex-col justify-between">
                 <div className="aspect-[3/4] rounded-xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1]">
-                  <SafeImage
-                    src={selectedLook.imageUrl}
+                  <VideoBannerMedia
+                    imageUrl={selectedLook.imageUrl}
+                    videoUrl={selectedLook.videoUrl}
                     alt={selectedLook.title}
-                    className="h-full w-full object-cover object-top"
+                    imageClassName="h-full w-full object-cover object-top"
+                    videoClassName="h-full w-full object-cover object-top"
+                    showVideoBadge={Boolean(selectedLook.videoUrl)}
+                    badgePositionClass="top-3 left-3 z-20"
+                    controlPositionClass="bottom-3 right-3 z-20"
                   />
                 </div>
                 <p className="text-xs sm:text-sm text-[#4B4B4B] leading-relaxed mt-4">
