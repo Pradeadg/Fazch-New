@@ -480,6 +480,17 @@ export function AdminOrders({
                       </p>
                     </div>
                   ))}
+                  {(selectedOrder.bundleDiscount ?? 0) > 0 && (
+                    <div className="p-3.5 bg-[#FAFAFA] flex items-center justify-between text-xs font-medium text-[#2E7D5B]">
+                      <span>
+                        Diskon Paket (
+                        {selectedOrder.appliedBundles?.map((b) => b.title).join(', ') || 'Bundle'})
+                      </span>
+                      <span className="tabular-nums">
+                        -{formatRupiah(selectedOrder.bundleDiscount ?? 0)}
+                      </span>
+                    </div>
+                  )}
                   <div className="p-3.5 bg-[#F5F5F5] flex items-center justify-between text-sm font-semibold text-[#1F1F1F]">
                     <span>Total Pembayaran</span>
                     <span className="tabular-nums">{formatRupiah(selectedOrder.total)}</span>

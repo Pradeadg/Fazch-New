@@ -7,10 +7,13 @@ import type {
   AnalyticsPeriod,
   Banner,
   BlogPost,
+  Bundle,
   Category,
   FaqItem,
   FunnelMetrics,
   LocalCartItem,
+  LookbookItem,
+  OccasionTag,
   Order,
   Product,
   SiteSettings,
@@ -21,13 +24,16 @@ import type {
 import { aggregateCustomers, computeAdminOverviewMetrics } from '../utils/adminMetrics';
 import {
   createSeedBanners,
+  createSeedBundles,
   createSeedCategories,
   createSeedFaqs,
+  createSeedLookbooks,
   createSeedOrders,
   createSeedPosts,
   createSeedProducts,
   createSeedSettings,
   createSeedSizeCharts,
+  DEFAULT_MATERIAL_HIGHLIGHT,
 } from './seedData';
 
 export interface StoredUser {
@@ -54,6 +60,8 @@ export interface DatabaseState {
   products: Product[];
   sizeCharts: SizeChart[];
   banners: Banner[];
+  bundles: Bundle[];
+  lookbooks: LookbookItem[];
   posts: BlogPost[];
   faqs: FaqItem[];
   settings: SiteSettings;
@@ -151,6 +159,90 @@ export function toPublicProfile(user: StoredUser): UserProfile {
   };
 }
 
+export function createFreshSeedState(): DatabaseState {
+  return {
+    categories: createSeedCategories(),
+    products: createSeedProducts(),
+    sizeCharts: createSeedSizeCharts(),
+    banners: createSeedBanners(),
+    bundles: createSeedBundles(),
+    lookbooks: createSeedLookbooks(),
+    posts: createSeedPosts(),
+    faqs: createSeedFaqs(),
+    settings: createSeedSettings(),
+    orders: createSeedOrders(),
+    users: [],
+    adminCredentialHash: null,
+    newsletterSubscribers: [],
+    analytics: [
+      { event: 'view_item', payload: { productId: 'prod-arkan' }, timestamp: '2026-11-28T08:00:00.000Z' },
+      { event: 'add_to_cart', payload: { productId: 'prod-arkan' }, timestamp: '2026-11-28T08:15:00.000Z' },
+      { event: 'begin_checkout', payload: { itemCount: 2 }, timestamp: '2026-11-28T08:40:00.000Z' },
+      { event: 'payment_initiated', payload: { method: 'qris' }, timestamp: '2026-11-28T08:45:00.000Z' },
+      { event: 'payment_success', payload: { method: 'qris' }, timestamp: '2026-11-28T08:47:00.000Z' },
+    ],
+    processedWebhookKeys: [],
+  };
+}
+
+function normalizeBanners(rawBanners: Banner[], fallbackBanners: Banner[]): Banner[] {
+  const normalized = rawBanners.map((b) => ({
+    ...b,
+    slot: b.slot ?? 'promo',
+    eyebrow: b.eyebrow ?? '',
+    metadata: b.metadata ?? {},
+  }));
+  const hasHero = normalized.some((b) => b.slot === 'hero');
+  const hasTiles = normalized.some((b) => b.slot === 'category_tile');
+  const additions: Banner[] = [];
+  if (!hasHero) {
+    additions.push(...fallbackBanners.filter((b) => b.slot === 'hero'));
+  }
+  if (!hasTiles) {
+    additions.push(...fallbackBanners.filter((b) => b.slot === 'category_tile'));
+  }
+  return [...normalized, ...additions];
+}
+
+/**
+ * Backward-compatible hydration for existing data/fazch-store.json files.
+ */
+export function hydrateDatabaseState(parsed: Partial<DatabaseState>): DatabaseState {
+  const fresh = createFreshSeedState();
+  const seedOccasionById = new Map<string, OccasionTag[]>(
+    fresh.products.map((p) => [p.id, p.occasions ?? ['harian']])
+  );
+
+  const products: Product[] = (parsed.products ?? fresh.products).map((p) => ({
+    ...p,
+    occasions:
+      Array.isArray(p.occasions) && p.occasions.length > 0
+        ? p.occasions
+        : (seedOccasionById.get(p.id) ?? (['harian'] as OccasionTag[])),
+  }));
+
+  const bundles = Array.isArray(parsed.bundles) ? parsed.bundles : fresh.bundles;
+  const lookbooks = Array.isArray(parsed.lookbooks) ? parsed.lookbooks : fresh.lookbooks;
+  const parsedSettings = parsed.settings ?? ({} as Partial<SiteSettings>);
+
+  return {
+    ...fresh,
+    ...parsed,
+    products,
+    bundles,
+    lookbooks,
+    banners: normalizeBanners(parsed.banners ?? fresh.banners, fresh.banners),
+    settings: {
+      ...fresh.settings,
+      ...parsedSettings,
+      announcementText: parsedSettings.announcementText ?? fresh.settings.announcementText ?? '',
+      materialHighlight: parsedSettings.materialHighlight
+        ? { ...DEFAULT_MATERIAL_HIGHLIGHT, ...parsedSettings.materialHighlight }
+        : DEFAULT_MATERIAL_HIGHLIGHT,
+    },
+  };
+}
+
 class FazchStore {
   private state: DatabaseState;
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
@@ -160,66 +252,17 @@ class FazchStore {
     this.sweepExpiredOrders();
   }
 
-  private createFreshState(): DatabaseState {
-    return {
-      categories: createSeedCategories(),
-      products: createSeedProducts(),
-      sizeCharts: createSeedSizeCharts(),
-      banners: createSeedBanners(),
-      posts: createSeedPosts(),
-      faqs: createSeedFaqs(),
-      settings: createSeedSettings(),
-      orders: createSeedOrders(),
-      users: [],
-      adminCredentialHash: null,
-      newsletterSubscribers: [],
-      analytics: [
-        { event: 'view_item', payload: { productId: 'prod-arkan' }, timestamp: '2026-11-28T08:00:00.000Z' },
-        { event: 'add_to_cart', payload: { productId: 'prod-arkan' }, timestamp: '2026-11-28T08:15:00.000Z' },
-        { event: 'begin_checkout', payload: { itemCount: 2 }, timestamp: '2026-11-28T08:40:00.000Z' },
-        { event: 'payment_initiated', payload: { method: 'qris' }, timestamp: '2026-11-28T08:45:00.000Z' },
-        { event: 'payment_success', payload: { method: 'qris' }, timestamp: '2026-11-28T08:47:00.000Z' },
-      ],
-      processedWebhookKeys: [],
-    };
-  }
-
-  private normalizeBanners(rawBanners: Banner[], fallbackBanners: Banner[]): Banner[] {
-    const normalized = rawBanners.map((b) => ({
-      ...b,
-      slot: b.slot ?? 'promo',
-      eyebrow: b.eyebrow ?? '',
-      metadata: b.metadata ?? {},
-    }));
-    const hasHero = normalized.some((b) => b.slot === 'hero');
-    const hasTiles = normalized.some((b) => b.slot === 'category_tile');
-    const additions: Banner[] = [];
-    if (!hasHero) {
-      additions.push(...fallbackBanners.filter((b) => b.slot === 'hero'));
-    }
-    if (!hasTiles) {
-      additions.push(...fallbackBanners.filter((b) => b.slot === 'category_tile'));
-    }
-    return [...normalized, ...additions];
-  }
-
   private loadInitialState(): DatabaseState {
     try {
       if (STORE_PATH.startsWith(DATA_DIR + path.sep) && fs.existsSync(STORE_PATH)) {
         const raw = fs.readFileSync(STORE_PATH, 'utf8');
         const parsed = JSON.parse(raw) as Partial<DatabaseState>;
-        const fresh = this.createFreshState();
-        return {
-          ...fresh,
-          ...parsed,
-          banners: this.normalizeBanners(parsed.banners ?? fresh.banners, fresh.banners),
-          settings: { ...fresh.settings, ...(parsed.settings ?? {}) },
-        };
+        return hydrateDatabaseState(parsed);
       }
     } catch {
       // Fall back to fresh seed state if file unreadable
     }
-    return this.createFreshState();
+    return createFreshSeedState();
   }
 
   public persist(): void {

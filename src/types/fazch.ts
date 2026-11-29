@@ -1,5 +1,7 @@
 export type BannerSlot = 'hero' | 'promo' | 'category_tile';
 
+export type OccasionTag = 'harian' | 'shalat' | 'formal' | 'couple';
+
 export interface Category {
   id: string;
   slug: string;
@@ -54,12 +56,62 @@ export interface Product {
   basePrice: number;
   comparePrice: number | null;
   weightGrams: number;
+  occasions?: OccasionTag[];
   soldCount: number;
   isActive: boolean;
   createdAt: string;
   images: ProductImage[];
   variants: ProductVariant[];
   reviews: Review[];
+}
+
+export interface BundleItem {
+  productId: string;
+  qty: number;
+}
+
+export interface Bundle {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  imageUrl: string;
+  items: BundleItem[];
+  discountPercent: number | null;
+  bundlePrice: number | null;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AppliedBundleSummary {
+  bundleId: string;
+  title: string;
+  discountAmount: number;
+  applications: number;
+}
+
+export interface LookbookItem {
+  id: string;
+  title: string;
+  caption: string;
+  imageUrl: string;
+  productIds: string[];
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface MaterialHighlight {
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  body: string;
+  imageUrl: string;
+  highlights: string[];
+  ctaLabel: string;
+  ctaUrl: string;
 }
 
 export interface SizeChartRow {
@@ -121,6 +173,8 @@ export interface FaqItem {
 export interface SiteSettings {
   freeShippingThreshold: number;
   freeShippingEnabled: boolean;
+  announcementText?: string;
+  materialHighlight?: MaterialHighlight;
   exchangePolicyEnabled: boolean;
   exchangePolicyDays: number;
   exchangePolicySummary: string;
@@ -216,6 +270,8 @@ export interface Order {
   estimatedArrival: string;
   shippingCost: number;
   freeShippingApplied: boolean;
+  bundleDiscount?: number;
+  appliedBundles?: AppliedBundleSummary[];
   subtotal: number;
   total: number;
   status: OrderStatus;
@@ -374,6 +430,8 @@ export interface BootstrapPayload {
   categories: Category[];
   products: Product[];
   banners: Banner[];
+  bundles: Bundle[];
+  lookbooks: LookbookItem[];
   posts: BlogPost[];
   faqs: FaqItem[];
   sizeCharts: SizeChart[];

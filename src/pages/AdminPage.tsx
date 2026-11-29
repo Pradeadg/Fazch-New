@@ -2,13 +2,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Lock } from 'lucide-react';
 import { Link } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
-import type { AnalyticsPeriod, Banner, OrderStatus, Product } from '../types/fazch';
+import type { AnalyticsPeriod, Banner, Bundle, LookbookItem, OrderStatus, Product } from '../types/fazch';
 import { Button, Skeleton } from '../components/ui/Primitives';
 import type { AdminOverviewData, AdminView } from '../components/admin/adminTypes';
 import { AdminShell } from '../components/admin/AdminShell';
 import { AdminOverview } from '../components/admin/AdminOverview';
 import { AdminOrders } from '../components/admin/AdminOrders';
 import { AdminProducts } from '../components/admin/AdminProducts';
+import { AdminBundles } from '../components/admin/AdminBundles';
+import { AdminLookbook } from '../components/admin/AdminLookbook';
 import type { ProductSavePayload } from '../components/admin/AdminProductEditor';
 import { AdminCustomers } from '../components/admin/AdminCustomers';
 import { AdminBanners, AdminBlog, AdminCategories } from '../components/admin/AdminContent';
@@ -305,6 +307,38 @@ export function AdminPage() {
               />
             )}
 
+            {activeView === 'bundles' && (
+              <AdminBundles
+                bundles={overview.bundles}
+                products={overview.products}
+                adminToken={adminToken}
+                onSaveBundle={(payload, existingId) =>
+                  handleApiAction(
+                    existingId ? `/api/admin/bundles/${existingId}` : '/api/admin/bundles',
+                    existingId ? 'PATCH' : 'POST',
+                    payload,
+                    existingId ? 'Bundle diperbarui.' : 'Bundle baru disimpan.'
+                  )
+                }
+                onDeleteBundle={async (id) => {
+                  await handleApiAction(
+                    `/api/admin/bundles/${id}`,
+                    'DELETE',
+                    undefined,
+                    'Bundle dihapus.'
+                  );
+                }}
+                onToggleBundle={async (b: Bundle) => {
+                  await handleApiAction(
+                    `/api/admin/bundles/${b.id}`,
+                    'PATCH',
+                    { isActive: !b.isActive },
+                    b.isActive ? 'Bundle dinonaktifkan.' : 'Bundle diaktifkan.'
+                  );
+                }}
+              />
+            )}
+
             {activeView === 'categories' && (
               <AdminCategories
                 categories={overview.categories}
@@ -370,6 +404,38 @@ export function AdminPage() {
               />
             )}
 
+            {activeView === 'lookbooks' && (
+              <AdminLookbook
+                lookbooks={overview.lookbooks}
+                products={overview.products}
+                adminToken={adminToken}
+                onSaveLookbook={(payload, existingId) =>
+                  handleApiAction(
+                    existingId ? `/api/admin/lookbooks/${existingId}` : '/api/admin/lookbooks',
+                    existingId ? 'PATCH' : 'POST',
+                    payload,
+                    existingId ? 'Lookbook diperbarui.' : 'Lookbook baru disimpan.'
+                  )
+                }
+                onDeleteLookbook={async (id) => {
+                  await handleApiAction(
+                    `/api/admin/lookbooks/${id}`,
+                    'DELETE',
+                    undefined,
+                    'Item lookbook dihapus.'
+                  );
+                }}
+                onToggleLookbook={async (item: LookbookItem) => {
+                  await handleApiAction(
+                    `/api/admin/lookbooks/${item.id}`,
+                    'PATCH',
+                    { isActive: !item.isActive },
+                    item.isActive ? 'Lookbook dinonaktifkan.' : 'Lookbook diaktifkan.'
+                  );
+                }}
+              />
+            )}
+
             {activeView === 'blog' && (
               <AdminBlog
                 posts={overview.posts}
@@ -398,6 +464,7 @@ export function AdminPage() {
                 settings={overview.settings}
                 faqs={overview.faqs}
                 users={overview.users}
+                adminToken={adminToken}
                 onSaveSettings={(patch) =>
                   handleApiAction(
                     '/api/admin/settings',

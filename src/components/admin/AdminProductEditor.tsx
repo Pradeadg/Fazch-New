@@ -11,12 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import { formatRupiah } from '../../utils/format';
-import type { Category, Product } from '../../types/fazch';
+import type { Category, OccasionTag, Product } from '../../types/fazch';
 import {
   CARE_PRESETS,
   COLOR_SWATCH_PRESETS,
   IMAGE_PRESETS,
   MATERIAL_PRESETS,
+  OCCASION_OPTIONS,
   uploadAdminMedia,
 } from './adminTypes';
 import { Button, SafeImage } from '../ui/Primitives';
@@ -29,6 +30,7 @@ export interface ProductSavePayload {
   basePrice: number;
   comparePrice: number | null;
   weightGrams: number;
+  occasions: OccasionTag[];
   modelNote?: string;
   description: string;
   material: string;
@@ -79,6 +81,9 @@ export function AdminProductEditor({
     product?.comparePrice ? String(product.comparePrice) : ''
   );
   const [weightGrams, setWeightGrams] = useState(String(product?.weightGrams ?? 320));
+  const [occasions, setOccasions] = useState<OccasionTag[]>(
+    product?.occasions && product.occasions.length > 0 ? product.occasions : ['harian']
+  );
   const [modelNote, setModelNote] = useState(product?.modelNote || '');
   const [description, setDescription] = useState(product?.description || '');
   const [material, setMaterial] = useState(product?.material || MATERIAL_PRESETS[0]);
@@ -239,6 +244,7 @@ export function AdminProductEditor({
       basePrice: Math.round(parsedBasePrice),
       comparePrice: parsedCompare && parsedCompare > 0 ? Math.round(parsedCompare) : null,
       weightGrams: Math.max(50, Math.round(Number(weightGrams) || 300)),
+      occasions: occasions.length > 0 ? occasions : ['harian'],
       modelNote: modelNote.trim() || undefined,
       description: description.trim(),
       material: material.trim(),
@@ -434,6 +440,41 @@ export function AdminProductEditor({
                       placeholder="Model TB 176 cm / BB 70 kg memakai size L"
                       className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                     />
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-[#403F3F] mb-2">
+                    Momen Pemakaian (Tab Home &amp; Filter Katalog)
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {OCCASION_OPTIONS.map((opt) => {
+                      const checked = occasions.includes(opt.id);
+                      return (
+                        <label
+                          key={opt.id}
+                          className={`inline-flex items-center gap-2 min-h-[36px] px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                            checked
+                              ? 'border-[#1F1F1F] bg-[#1F1F1F] text-[#FAFAFA]'
+                              : 'border-[#E1E1E1] bg-white text-[#4B4B4B] hover:border-[#1F1F1F]'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setOccasions((prev) =>
+                                prev.includes(opt.id)
+                                  ? prev.filter((x) => x !== opt.id)
+                                  : [...prev, opt.id]
+                              )
+                            }
+                            className="sr-only"
+                          />
+                          <span>{opt.label}</span>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
 

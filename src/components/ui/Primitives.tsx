@@ -65,12 +65,16 @@ export function SafeImage({
   className = '',
   fallbackTitle,
   style,
+  loading = 'lazy',
+  fetchPriority,
 }: {
   src?: string;
   alt: string;
   className?: string;
   fallbackTitle?: string;
   style?: React.CSSProperties;
+  loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -95,7 +99,8 @@ export function SafeImage({
       alt={alt}
       style={style}
       referrerPolicy="no-referrer"
-      loading="lazy"
+      loading={loading}
+      fetchPriority={fetchPriority}
       onError={() => setFailed(true)}
       className={className}
     />

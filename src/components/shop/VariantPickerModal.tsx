@@ -10,6 +10,7 @@ export function VariantPickerModal() {
 
   const product = variantPicker?.product ?? null;
   const intent = variantPicker?.intent ?? 'cart';
+  const preselectedColorName = variantPicker?.preselectedColorName;
 
   const colors = useMemo(() => {
     if (!product) return [];
@@ -24,12 +25,18 @@ export function VariantPickerModal() {
 
   useEffect(() => {
     if (product) {
-      const firstInStock = product.variants.find((v) => v.stock - v.reserved > 0) ?? product.variants[0];
+      const preselected = preselectedColorName
+        ? product.variants.find(
+            (v) => v.colorName === preselectedColorName && v.stock - v.reserved > 0
+          ) ?? product.variants.find((v) => v.colorName === preselectedColorName)
+        : undefined;
+      const firstInStock =
+        preselected ?? product.variants.find((v) => v.stock - v.reserved > 0) ?? product.variants[0];
       setSelectedColor(firstInStock?.colorName ?? '');
       setSelectedSize('');
       setError(null);
     }
-  }, [product]);
+  }, [product, preselectedColorName]);
 
   if (!product) return null;
 

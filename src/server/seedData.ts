@@ -1,8 +1,11 @@
 import type {
   Banner,
   BlogPost,
+  Bundle,
   Category,
   FaqItem,
+  LookbookItem,
+  MaterialHighlight,
   Order,
   Product,
   SiteSettings,
@@ -58,6 +61,7 @@ export function createSeedProducts(): Product[] {
       basePrice: 215000,
       comparePrice: 245000,
       weightGrams: 340,
+      occasions: ['shalat', 'formal', 'couple'],
       soldCount: 148,
       isActive: true,
       createdAt: '2026-11-24T08:00:00.000Z',
@@ -122,6 +126,7 @@ export function createSeedProducts(): Product[] {
       basePrice: 235000,
       comparePrice: null,
       weightGrams: 320,
+      occasions: ['formal', 'shalat'],
       soldCount: 112,
       isActive: true,
       createdAt: '2026-11-22T08:00:00.000Z',
@@ -165,6 +170,7 @@ export function createSeedProducts(): Product[] {
       basePrice: 165000,
       comparePrice: 189000,
       weightGrams: 260,
+      occasions: ['harian', 'shalat', 'couple'],
       soldCount: 134,
       isActive: true,
       createdAt: '2026-11-23T08:00:00.000Z',
@@ -208,6 +214,7 @@ export function createSeedProducts(): Product[] {
       basePrice: 229000,
       comparePrice: null,
       weightGrams: 360,
+      occasions: ['shalat', 'harian'],
       soldCount: 86,
       isActive: true,
       createdAt: '2026-11-20T08:00:00.000Z',
@@ -238,6 +245,7 @@ export function createSeedProducts(): Product[] {
       basePrice: 139000,
       comparePrice: null,
       weightGrams: 210,
+      occasions: ['formal', 'couple'],
       soldCount: 97,
       isActive: true,
       createdAt: '2026-11-19T08:00:00.000Z',
@@ -268,6 +276,7 @@ export function createSeedProducts(): Product[] {
       basePrice: 179000,
       comparePrice: 199000,
       weightGrams: 280,
+      occasions: ['harian', 'formal'],
       soldCount: 121,
       isActive: true,
       createdAt: '2026-11-17T08:00:00.000Z',
@@ -308,6 +317,7 @@ export function createSeedProducts(): Product[] {
       basePrice: 55000,
       comparePrice: null,
       weightGrams: 90,
+      occasions: ['shalat', 'harian', 'couple'],
       soldCount: 164,
       isActive: true,
       createdAt: '2026-11-16T08:00:00.000Z',
@@ -334,6 +344,7 @@ export function createSeedProducts(): Product[] {
       basePrice: 42000,
       comparePrice: null,
       weightGrams: 70,
+      occasions: ['shalat', 'harian', 'couple'],
       soldCount: 118,
       isActive: true,
       createdAt: '2026-11-15T08:00:00.000Z',
@@ -610,10 +621,132 @@ export function createSeedFaqs(): FaqItem[] {
   ];
 }
 
+export const DEFAULT_MATERIAL_HIGHLIGHT: MaterialHighlight = {
+  eyebrow: 'Material & Jahitan Studio FAZCH',
+  title: 'Serat Alami Bernapas untuk Iklim Tropis',
+  subtitle:
+    'Setiap potongan koko dan kurta FAZCH dijahit menggunakan Katun Linen Jepang, Toyobo Fodu, dan Madinah Combed yang lembut, sejuk, dan tidak menerawang.',
+  body: 'Kami mengutamakan kenyamanan kulit saat beribadah maupun beraktivitas seharian. Kerah mandarin rendah berjahitan presisi dan saku tersembunyi dirancang fungsional tanpa mengganggu siluet monokrom yang bersih.',
+  imageUrl: IMG.catPria,
+  highlights: [
+    'Katun Linen Jepang & Toyobo Fodu 165 GSM — menyerap keringat & tidak mudah kusut',
+    'Jahitan obras dalam halus, nyaman di leher anak maupun dewasa',
+    'Kontrol kualitas 2 tahap sebelum pengiriman dalam 24 jam dari Bandung',
+  ],
+  ctaLabel: 'Pelajari Filosofi Bahan',
+  ctaUrl: '/tentang',
+};
+
+export function createSeedBundles(): Bundle[] {
+  return [
+    {
+      id: 'bnd-ayah-anak-harmoni',
+      slug: 'set-koko-ayah-anak-harmoni',
+      title: 'Set Koko Ayah & Anak Harmoni',
+      subtitle: 'Koko Kurta Linen Arkan + Setelan Koko Anak Rayyan',
+      description:
+        'Kombinasi serasi untuk shalat berjamaah dan silaturahmi keluarga. Pilih warna dan ukuran masing-masing dalam satu klik.',
+      imageUrl: IMG.hero,
+      items: [
+        { productId: 'prod-arkan', qty: 1 },
+        { productId: 'prod-rayyan', qty: 1 },
+      ],
+      discountPercent: 12,
+      bundlePrice: null,
+      sortOrder: 1,
+      isActive: true,
+      createdAt: '2026-11-25T08:00:00.000Z',
+    },
+    {
+      id: 'bnd-ibadah-minimalis',
+      slug: 'paket-ibadah-minimalis-pria',
+      title: 'Paket Ibadah Minimalis Pria',
+      subtitle: 'Kurta Haidar Kerah Shanghai + Peci Katun Sulaiman',
+      description:
+        'Paket siap pakai untuk shalat Jumat dan kajian akhir pekan dengan harga paket spesial yang otomatis terhitung di keranjang.',
+      imageUrl: IMG.kurtaCharcoal,
+      items: [
+        { productId: 'prod-haidar', qty: 1 },
+        { productId: 'prod-peci-sulaiman', qty: 1 },
+      ],
+      discountPercent: null,
+      bundlePrice: 255000,
+      sortOrder: 2,
+      isActive: true,
+      createdAt: '2026-11-25T08:30:00.000Z',
+    },
+    {
+      id: 'bnd-formal-raya',
+      slug: 'set-formal-hari-raya-ayah-anak',
+      title: 'Set Formal Hari Raya Ayah & Anak',
+      subtitle: 'Koko Al-Fath Putih Tulang + Kemeja Koko Anak Bilal',
+      description:
+        'Tampilan serasi bernuansa putih tulang bersih untuk akad, pengajian keluarga, dan momen Hari Raya.',
+      imageUrl: IMG.kokoIvory,
+      items: [
+        { productId: 'prod-alfath', qty: 1 },
+        { productId: 'prod-bilal', qty: 1 },
+      ],
+      discountPercent: 10,
+      bundlePrice: null,
+      sortOrder: 3,
+      isActive: true,
+      createdAt: '2026-11-25T09:00:00.000Z',
+    },
+  ];
+}
+
+export function createSeedLookbooks(): LookbookItem[] {
+  return [
+    {
+      id: 'look-1',
+      title: 'Jumat Minimalis di Studio',
+      caption: 'Siluet monokrom hitam arang dengan kurta linen bernapas & peci twill katun.',
+      imageUrl: IMG.kurtaCharcoal,
+      productIds: ['prod-arkan', 'prod-peci-sulaiman'],
+      sortOrder: 1,
+      isActive: true,
+      createdAt: '2026-11-26T08:00:00.000Z',
+    },
+    {
+      id: 'look-2',
+      title: 'Harmoni Ayah & Anak',
+      caption: 'Paduan serasi untuk perjalanan akhir pekan, kajian keluarga, dan momen silaturahmi.',
+      imageUrl: IMG.hero,
+      productIds: ['prod-arkan', 'prod-rayyan', 'prod-peci-anak'],
+      sortOrder: 2,
+      isActive: true,
+      createdAt: '2026-11-26T08:15:00.000Z',
+    },
+    {
+      id: 'look-3',
+      title: 'Putih Tulang Seremonial',
+      caption: 'Potongan lengan panjang Toyobo Fodu yang tetap rapi untuk akad dan acara resmi.',
+      imageUrl: IMG.kokoIvory,
+      productIds: ['prod-alfath', 'prod-bilal'],
+      sortOrder: 3,
+      isActive: true,
+      createdAt: '2026-11-26T08:30:00.000Z',
+    },
+    {
+      id: 'look-4',
+      title: 'Nyaman Mengaji Seharian',
+      caption: 'Katun Madinah lembut dan peci rajut ringan agar anak bebas bergerak tanpa gerah.',
+      imageUrl: IMG.anakTaupe,
+      productIds: ['prod-rayyan', 'prod-peci-anak', 'prod-bilal'],
+      sortOrder: 4,
+      isActive: true,
+      createdAt: '2026-11-26T08:45:00.000Z',
+    },
+  ];
+}
+
 export function createSeedSettings(): SiteSettings {
   return {
     freeShippingThreshold: 250000,
     freeShippingEnabled: true,
+    announcementText: '',
+    materialHighlight: DEFAULT_MATERIAL_HIGHLIGHT,
     exchangePolicyEnabled: true,
     exchangePolicyDays: 7,
     exchangePolicySummary: 'Garansi Tukar Ukuran 7 Hari',

@@ -1,15 +1,23 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { clearAllFazchLocalData, useLocalStore } from '../hooks/useLocalStore';
 import { track } from '../utils/analytics';
-import { calculateOrderTotals, mergeLocalAndServerCart, mergeLocalAndServerWishlist } from '../utils/format';
+import {
+  calculateBundleDiscounts,
+  calculateOrderTotals,
+  mergeLocalAndServerCart,
+  mergeLocalAndServerWishlist,
+} from '../utils/format';
 import type {
+  AppliedBundleSummary,
   Banner,
   BlogPost,
   BootstrapPayload,
+  Bundle,
   Category,
   CheckoutDraft,
   FaqItem,
   LocalCartItem,
+  LookbookItem,
   Order,
   Product,
   ProductVariant,
@@ -72,6 +80,8 @@ interface StoreContextValue {
   heroBanners: Banner[];
   categoryTileBanners: Banner[];
   allBanners: Banner[];
+  bundles: Bundle[];
+  lookbooks: LookbookItem[];
   posts: BlogPost[];
   faqs: FaqItem[];
   sizeCharts: SizeChart[];
@@ -83,6 +93,7 @@ interface StoreContextValue {
   resolvedCart: ResolvedCartItem[];
   cartCount: number;
   cartSubtotal: number;
+  appliedBundles: AppliedBundleSummary[];
   cartWeightGrams: number;
   selectedArea: ShippingArea | null;
   availableRates: ShippingRate[];
@@ -93,6 +104,10 @@ interface StoreContextValue {
   selectShippingArea: (area: ShippingArea | null) => Promise<void>;
   selectShippingRateId: (rateId: string) => void;
   addToCart: (variantId: string, qty?: number, options?: { openCart?: boolean; silent?: boolean }) => boolean;
+  addMultipleToCart: (
+    entries: Array<{ variantId: string; qty: number }>,
+    options?: { openCart?: boolean; label?: string }
+  ) => boolean;
   updateCartQty: (variantId: string, nextQty: number) => void;
   removeFromCart: (variantId: string) => void;
   clearCart: () => void;
@@ -100,8 +115,8 @@ interface StoreContextValue {
   // Cart panel & quick variant picker modal
   cartOpen: boolean;
   setCartOpen: (open: boolean) => void;
-  variantPicker: { product: Product; intent: 'cart' | 'checkout' } | null;
-  openVariantPicker: (product: Product, intent: 'cart' | 'checkout') => void;
+  variantPicker: { product: Product; intent: 'cart' | 'checkout'; preselectedColorName?: string } | null;
+  openVariantPicker: (product: Product, intent: 'cart' | 'checkout', preselectedColorName?: string) => void;
   closeVariantPicker: () => void;
 
   // Wishlist & recent (R11, R15)
@@ -146,6 +161,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     categories: [],
     products: [],
     banners: [],
+    bundles: [],
+    lookbooks: [],
     posts: [],
     faqs: [],
     sizeCharts: [],
@@ -165,6 +182,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [variantPicker, setVariantPicker] = useState<{
     product: Product;
     intent: 'cart' | 'checkout';
+    preselectedColorName?: string;
   } | null>(null);
 
   const [selectedArea, setSelectedArea] = useState<ShippingArea | null>(() =>
@@ -357,15 +375,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return availableRates.find((r) => r.id === checkoutDraft.shippingRateId) ?? availableRates[0];
   }, [availableRates, checkoutDraft.shippingRateId]);
 
+  const bundleCalc = useMemo(
+    () =>
+      calculateBundleDiscounts({
+        items: resolvedCart.map((i) => ({
+          productId: i.product.id,
+          unitPrice: i.unitPrice,
+          qty: i.qty,
+        })),
+        bundles: bootstrap.bundles ?? [],
+      }),
+    [resolvedCart, bootstrap.bundles]
+  );
+
   const orderTotals = useMemo(
     () =>
       calculateOrderTotals({
         items: resolvedCart.map((i) => ({ unitPrice: i.unitPrice, qty: i.qty })),
+        bundleDiscount: bundleCalc.bundleDiscount,
         shippingCost: selectedRate ? selectedRate.cost : null,
         freeShippingThreshold: bootstrap.settings.freeShippingThreshold,
         freeShippingEnabled: bootstrap.settings.freeShippingEnabled,
       }),
-    [resolvedCart, selectedRate, bootstrap.settings]
+    [resolvedCart, bundleCalc.bundleDiscount, selectedRate, bootstrap.settings]
   );
 
   // Sync wishlist & cart to account when authenticated
@@ -419,6 +451,62 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       syncAccountData(nextCart, wishlist);
       track('add_to_cart', { productId: foundProduct.id, qty });
       if (options?.openCart) {
+        setCartOpen(true);
+        track('view_cart', { itemCount: nextCart.length });
+      }
+      return true;
+    },
+    [bootstrap.products, cart, setCart, showToast, syncAccountData, wishlist]
+  );
+
+  const addMultipleToCart = useCallback(
+    (
+      entries: Array<{ variantId: string; qty: number }>,
+      options?: { openCart?: boolean; label?: string }
+    ): boolean => {
+      if (entries.length === 0) return false;
+      let nextCart = [...cart];
+      let addedCount = 0;
+
+      for (const entry of entries) {
+        let foundProduct: Product | undefined;
+        let foundVariant: ProductVariant | undefined;
+        for (const p of bootstrap.products) {
+          const v = p.variants.find((x) => x.id === entry.variantId);
+          if (v) {
+            foundProduct = p;
+            foundVariant = v;
+            break;
+          }
+        }
+        if (!foundProduct || !foundVariant) continue;
+        const available = Math.max(0, foundVariant.stock - foundVariant.reserved);
+        if (available <= 0) continue;
+
+        const existing = nextCart.find((c) => c.variantId === entry.variantId);
+        const desired = (existing?.qty ?? 0) + Math.max(1, entry.qty);
+        const clamped = Math.min(available, desired);
+        nextCart = existing
+          ? nextCart.map((c) => (c.variantId === entry.variantId ? { ...c, qty: clamped } : c))
+          : [...nextCart, { variantId: entry.variantId, qty: clamped }];
+        addedCount += 1;
+        track('add_to_cart', { productId: foundProduct.id, qty: entry.qty });
+      }
+
+      if (addedCount === 0) {
+        showToast('Stok item yang dipilih sedang habis.', 'error');
+        return false;
+      }
+
+      setCart(nextCart);
+      syncAccountData(nextCart, wishlist);
+      showToast(
+        options?.label
+          ? `${options.label} ditambahkan ke keranjang.`
+          : `${addedCount} produk berhasil ditambahkan ke keranjang.`,
+        'success'
+      );
+      if (options?.openCart !== false) {
         setCartOpen(true);
         track('view_cart', { itemCount: nextCart.length });
       }
@@ -599,6 +687,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         heroBanners,
         categoryTileBanners,
         allBanners: bootstrap.banners,
+        bundles: bootstrap.bundles ?? [],
+        lookbooks: bootstrap.lookbooks ?? [],
         posts: bootstrap.posts,
         faqs: bootstrap.faqs,
         sizeCharts: bootstrap.sizeCharts,
@@ -608,6 +698,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         resolvedCart,
         cartCount,
         cartSubtotal,
+        appliedBundles: bundleCalc.appliedBundles,
         cartWeightGrams,
         selectedArea,
         availableRates,
@@ -618,13 +709,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         selectShippingArea,
         selectShippingRateId,
         addToCart,
+        addMultipleToCart,
         updateCartQty,
         removeFromCart,
         clearCart,
         cartOpen,
         setCartOpen,
         variantPicker,
-        openVariantPicker: (product, intent) => setVariantPicker({ product, intent }),
+        openVariantPicker: (product, intent, preselectedColorName) =>
+          setVariantPicker({ product, intent, preselectedColorName }),
         closeVariantPicker: () => setVariantPicker(null),
         wishlist,
         toggleWishlist,

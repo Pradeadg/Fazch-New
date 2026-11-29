@@ -5,6 +5,7 @@ import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
+  calculateBundleDiscounts,
   calculateOrderTotals,
   mergeLocalAndServerCart,
   mergeLocalAndServerWishlist,
@@ -238,6 +239,12 @@ async function createServer() {
       banners: state.banners
         .filter((b) => isBannerActiveInSlot(b, undefined, now))
         .sort((a, b) => a.sortOrder - b.sortOrder),
+      bundles: state.bundles
+        .filter((b) => b.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+      lookbooks: state.lookbooks
+        .filter((l) => l.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
       posts: state.posts
         .filter((p) => isPostPubliclyVisible(p, now))
         .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()),
@@ -302,7 +309,12 @@ async function createServer() {
     }
 
     const { items, hasIssues, totalWeightGrams } = validateCartItemsServerSide(parsed.data.items);
-    const settings = db.getState().settings;
+    const state = db.getState();
+    const settings = state.settings;
+    const { bundleDiscount, appliedBundles } = calculateBundleDiscounts({
+      items: items.map((i) => ({ productId: i.productId, unitPrice: i.unitPrice, qty: i.qty })),
+      bundles: state.bundles,
+    });
 
     let selectedShippingCost: number | null = null;
     if (parsed.data.areaCode) {
@@ -318,6 +330,7 @@ async function createServer() {
 
     const totals = calculateOrderTotals({
       items: items.map((i) => ({ unitPrice: i.unitPrice, qty: i.qty })),
+      bundleDiscount,
       shippingCost: selectedShippingCost,
       freeShippingThreshold: settings.freeShippingThreshold,
       freeShippingEnabled: settings.freeShippingEnabled,
@@ -327,6 +340,7 @@ async function createServer() {
       items,
       hasIssues,
       totalWeightGrams,
+      appliedBundles,
       totals,
     });
   });
@@ -411,9 +425,19 @@ async function createServer() {
       reservedSoFar.push({ variantId: item.variantId, qty: item.qty });
     }
 
-    const settings = db.getState().settings;
+    const state = db.getState();
+    const settings = state.settings;
+    const { bundleDiscount, appliedBundles } = calculateBundleDiscounts({
+      items: validPurchasable.map((i) => ({
+        productId: i.productId,
+        unitPrice: i.unitPrice,
+        qty: i.qty,
+      })),
+      bundles: state.bundles,
+    });
     const totals = calculateOrderTotals({
       items: validPurchasable.map((i) => ({ unitPrice: i.unitPrice, qty: i.qty })),
+      bundleDiscount,
       shippingCost: chosenRate.cost,
       freeShippingThreshold: settings.freeShippingThreshold,
       freeShippingEnabled: settings.freeShippingEnabled,
@@ -446,6 +470,8 @@ async function createServer() {
       estimatedArrival: chosenRate.estimatedArrivalLabel,
       shippingCost: totals.effectiveShippingCost,
       freeShippingApplied: totals.freeShippingApplied,
+      bundleDiscount: totals.bundleDiscount,
+      appliedBundles,
       subtotal: totals.subtotal,
       total: totals.total,
       status: 'pending_payment',
@@ -1106,6 +1132,8 @@ async function createServer() {
       products: state.products,
       orders: state.orders,
       banners: state.banners.slice().sort((a, b) => a.sortOrder - b.sortOrder),
+      bundles: state.bundles.slice().sort((a, b) => a.sortOrder - b.sortOrder),
+      lookbooks: state.lookbooks.slice().sort((a, b) => a.sortOrder - b.sortOrder),
       posts: state.posts,
       faqs: state.faqs.slice().sort((a, b) => a.sortOrder - b.sortOrder),
       settings: state.settings,
@@ -1340,6 +1368,7 @@ async function createServer() {
       basePrice: z.number().int().min(10000).max(10000000),
       comparePrice: z.number().int().min(10000).max(10000000).nullable().optional(),
       weightGrams: z.number().int().min(50).max(20000).default(320),
+      occasions: z.array(z.enum(['harian', 'shalat', 'formal', 'couple'])).optional(),
       modelNote: z.string().trim().max(140).optional(),
       description: z.string().trim().min(10).max(3000),
       material: z.string().trim().min(4).max(400),
@@ -1443,6 +1472,7 @@ async function createServer() {
       basePrice: d.basePrice,
       comparePrice: d.comparePrice ?? null,
       weightGrams: d.weightGrams,
+      occasions: d.occasions && d.occasions.length > 0 ? d.occasions : ['harian' as const],
       soldCount: 0,
       isActive: d.isActive,
       createdAt: new Date().toISOString(),
@@ -1469,6 +1499,7 @@ async function createServer() {
       basePrice: z.number().int().min(10000).max(10000000).optional(),
       comparePrice: z.number().int().min(10000).max(10000000).nullable().optional(),
       weightGrams: z.number().int().min(50).max(20000).optional(),
+      occasions: z.array(z.enum(['harian', 'shalat', 'formal', 'couple'])).optional(),
       isActive: z.boolean().optional(),
       images: z.array(productImageInputSchema).min(1).optional(),
       variants: z.array(productVariantInputSchema).min(1).optional(),
@@ -1511,6 +1542,7 @@ async function createServer() {
     if (d.basePrice !== undefined) product.basePrice = d.basePrice;
     if (d.comparePrice !== undefined) product.comparePrice = d.comparePrice;
     if (d.weightGrams !== undefined) product.weightGrams = d.weightGrams;
+    if (d.occasions !== undefined) product.occasions = d.occasions;
     if (d.isActive !== undefined) product.isActive = d.isActive;
     if (d.images) {
       product.images = d.images.map((img, idx) => ({
@@ -1557,6 +1589,181 @@ async function createServer() {
       return;
     }
     state.products = state.products.filter((p) => p.id !== req.params.id);
+    db.persist();
+    res.json({ ok: true });
+  });
+
+  // Bundles CRUD (R5.3, R18.3)
+  const bundleItemInputSchema = z.object({
+    productId: z.string().trim().min(1),
+    qty: z.number().int().min(1).max(10).default(1),
+  });
+
+  app.post('/api/admin/bundles', requireAdmin, (req, res) => {
+    const schema = z.object({
+      title: z.string().trim().min(3).max(120),
+      slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
+      subtitle: z.string().trim().min(2).max(180),
+      description: z.string().trim().max(500).default(''),
+      imageUrl: mediaUrlSchema,
+      items: z.array(bundleItemInputSchema).min(2, 'Bundle minimal terdiri dari 2 item produk'),
+      discountPercent: z.number().int().min(1).max(80).nullable().optional(),
+      bundlePrice: z.number().int().min(10000).max(20000000).nullable().optional(),
+      sortOrder: z.number().int().min(0).max(999).optional(),
+      isActive: z.boolean().default(true),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const d = parsed.data;
+    if (!d.discountPercent && !d.bundlePrice) {
+      res.status(400).json({
+        code: 'VALIDATION_ERROR',
+        message: 'Isi persentase diskon atau harga paket tetap.',
+      });
+      return;
+    }
+    const state = db.getState();
+    const id = `bnd-${crypto.randomUUID().slice(0, 8)}`;
+    const slug =
+      d.slug ||
+      `${d.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')}-${id.slice(-4)}`;
+    if (state.bundles.some((b) => b.slug === slug)) {
+      res.status(409).json({ code: 'SLUG_EXISTS', message: 'Slug bundle sudah digunakan.' });
+      return;
+    }
+    const bundle = {
+      id,
+      slug,
+      title: d.title,
+      subtitle: d.subtitle,
+      description: d.description,
+      imageUrl: d.imageUrl,
+      items: d.items,
+      discountPercent: d.bundlePrice ? null : (d.discountPercent ?? 10),
+      bundlePrice: d.bundlePrice ?? null,
+      sortOrder: d.sortOrder ?? state.bundles.length + 1,
+      isActive: d.isActive,
+      createdAt: new Date().toISOString(),
+    };
+    state.bundles.push(bundle);
+    db.persist();
+    res.status(201).json({ bundle });
+  });
+
+  app.patch('/api/admin/bundles/:id', requireAdmin, (req, res) => {
+    const schema = z.object({
+      title: z.string().trim().min(3).max(120).optional(),
+      slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
+      subtitle: z.string().trim().min(2).max(180).optional(),
+      description: z.string().trim().max(500).optional(),
+      imageUrl: mediaUrlSchema.optional(),
+      items: z.array(bundleItemInputSchema).min(2).optional(),
+      discountPercent: z.number().int().min(1).max(80).nullable().optional(),
+      bundlePrice: z.number().int().min(10000).max(20000000).nullable().optional(),
+      sortOrder: z.number().int().min(0).max(999).optional(),
+      isActive: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const state = db.getState();
+    const bundle = state.bundles.find((b) => b.id === req.params.id);
+    if (!bundle) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Bundle tidak ditemukan.' });
+      return;
+    }
+    if (parsed.data.slug && parsed.data.slug !== bundle.slug) {
+      if (state.bundles.some((b) => b.slug === parsed.data.slug && b.id !== bundle.id)) {
+        res.status(409).json({ code: 'SLUG_EXISTS', message: 'Slug bundle sudah digunakan.' });
+        return;
+      }
+    }
+    Object.assign(bundle, parsed.data);
+    db.persist();
+    res.json({ bundle });
+  });
+
+  app.delete('/api/admin/bundles/:id', requireAdmin, (req, res) => {
+    const state = db.getState();
+    if (!state.bundles.some((b) => b.id === req.params.id)) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Bundle tidak ditemukan.' });
+      return;
+    }
+    state.bundles = state.bundles.filter((b) => b.id !== req.params.id);
+    db.persist();
+    res.json({ ok: true });
+  });
+
+  // Lookbooks CRUD (R5.4, R18.4)
+  app.post('/api/admin/lookbooks', requireAdmin, (req, res) => {
+    const schema = z.object({
+      title: z.string().trim().min(3).max(120),
+      caption: z.string().trim().min(3).max(320),
+      imageUrl: mediaUrlSchema,
+      productIds: z.array(z.string().min(1)).min(1, 'Tandai minimal 1 produk pada look ini'),
+      sortOrder: z.number().int().min(0).max(999).optional(),
+      isActive: z.boolean().default(true),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const state = db.getState();
+    const item = {
+      id: `look-${crypto.randomUUID().slice(0, 8)}`,
+      title: parsed.data.title,
+      caption: parsed.data.caption,
+      imageUrl: parsed.data.imageUrl,
+      productIds: parsed.data.productIds,
+      sortOrder: parsed.data.sortOrder ?? state.lookbooks.length + 1,
+      isActive: parsed.data.isActive,
+      createdAt: new Date().toISOString(),
+    };
+    state.lookbooks.push(item);
+    db.persist();
+    res.status(201).json({ lookbook: item });
+  });
+
+  app.patch('/api/admin/lookbooks/:id', requireAdmin, (req, res) => {
+    const schema = z.object({
+      title: z.string().trim().min(3).max(120).optional(),
+      caption: z.string().trim().min(3).max(320).optional(),
+      imageUrl: mediaUrlSchema.optional(),
+      productIds: z.array(z.string().min(1)).min(1).optional(),
+      sortOrder: z.number().int().min(0).max(999).optional(),
+      isActive: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const item = db.getState().lookbooks.find((l) => l.id === req.params.id);
+    if (!item) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Item lookbook tidak ditemukan.' });
+      return;
+    }
+    Object.assign(item, parsed.data);
+    db.persist();
+    res.json({ lookbook: item });
+  });
+
+  app.delete('/api/admin/lookbooks/:id', requireAdmin, (req, res) => {
+    const state = db.getState();
+    if (!state.lookbooks.some((l) => l.id === req.params.id)) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Item lookbook tidak ditemukan.' });
+      return;
+    }
+    state.lookbooks = state.lookbooks.filter((l) => l.id !== req.params.id);
     db.persist();
     res.json({ ok: true });
   });
@@ -1852,6 +2059,19 @@ async function createServer() {
     const schema = z.object({
       freeShippingThreshold: z.number().int().min(0).max(5000000).optional(),
       freeShippingEnabled: z.boolean().optional(),
+      announcementText: z.string().trim().max(220).optional(),
+      materialHighlight: z
+        .object({
+          eyebrow: z.string().trim().min(2).max(80),
+          title: z.string().trim().min(3).max(140),
+          subtitle: z.string().trim().min(4).max(320),
+          body: z.string().trim().min(4).max(600),
+          imageUrl: mediaUrlSchema,
+          highlights: z.array(z.string().trim().min(2).max(160)).min(1).max(5),
+          ctaLabel: z.string().trim().min(2).max(50),
+          ctaUrl: z.string().trim().startsWith('/'),
+        })
+        .optional(),
       exchangePolicyEnabled: z.boolean().optional(),
       exchangePolicyDays: z.number().int().min(1).max(30).optional(),
       exchangePolicySummary: z.string().trim().min(3).max(120).optional(),

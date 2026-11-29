@@ -1,10 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
-import { formatDateIndo, selectRecommendations } from '../utils/format';
+import {
+  filterProductsByOccasion,
+  formatDateIndo,
+  OCCASION_LABELS,
+} from '../utils/format';
 import { track } from '../utils/analytics';
+import type { OccasionTag } from '../types/fazch';
 import { ProductCard } from '../components/shop/ProductCard';
+import { BundleSection } from '../components/shop/BundleSection';
+import { LookbookSection } from '../components/shop/LookbookSection';
 import { TrustBand } from '../components/layout/TrustBand';
 import { Button, SafeImage, Skeleton } from '../components/ui/Primitives';
 
@@ -22,6 +29,13 @@ const FALLBACK_HERO_SLIDES = [
   },
 ];
 
+const OCCASION_TABS: Array<{ id: OccasionTag; label: string }> = [
+  { id: 'harian', label: OCCASION_LABELS.harian },
+  { id: 'shalat', label: OCCASION_LABELS.shalat },
+  { id: 'formal', label: OCCASION_LABELS.formal },
+  { id: 'couple', label: OCCASION_LABELS.couple },
+];
+
 export function HomePage() {
   const { navigate } = useRouter();
   const {
@@ -32,14 +46,14 @@ export function HomePage() {
     heroBanners,
     categoryTileBanners,
     posts,
-    recentIds,
-    resolvedCart,
+    settings,
   } = useStore();
 
   const [heroIdx, setHeroIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
   const [bannerIdx, setBannerIdx] = useState(0);
   const [bannerPaused, setBannerPaused] = useState(false);
+  const [activeOccasion, setActiveOccasion] = useState<OccasionTag>('harian');
 
   const heroSlides = useMemo(() => {
     if (heroBanners.length > 0) {
@@ -72,7 +86,6 @@ export function HomePage() {
         ctaUrl: override?.ctaUrl || `/katalog?kategori=${cat.slug}`,
       };
     });
-    // Include extra category_tile banners (e.g. R2.6 Couple Ayah & Anak) not tied to base categories
     for (const b of categoryTileBanners) {
       const slug = b.metadata?.categorySlug;
       const alreadyMatched = tiles.some(
@@ -93,7 +106,6 @@ export function HomePage() {
     return tiles;
   }, [categories, categoryTileBanners]);
 
-  // Subtle hero carousel driven by banners(slot='hero')
   useEffect(() => {
     if (heroPaused || heroSlides.length <= 1) return;
     const id = window.setInterval(() => {
@@ -102,7 +114,6 @@ export function HomePage() {
     return () => window.clearInterval(id);
   }, [heroPaused, heroSlides.length]);
 
-  // R4.5: Auto-play carousel for multiple active banners, pauses on hover/focus
   useEffect(() => {
     if (banners.length <= 1 || bannerPaused) return;
     const id = window.setInterval(() => {
@@ -117,23 +128,49 @@ export function HomePage() {
       .slice(0, 6);
   }, [products]);
 
-  const recommendations = useMemo(() => {
-    return selectRecommendations({
-      products,
-      recentIds,
-      cartProductIds: resolvedCart.map((c) => c.product.id),
-      max: 6,
-    });
-  }, [products, recentIds, resolvedCart]);
+  const occasionProducts = useMemo(() => {
+    const matched = filterProductsByOccasion(products, activeOccasion);
+    return matched.slice(0, 3);
+  }, [products, activeOccasion]);
+
+  const verifiedReviews = useMemo(() => {
+    const list: Array<{
+      id: string;
+      authorName: string;
+      rating: number;
+      body: string;
+      variantLabel: string;
+      productName: string;
+      productSlug: string;
+    }> = [];
+    for (const p of products) {
+      if (!p.isActive) continue;
+      for (const r of p.reviews || []) {
+        if (r.verified) {
+          list.push({
+            id: r.id,
+            authorName: r.authorName,
+            rating: r.rating,
+            body: r.body,
+            variantLabel: r.variantLabel,
+            productName: p.name,
+            productSlug: p.slug,
+          });
+        }
+      }
+    }
+    return list.slice(0, 3);
+  }, [products]);
 
   const latestPosts = useMemo(() => posts.slice(0, 3), [posts]);
 
   const activeHero = heroSlides[heroIdx % Math.max(1, heroSlides.length)];
   const activeBanner = banners[bannerIdx % Math.max(1, banners.length)];
+  const material = settings.materialHighlight;
 
   return (
     <div>
-      {/* 1. Studio Editorial Hero (Left Model Photo + Right Editorial Copy on #F5F5F5) */}
+      {/* Block 1 — Editorial Hero (slot='hero', eager LCP image) */}
       <section
         aria-label="Sorotan Utama FAZCH"
         className="bg-[#F5F5F5] border-b border-[#E1E1E1]"
@@ -144,19 +181,19 @@ export function HomePage() {
       >
         <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12">
           <div className="grid grid-cols-1 md:grid-cols-12 items-center gap-6 md:gap-10 py-8 md:py-12 lg:py-14">
-            {/* Left Studio Photography (cleanly framed, zero text over faces) */}
             <div className="md:col-span-6 lg:col-span-6">
               <div className="w-full aspect-[4/3] md:aspect-[5/4] rounded-2xl overflow-hidden bg-[#D9D9D9] border border-[#E1E1E1]">
                 <SafeImage
                   src={activeHero.imageUrl}
                   alt={activeHero.title}
+                  loading="eager"
+                  fetchPriority="high"
                   style={{ objectPosition: activeHero.imagePosition }}
                   className="h-full w-full object-cover transition-opacity duration-200"
                 />
               </div>
             </div>
 
-            {/* Right Clean Editorial Typography + Pill Outline CTA */}
             <div className="md:col-span-6 lg:col-span-6 py-2 md:py-10 md:pl-4 lg:pl-8 flex flex-col justify-center">
               <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-3">
                 {activeHero.eyebrow}
@@ -185,7 +222,6 @@ export function HomePage() {
                 </Link>
               </div>
 
-              {/* Minimalist slide indicators */}
               {heroSlides.length > 1 && (
                 <div className="mt-8 flex items-center justify-end gap-2" role="tablist" aria-label="Pilih sorotan utama">
                   {heroSlides.map((s, idx) => (
@@ -210,7 +246,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 2. Category Tiles Pria / Anak (R2 — clean studio lookbook pair directly below hero) */}
+      {/* Block 2 — Shop by Category (slot='category_tile', R2 always-visible labels) */}
       <section aria-label="Kategori Utama" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 pt-12 pb-8 md:pt-14 md:pb-10">
         <div
           className={`grid grid-cols-1 gap-6 ${
@@ -230,7 +266,6 @@ export function HomePage() {
                     alt={tile.title}
                     className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.04]"
                   />
-                  {/* Subtle bottom scrim keeping model face crystal clear while ensuring 4.5:1 contrast for always-visible label (R2.2) */}
                   <div
                     aria-hidden="true"
                     className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/80 via-black/35 to-transparent"
@@ -257,7 +292,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 3. Latest Product matching Figma ("Latest Product" + subtitle + pill outline "MORE →" + centered "LEBIH BANYAK") */}
+      {/* Block 3 — Produk Terbaru (ProductCard with interactive color swatches) */}
       <section aria-labelledby="heading-terbaru" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-10 md:py-12">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <div>
@@ -265,15 +300,15 @@ export function HomePage() {
               id="heading-terbaru"
               className="font-display text-2xl md:text-[32px] md:leading-[40px] font-semibold text-[#1F1F1F]"
             >
-              Latest Product
+              Produk Terbaru
             </h2>
             <p className="text-sm text-[#707070] mt-1">
-              Pilihan produk busana muslim pria dan anak terbaru dari FAZCH
+              Klik dot warna pada kartu untuk melihat pratinjau varian sebelum memilih ukuran.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => navigate('/katalog')}
+            onClick={() => navigate('/katalog?urut=terbaru')}
             className="min-h-[42px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
             <span>More</span>
@@ -304,102 +339,271 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 4. Conditional In-Page Promotional Banner (R4) */}
-      {banners.length > 0 && activeBanner && (
+      {/* Block 4 — Value & Material Craftsmanship Split (from site_settings.materialHighlight) */}
+      {material && (
         <section
-          aria-label="Promosi FAZCH"
-          className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-8 md:py-10"
-          onMouseEnter={() => setBannerPaused(true)}
-          onMouseLeave={() => setBannerPaused(false)}
-          onFocus={() => setBannerPaused(true)}
-          onBlur={() => setBannerPaused(false)}
+          aria-labelledby="heading-material"
+          className="bg-[#F5F5F5] border-y border-[#E1E1E1]"
         >
-          <div className="relative rounded-2xl overflow-hidden bg-[#1F1F1F] text-[#FAFAFA] grid grid-cols-1 lg:grid-cols-12 items-stretch">
-            <div className="lg:col-span-7 p-8 md:p-12 flex flex-col justify-center space-y-4">
-              <p className="text-xs font-medium uppercase tracking-[0.12em] text-white/70">
-                Penawaran Koleksi FAZCH
-              </p>
-              <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-semibold text-white text-balance">
-                {activeBanner.title}
-              </h2>
-              <p className="text-sm md:text-base text-white/80 leading-relaxed max-w-lg">
-                {activeBanner.subtitle}
-              </p>
-              <div className="pt-2 flex flex-wrap items-center gap-4">
-                <Link
-                  to={activeBanner.ctaUrl}
-                  onClick={() => track('promo_banner_click', { bannerId: activeBanner.id })}
-                  className="inline-flex items-center gap-2 min-h-[44px] px-6 rounded-full bg-white text-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] hover:bg-[#EEEEEE] transition-colors"
-                >
-                  <span>{activeBanner.ctaLabel}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-
-                {banners.length > 1 && (
-                  <div className="flex items-center gap-2 ml-auto">
-                    <button
-                      type="button"
-                      aria-label="Banner sebelumnya"
-                      onClick={() =>
-                        setBannerIdx((prev) => (prev - 1 + banners.length) % banners.length)
-                      }
-                      className="h-10 w-10 rounded-full border border-white/25 inline-flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
-                    >
-                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <span className="text-xs text-white/75 tabular-nums">
-                      {bannerIdx + 1} / {banners.length}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Banner berikutnya"
-                      onClick={() => setBannerIdx((prev) => (prev + 1) % banners.length)}
-                      className="h-10 w-10 rounded-full border border-white/25 inline-flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
-                    >
-                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
+          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-16">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+              <div className="lg:col-span-6">
+                <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1]">
+                  <SafeImage
+                    src={material.imageUrl}
+                    alt={material.title}
+                    className="h-full w-full object-cover object-top"
+                  />
+                </div>
               </div>
-            </div>
-            <div className="lg:col-span-5 min-h-[240px] lg:min-h-[340px] bg-[#403F3F]">
-              <SafeImage
-                src={activeBanner.imageUrl}
-                alt={activeBanner.title}
-                className="h-full w-full object-cover object-top"
-              />
+              <div className="lg:col-span-6 space-y-4">
+                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070]">
+                  {material.eyebrow}
+                </p>
+                <h2
+                  id="heading-material"
+                  className="font-display text-2xl sm:text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F] text-balance"
+                >
+                  {material.title}
+                </h2>
+                <p className="text-sm sm:text-base text-[#1F1F1F] font-medium leading-relaxed">
+                  {material.subtitle}
+                </p>
+                <p className="text-sm text-[#4B4B4B] leading-relaxed">{material.body}</p>
+
+                {material.highlights.length > 0 && (
+                  <ul className="space-y-2.5 pt-1">
+                    {material.highlights.map((item) => (
+                      <li key={item} className="flex items-start gap-2.5 text-sm text-[#1F1F1F]">
+                        <span className="h-5 w-5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] inline-flex items-center justify-center shrink-0 mt-0.5">
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                        </span>
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className="pt-3">
+                  <Link
+                    to={material.ctaUrl}
+                    className="inline-flex items-center gap-2 min-h-[44px] px-6 rounded-full border-[1.5px] border-[#1F1F1F] bg-white text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] transition-colors"
+                  >
+                    <span>{material.ctaLabel}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
             </div>
           </div>
         </section>
       )}
 
-      {/* 5. Recommendation Row (R5) */}
-      {recommendations.length > 0 && (
-        <section aria-labelledby="heading-rekomendasi" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-10 md:py-14">
-          <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-            <div>
-              <h2
-                id="heading-rekomendasi"
-                className="font-display text-2xl md:text-[32px] md:leading-[40px] font-semibold text-[#1F1F1F]"
-              >
-                {recentIds.length > 0 ? 'Rekomendasi Untuk Anda' : 'Paling Diminati'}
-              </h2>
-              <p className="text-sm text-[#707070] mt-1">
-                {recentIds.length > 0
-                  ? 'Dipilih berdasarkan kategori yang baru saja Anda lihat.'
-                  : 'Pilihan terlaris dari pelanggan FAZCH bulan ini.'}
-              </p>
-            </div>
+      {/* Block 5 — Koleksi per Momen (Occasion Tabs) + Conditional Promo Banner */}
+      <section aria-labelledby="heading-momen" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-16">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
+              Kurasi Sesuai Aktivitas
+            </p>
+            <h2
+              id="heading-momen"
+              className="font-display text-2xl md:text-[32px] md:leading-[40px] font-semibold text-[#1F1F1F]"
+            >
+              Koleksi per Momen
+            </h2>
           </div>
+
+          <div
+            className="flex flex-wrap gap-2"
+            role="tablist"
+            aria-label="Filter koleksi berdasarkan momen"
+          >
+            {OCCASION_TABS.map((tab) => {
+              const selected = activeOccasion === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveOccasion(tab.id)}
+                  className={`min-h-[40px] px-4 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+                    selected
+                      ? 'bg-[#1F1F1F] text-[#FAFAFA]'
+                      : 'bg-[#F5F5F5] text-[#4B4B4B] border border-[#E1E1E1] hover:border-[#1F1F1F] hover:text-[#1F1F1F]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {occasionProducts.length > 0 ? (
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-8 md:gap-x-7 md:gap-y-10">
-            {recommendations.map((product) => (
+            {occasionProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>
+        ) : (
+          <div className="rounded-2xl border border-[#E1E1E1] bg-[#FAFAFA] p-8 text-center">
+            <p className="text-sm text-[#707070]">
+              Belum ada produk yang ditandai untuk momen {OCCASION_LABELS[activeOccasion]}.
+            </p>
+          </div>
+        )}
+
+        <div className="mt-8 flex justify-end">
+          <Link
+            to={`/katalog?momen=${activeOccasion}`}
+            className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:underline"
+          >
+            <span>Lihat Semua Koleksi {OCCASION_LABELS[activeOccasion]}</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+
+        {/* Conditional Promo Banner inside Block 5 (R4) */}
+        {banners.length > 0 && activeBanner && (
+          <div
+            aria-label="Promosi FAZCH"
+            className="mt-10 md:mt-12"
+            onMouseEnter={() => setBannerPaused(true)}
+            onMouseLeave={() => setBannerPaused(false)}
+            onFocus={() => setBannerPaused(true)}
+            onBlur={() => setBannerPaused(false)}
+          >
+            <div className="relative rounded-2xl overflow-hidden bg-[#1F1F1F] text-[#FAFAFA] grid grid-cols-1 lg:grid-cols-12 items-stretch">
+              <div className="lg:col-span-7 p-8 md:p-12 flex flex-col justify-center space-y-4">
+                <p className="text-xs font-medium uppercase tracking-[0.12em] text-white/70">
+                  {activeBanner.eyebrow || 'Penawaran Koleksi FAZCH'}
+                </p>
+                <h3 className="font-display text-2xl sm:text-3xl md:text-4xl font-semibold text-white text-balance">
+                  {activeBanner.title}
+                </h3>
+                <p className="text-sm md:text-base text-white/80 leading-relaxed max-w-lg">
+                  {activeBanner.subtitle}
+                </p>
+                <div className="pt-2 flex flex-wrap items-center gap-4">
+                  <Link
+                    to={activeBanner.ctaUrl}
+                    onClick={() => track('promo_banner_click', { bannerId: activeBanner.id })}
+                    className="inline-flex items-center gap-2 min-h-[44px] px-6 rounded-full bg-white text-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] hover:bg-[#EEEEEE] transition-colors"
+                  >
+                    <span>{activeBanner.ctaLabel}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+
+                  {banners.length > 1 && (
+                    <div className="flex items-center gap-2 ml-auto">
+                      <button
+                        type="button"
+                        aria-label="Banner sebelumnya"
+                        onClick={() =>
+                          setBannerIdx((prev) => (prev - 1 + banners.length) % banners.length)
+                        }
+                        className="h-10 w-10 rounded-full border border-white/25 inline-flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
+                      >
+                        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <span className="text-xs text-white/75 tabular-nums">
+                        {bannerIdx + 1} / {banners.length}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Banner berikutnya"
+                        onClick={() => setBannerIdx((prev) => (prev + 1) % banners.length)}
+                        className="h-10 w-10 rounded-full border border-white/25 inline-flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
+                      >
+                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="lg:col-span-5 min-h-[240px] lg:min-h-[340px] bg-[#403F3F]">
+                <SafeImage
+                  src={activeBanner.imageUrl}
+                  alt={activeBanner.title}
+                  className="h-full w-full object-cover object-top"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Block 6 — Bundle Ayah & Anak / Paket Hemat */}
+      <BundleSection />
+
+      {/* Block 7 — Lookbook ("Shop the Look") */}
+      <LookbookSection />
+
+      {/* Block 8A — Conditional Verified Reviews (D7: hidden when no verified reviews exist) */}
+      {verifiedReviews.length > 0 && (
+        <section
+          aria-labelledby="heading-reviews"
+          className="border-t border-[#E1E1E1] bg-white"
+        >
+          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-14">
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1">
+                  Ulasan Pembeli Terverifikasi
+                </p>
+                <h2
+                  id="heading-reviews"
+                  className="font-display text-2xl md:text-[32px] md:leading-[40px] font-semibold text-[#1F1F1F]"
+                >
+                  Kata Keluarga FAZCH
+                </h2>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {verifiedReviews.map((rev) => (
+                <article
+                  key={rev.id}
+                  className="rounded-2xl border border-[#E1E1E1] bg-[#FAFAFA] p-6 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-0.5" aria-label={`Rating ${rev.rating} dari 5`}>
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`h-4 w-4 ${
+                              i < rev.rating ? 'fill-[#DDC018] text-[#DDC018]' : 'text-[#CACACA]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        ))}
+                      </div>
+                      <span className="text-[11px] font-medium text-[#2E7D5B]">Pembeli Terverifikasi</span>
+                    </div>
+                    <p className="text-sm text-[#1F1F1F] leading-relaxed">“{rev.body}”</p>
+                  </div>
+                  <div className="pt-3 border-t border-[#E1E1E1] flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <p className="font-semibold text-[#1F1F1F]">{rev.authorName}</p>
+                      <p className="text-[#707070]">{rev.variantLabel}</p>
+                    </div>
+                    <Link
+                      to={`/produk/${rev.productSlug}`}
+                      className="font-semibold text-[#1F1F1F] hover:underline truncate max-w-[140px]"
+                    >
+                      {rev.productName}
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
         </section>
       )}
 
-      {/* 6. Blog Section — 3 Latest Articles (R6.1) */}
+      {/* Block 8B — Latest Stories (Blog 3 articles — R6.1) */}
       {latestPosts.length > 0 && (
         <section aria-labelledby="heading-blog" className="bg-[#F5F5F5] border-t border-[#E1E1E1]">
           <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-14 md:py-16">
@@ -462,7 +666,7 @@ export function HomePage() {
         </section>
       )}
 
-      {/* 7. Signature Centered Dark Monochrome Trust Band (Figma + R17.1) */}
+      {/* Block 8C — Signature Monochrome Trust Band (R17.1) */}
       <TrustBand />
     </div>
   );

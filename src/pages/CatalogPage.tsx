@@ -2,11 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
+import { OCCASION_LABELS } from '../utils/format';
+import type { OccasionTag } from '../types/fazch';
 import { ProductCard } from '../components/shop/ProductCard';
 import { TrustBand } from '../components/layout/TrustBand';
 import { Button, EmptyState, Skeleton } from '../components/ui/Primitives';
 
 const ITEMS_PER_PAGE = 6;
+const OCCASION_KEYS: OccasionTag[] = ['harian', 'shalat', 'formal', 'couple'];
 
 const PRICE_BUCKETS = [
   { id: '', label: 'Semua Harga' },
@@ -21,6 +24,7 @@ export function CatalogPage() {
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const selectedCategory = searchParams.get('kategori') || '';
+  const selectedOccasion = searchParams.get('momen') || '';
   const selectedColor = searchParams.get('warna') || '';
   const selectedSize = searchParams.get('ukuran') || '';
   const selectedPrice = searchParams.get('harga') || '';
@@ -56,6 +60,9 @@ export function CatalogPage() {
     if (selectedCategory) {
       list = list.filter((p) => p.categorySlug === selectedCategory);
     }
+    if (selectedOccasion) {
+      list = list.filter((p) => p.occasions?.includes(selectedOccasion as OccasionTag));
+    }
     if (selectedColor) {
       list = list.filter((p) => p.variants.some((v) => v.colorName === selectedColor));
     }
@@ -85,12 +92,14 @@ export function CatalogPage() {
       list.sort((a, b) => a.basePrice - b.basePrice);
     } else if (sortBy === 'termahal') {
       list.sort((a, b) => b.basePrice - a.basePrice);
+    } else if (sortBy === 'terbaru') {
+      list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     } else {
       list.sort((a, b) => b.soldCount - a.soldCount);
     }
 
     return list;
-  }, [products, selectedCategory, selectedColor, selectedSize, selectedPrice, searchQuery, sortBy]);
+  }, [products, selectedCategory, selectedOccasion, selectedColor, selectedSize, selectedPrice, searchQuery, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
@@ -101,7 +110,7 @@ export function CatalogPage() {
 
   const activeCategoryObj = categories.find((c) => c.slug === selectedCategory);
   const hasAnyFilter = Boolean(
-    selectedCategory || selectedColor || selectedSize || selectedPrice || searchQuery
+    selectedCategory || selectedOccasion || selectedColor || selectedSize || selectedPrice || searchQuery
   );
 
   const resetAllFilters = () => {
@@ -154,6 +163,31 @@ export function CatalogPage() {
                 <span className={active ? 'font-semibold' : 'text-[#4B4B4B]'}>
                   {cat.name}
                 </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Momen Pemakaian (R5.2, R7.1) */}
+      <div>
+        <h3 className="font-display text-sm font-semibold text-[#1F1F1F] mb-3.5">Momen Pemakaian</h3>
+        <div className="flex flex-wrap gap-2">
+          {OCCASION_KEYS.map((occ) => {
+            const active = selectedOccasion === occ;
+            return (
+              <button
+                key={occ}
+                type="button"
+                onClick={() => updateFilter('momen', active ? null : occ)}
+                aria-pressed={active}
+                className={`min-h-[36px] px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                  active
+                    ? 'border-[#1F1F1F] bg-[#1F1F1F] text-[#FAFAFA]'
+                    : 'border-[#E1E1E1] bg-white text-[#1F1F1F] hover:border-[#1F1F1F]'
+                }`}
+              >
+                {OCCASION_LABELS[occ]}
               </button>
             );
           })}
@@ -260,7 +294,9 @@ export function CatalogPage() {
                 ? `Hasil Pencarian "${searchQuery}"`
                 : activeCategoryObj
                   ? activeCategoryObj.name
-                  : 'Semua Koleksi FAZCH'}
+                  : selectedOccasion && OCCASION_LABELS[selectedOccasion as OccasionTag]
+                    ? `Koleksi ${OCCASION_LABELS[selectedOccasion as OccasionTag]}`
+                    : 'Semua Koleksi FAZCH'}
             </h1>
             <p className="text-xs text-[#707070] mt-1.5 tabular-nums">
               Menampilkan {filteredProducts.length} produk
@@ -288,6 +324,7 @@ export function CatalogPage() {
                 className="appearance-none h-11 pl-5 pr-10 rounded-full bg-white border-[1.5px] border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] cursor-pointer"
               >
                 <option value="populer">Urutkan: Paling Populer</option>
+                <option value="terbaru">Urutkan: Terbaru</option>
                 <option value="termurah">Urutkan: Paling Murah</option>
                 <option value="termahal">Urutkan: Paling Mahal</option>
               </select>

@@ -4,9 +4,12 @@ import type {
   AnalyticsPeriod,
   Banner,
   BlogPost,
+  Bundle,
   Category,
   FaqItem,
   FunnelMetrics,
+  LookbookItem,
+  OccasionTag,
   Order,
   Product,
   SiteSettings,
@@ -16,9 +19,11 @@ export type AdminView =
   | 'overview'
   | 'orders'
   | 'products'
+  | 'bundles'
   | 'categories'
   | 'customers'
   | 'banners'
+  | 'lookbooks'
   | 'blog'
   | 'settings';
 
@@ -27,6 +32,8 @@ export interface AdminOverviewData {
   products: Product[];
   orders: Order[];
   banners: Banner[];
+  bundles: Bundle[];
+  lookbooks: LookbookItem[];
   posts: BlogPost[];
   faqs: FaqItem[];
   settings: SiteSettings;
@@ -34,6 +41,13 @@ export interface AdminOverviewData {
   customers: AdminCustomerSummary[];
   users: AdminUserSummary[];
 }
+
+export const OCCASION_OPTIONS: Array<{ id: OccasionTag; label: string }> = [
+  { id: 'harian', label: 'Harian' },
+  { id: 'shalat', label: 'Shalat & Kajian' },
+  { id: 'formal', label: 'Formal / Hari Raya' },
+  { id: 'couple', label: 'Ayah & Anak' },
+];
 
 export const IMAGE_PRESETS = [
   { label: 'Koko Kurta Hitam Arang', url: '/src/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg' },

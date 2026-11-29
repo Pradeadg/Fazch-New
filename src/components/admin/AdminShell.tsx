@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
+  Camera,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   FileText,
   FolderTree,
   Image as ImageIcon,
+  Layers,
   LogOut,
   Menu,
   Package,
@@ -106,6 +108,7 @@ export function AdminShell({
             badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
           },
           { id: 'products', label: 'Produk & Varian', icon: Package },
+          { id: 'bundles', label: 'Bundles', icon: Layers },
           { id: 'categories', label: 'Kategori', icon: FolderTree },
           { id: 'customers', label: 'Pelanggan', icon: Users },
         ],
@@ -115,6 +118,7 @@ export function AdminShell({
         label: 'Content',
         items: [
           { id: 'banners', label: 'Hero & Banners', icon: ImageIcon },
+          { id: 'lookbooks', label: 'Lookbook', icon: Camera },
           { id: 'blog', label: 'Blog & Jurnal', icon: FileText },
         ],
       },
@@ -175,12 +179,14 @@ export function AdminShell({
     const pages: Array<{ id: AdminView; title: string; subtitle: string }> = [
       { id: 'overview', title: 'Dashboard & Analitik', subtitle: 'KPI, Conversion Funnel, Tren & Wilayah' },
       { id: 'orders', title: 'Manajemen Pesanan', subtitle: 'Filter status, input resi, cetak invoice & WA' },
-      { id: 'products', title: 'Produk & Varian', subtitle: 'Tambah/edit produk, gambar, stok inline' },
+      { id: 'products', title: 'Produk & Varian', subtitle: 'Tambah/edit produk, momen, gambar, stok inline' },
+      { id: 'bundles', title: 'Bundles & Paket Hemat', subtitle: 'Kelola Set Ayah & Anak & diskon paket' },
       { id: 'categories', title: 'Kategori Koleksi', subtitle: 'Kelola kategori Muslim Pria & Anak' },
       { id: 'customers', title: 'Daftar Pelanggan', subtitle: 'Riwayat belanja tamu & akun terdaftar' },
       { id: 'banners', title: 'Hero & Banner Slot Manager', subtitle: 'Atur Hero Home, Promo Banner, Category Tiles' },
+      { id: 'lookbooks', title: 'Lookbook (Shop the Look)', subtitle: 'Kelola foto editorial & tag produk' },
       { id: 'blog', title: 'Blog & Jurnal', subtitle: 'Editor Markdown, jadwal terbit & SEO' },
-      { id: 'settings', title: 'Pengaturan Toko, FAQ & Users', subtitle: 'Ongkir gratis, tukar ukuran, kontak & role' },
+      { id: 'settings', title: 'Pengaturan Toko, FAQ & Users', subtitle: 'Announcement, Material Craftsmanship, ongkir, kontak & role' },
     ];
 
     for (const p of pages) {
@@ -247,6 +253,36 @@ export function AdminShell({
             onRun: () => {
               setPaletteOpen(false);
               onSelectView('products');
+            },
+          });
+        }
+      }
+
+      for (const bnd of overview.bundles ?? []) {
+        if (!q || bnd.title.toLowerCase().includes(q) || bnd.subtitle.toLowerCase().includes(q)) {
+          entries.push({
+            id: `bnd-${bnd.id}`,
+            group: 'Bundles',
+            title: bnd.title,
+            subtitle: bnd.subtitle,
+            onRun: () => {
+              setPaletteOpen(false);
+              onSelectView('bundles');
+            },
+          });
+        }
+      }
+
+      for (const look of overview.lookbooks ?? []) {
+        if (!q || look.title.toLowerCase().includes(q) || look.caption.toLowerCase().includes(q)) {
+          entries.push({
+            id: `look-${look.id}`,
+            group: 'Lookbook',
+            title: look.title,
+            subtitle: `${look.productIds.length} produk ditag`,
+            onRun: () => {
+              setPaletteOpen(false);
+              onSelectView('lookbooks');
             },
           });
         }

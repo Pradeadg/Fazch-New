@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { Edit3, Shield, Trash2 } from 'lucide-react';
+import { Edit3, Shield, Trash2, Upload } from 'lucide-react';
 import { formatDateIndo } from '../../utils/format';
 import type { AdminUserSummary, FaqItem, SiteSettings } from '../../types/fazch';
-import { Button } from '../ui/Primitives';
+import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
+import { Button, SafeImage } from '../ui/Primitives';
 
 interface AdminSettingsProps {
   settings: SiteSettings;
   faqs: FaqItem[];
   users: AdminUserSummary[];
+  adminToken: string;
   onSaveSettings: (patch: Partial<SiteSettings>) => Promise<boolean>;
   onSaveFaq: (
     payload: { question: string; answer: string; sortOrder: number; isActive: boolean },
@@ -21,12 +23,36 @@ export function AdminSettings({
   settings,
   faqs,
   users,
+  adminToken,
   onSaveSettings,
   onSaveFaq,
   onDeleteFaq,
   onUpdateUserRole,
 }: AdminSettingsProps) {
-  const [subTab, setSubTab] = useState<'store' | 'faq' | 'users'>('store');
+  const [subTab, setSubTab] = useState<'store' | 'editorial' | 'faq' | 'users'>('store');
+
+  // Announcement & Material Craftsmanship state
+  const [announcementText, setAnnouncementText] = useState(settings.announcementText || '');
+  const [matEyebrow, setMatEyebrow] = useState(
+    settings.materialHighlight?.eyebrow || 'Material & Jahitan Studio FAZCH'
+  );
+  const [matTitle, setMatTitle] = useState(
+    settings.materialHighlight?.title || 'Serat Alami Bernapas untuk Iklim Tropis'
+  );
+  const [matSubtitle, setMatSubtitle] = useState(settings.materialHighlight?.subtitle || '');
+  const [matBody, setMatBody] = useState(settings.materialHighlight?.body || '');
+  const [matImageUrl, setMatImageUrl] = useState(
+    settings.materialHighlight?.imageUrl || IMAGE_PRESETS[3].url
+  );
+  const [matHighlightsText, setMatHighlightsText] = useState(
+    (settings.materialHighlight?.highlights || []).join('\n')
+  );
+  const [matCtaLabel, setMatCtaLabel] = useState(
+    settings.materialHighlight?.ctaLabel || 'Pelajari Filosofi Bahan'
+  );
+  const [matCtaUrl, setMatCtaUrl] = useState(settings.materialHighlight?.ctaUrl || '/tentang');
+  const [uploadingMat, setUploadingMat] = useState(false);
+  const [savingEditorial, setSavingEditorial] = useState(false);
 
   // Store Settings state
   const [freeEnabled, setFreeEnabled] = useState(settings.freeShippingEnabled);
@@ -118,6 +144,7 @@ export function AdminSettings({
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'store' as const, label: 'Toko & Pengiriman (D1–D3)' },
+          { id: 'editorial' as const, label: 'Announcement & Material' },
           { id: 'faq' as const, label: `FAQ (${faqs.length})` },
           { id: 'users' as const, label: `Users & Role (${users.length})` },
         ].map((t) => (
@@ -297,6 +324,202 @@ export function AdminSettings({
 
             <Button type="submit" variant="primary" size="md" fullWidth loading={savingSettings}>
               Simpan Pengaturan Toko
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {/* 1B. Announcement Bar & Material Craftsmanship */}
+      {subTab === 'editorial' && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSavingEditorial(true);
+            try {
+              const highlights = matHighlightsText
+                .split('\n')
+                .map((l) => l.trim())
+                .filter(Boolean)
+                .slice(0, 5);
+              await onSaveSettings({
+                announcementText: announcementText.trim(),
+                materialHighlight: {
+                  eyebrow: matEyebrow.trim(),
+                  title: matTitle.trim(),
+                  subtitle: matSubtitle.trim(),
+                  body: matBody.trim(),
+                  imageUrl: matImageUrl.trim(),
+                  highlights: highlights.length > 0 ? highlights : ['Katun Linen pilihan yang sejuk'],
+                  ctaLabel: matCtaLabel.trim(),
+                  ctaUrl: matCtaUrl.trim().startsWith('/') ? matCtaUrl.trim() : '/tentang',
+                },
+              });
+            } finally {
+              setSavingEditorial(false);
+            }
+          }}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+        >
+          <div className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
+                Announcement Bar (Top Chrome)
+              </h2>
+              <p className="text-xs text-[#707070] mt-1">
+                Bar pengumuman tipis #1F1F1F di atas Header. Kosongkan untuk menampilkan teks otomatis dari ambang free ongkir (D1).
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#403F3F] mb-1">
+                Teks Pengumuman Kustom (opsional)
+              </label>
+              <input
+                value={announcementText}
+                onChange={(e) => setAnnouncementText(e.target.value)}
+                placeholder="Kosongkan untuk otomatis dari ambang free ongkir D1"
+                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-[#EEEEEE] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-[#403F3F]">Foto Seksi Material</label>
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{uploadingMat ? 'Mengunggah…' : 'Upload File'}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setUploadingMat(true);
+                      try {
+                        const { url } = await uploadAdminMedia(file, adminToken);
+                        setMatImageUrl(url);
+                      } finally {
+                        setUploadingMat(false);
+                      }
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+              <div className="aspect-[4/3] rounded-xl overflow-hidden bg-[#F5F5F5] border border-[#E1E1E1]">
+                <SafeImage
+                  src={matImageUrl}
+                  alt={matTitle}
+                  className="h-full w-full object-cover object-top"
+                />
+              </div>
+              <select
+                value={IMAGE_PRESETS.some((p) => p.url === matImageUrl) ? matImageUrl : ''}
+                onChange={(e) => {
+                  if (e.target.value) setMatImageUrl(e.target.value);
+                }}
+                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs"
+              >
+                <option value="">Pilih preset studio atau masukkan URL…</option>
+                {IMAGE_PRESETS.map((p) => (
+                  <option key={p.url} value={p.url}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                required
+                value={matImageUrl}
+                onChange={(e) => setMatImageUrl(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+            <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
+              Blok Value &amp; Material Craftsmanship (Home Blok 4)
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-[#403F3F] mb-1">Eyebrow</label>
+                <input
+                  required
+                  value={matEyebrow}
+                  onChange={(e) => setMatEyebrow(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#403F3F] mb-1">Judul Utama</label>
+                <input
+                  required
+                  value={matTitle}
+                  onChange={(e) => setMatTitle(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#403F3F] mb-1">Subjudul</label>
+              <textarea
+                required
+                rows={2}
+                value={matSubtitle}
+                onChange={(e) => setMatSubtitle(e.target.value)}
+                className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#403F3F] mb-1">Paragraf Penjelasan</label>
+              <textarea
+                required
+                rows={3}
+                value={matBody}
+                onChange={(e) => setMatBody(e.target.value)}
+                className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#403F3F] mb-1">
+                Poin Keunggulan (satu poin per baris, maks. 5)
+              </label>
+              <textarea
+                required
+                rows={3}
+                value={matHighlightsText}
+                onChange={(e) => setMatHighlightsText(e.target.value)}
+                className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-[#403F3F] mb-1">Label CTA</label>
+                <input
+                  required
+                  value={matCtaLabel}
+                  onChange={(e) => setMatCtaLabel(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#403F3F] mb-1">URL Tujuan CTA</label>
+                <input
+                  required
+                  value={matCtaUrl}
+                  onChange={(e) => setMatCtaUrl(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm font-mono"
+                />
+              </div>
+            </div>
+
+            <Button type="submit" variant="primary" size="md" fullWidth loading={savingEditorial}>
+              Simpan Konten Announcement &amp; Material
             </Button>
           </div>
         </form>
