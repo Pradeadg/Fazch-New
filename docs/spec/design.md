@@ -85,14 +85,15 @@ Hero 404 (124 px) khusus halaman 404. Letter-spacing `0.02em` pada judul (sesuai
 | `AnnouncementBar` | R1.1 | default, dismissed | Bar tipis `#1F1F1F` di atas header; baca `site_settings.announcementText` atau fallback ambang free ongkir `D1` |
 | `Header` | R1 | default, scrolled, mobile, mega-menu | Mega Menu *Belanja* (Terlaris, Terbaru, Semua Produk, Muslim Pria, Muslim Anak, Momen + 2 kartu pratinjau produk), cart badge, akun, search suggestion |
 | `CartPanel` | R9 | empty, loading, filled, error | Dropdown/drawer desktop, full drawer mobile; tampilkan rincian potongan bundle otomatis (`R5.3`, `R19.6`) |
-| `CategoryTile` | R2 | default, hover, focus | Label selalu tampil di atas scrim bawah; gambar dari DB (`categories` / `banners.slot='category_tile'`) |
+| `CategoryTile` | R2 | default, hover, focus, video | Label selalu tampil di atas scrim bawah; mendukung `imageUrl` (poster) + `videoUrl` opsional dari DB (`categories` / `banners.slot='category_tile'`) |
+| `VideoBannerMedia` | R1, R2, R4, R5.4, R20 | image-only, playing, paused, reduced-motion, error-fallback | Komponen media monokrom: `<video playsInline muted loop preload="metadata" poster={imageUrl}>` saat `videoUrl` tersedia; patuh `prefers-reduced-motion`, tombol Play/Pause `≥ 44×44 px` (`aria-label`), fallback bersih ke `SafeImage` |
 | `ProductCard` | R3 | default, swatch-selected, hover(quick checkout), wishlisted, sold-out, loading | Swatch warna interaktif langsung di kartu, ikon cart + heart (≥ 44×44px), popup hitam "Checkout", juga dipakai untuk live preview di Admin |
 | `MaterialCraftsmanshipSplit` | R5.1 | editorial split | 2-kolom keunggulan bahan & jahitan FAZCH dari `site_settings.materialHighlight` |
 | `OccasionTabsSection` | R5.2 | `harian`, `shalat`, `formal`, `couple` | Tab filter tanpa reload penuh berdasarkan `Product.occasions` |
 | `BundleBuilderSection` | R5.3 | single, multi-bundle | Pilih warna/ukuran tiap item bundle, tampilkan harga paket & hemat (`Rp`), 1-klik tambah ke keranjang + kalkulasi server-side |
-| `LookbookSection` / `LookbookDrawer` | R5.4 | grid, drawer/modal open | Grid 3–4 foto editorial lookbook; klik look membuka drawer/modal "Shop the Look" dengan pemilihan varian & Add to Cart / Beli Langsung |
+| `LookbookSection` / `LookbookDrawer` | R5.4 | grid, drawer/modal open, video | Grid 3–4 entri editorial lookbook (`imageUrl` poster + `videoUrl` opsional); klik look membuka drawer/modal "Shop the Look" dengan pemilihan varian & Add to Cart / Beli Langsung |
 | `WishlistButton` | R3, R15 | off, on, pending | Optimistic update |
-| `PromoBanner` | R4 | single, carousel | Jadwal & slot dari DB (`slot = 'promo'`) |
+| `PromoBanner` | R4 | single, carousel, campaign-2up, video | Jadwal & slot dari DB (`slot = 'promo'`); mendukung `videoUrl` opsional + komposisi asimetris `#1F1F1F` dan kartu kampanye 2-kolom |
 | `RecommendationRow` | R5 | personalized, fallback | Maks. 6 (dipakai di PDP Produk Terkait / Home) |
 | `BlogCard` | R6 | default | Thumbnail, kategori, tanggal |
 | `FilterBar` / `SortSelect` | R7 | default, active | State di URL |
@@ -124,8 +125,8 @@ Tombol: **primary** = hitam `#1F1F1F` teks `#FAFAFA` pill; **secondary** = outli
 | `PrintableInvoiceSlip` | R18.2 | Tampilan faktur & packing slip monokrom dengan `@media print` langsung di dalam detail pesanan |
 | `ProductEditorSheet` | R18.3 | Editor lengkap produk: info dasar, multi-select `occasions` (`harian`/`shalat`/`formal`/`couple`), deskripsi, selector `material` & `care`, multi-image uploader (validasi MIME/size + reorder/delete), variant builder (warna + swatch hex picker, ukuran, SKU, harga override, stok), dan live `ProductCard` preview |
 | `AdminBundles` | R18.3 | CRUD Bundle Ayah & Anak / Paket Hemat: pilih produk & qty, atur diskon `%` atau `bundlePrice`, pratinjau nominal hemat (`Rp`), gambar, urutan, status aktif |
-| `AdminLookbook` | R18.4 | CRUD Lookbook editorial: upload/URL foto, judul, caption, multi-tag produk, urutan, status aktif |
-| `BannerSlotManager` | R1, R2, R4, R18.4 | Editor terpadu per `slot` (`hero`, `promo`, `category_tile`) dengan jadwal `starts_at`/`ends_at`, urutan, gambar, dan toggle aktif |
+| `AdminLookbook` | R18.4 | CRUD Lookbook editorial: upload/URL foto poster (`imageUrl`) & video MP4/WebM opsional (`videoUrl`) + live preview, judul, caption, multi-tag produk, urutan, status aktif |
+| `BannerSlotManager` | R1, R2, R4, R18.4 | Editor terpadu per `slot` (`hero`, `promo`, `category_tile`) dengan jadwal `starts_at`/`ends_at`, urutan, gambar poster, `videoUrl` opsional + upload `.mp4`/`.webm` & live preview, dan toggle aktif |
 | `MarkdownPostEditor` | R6.4, R18.4 | Editor Markdown 2-kolom (tulis + pratinjau), status `draft` / `scheduled` / `published`, cover, SEO metadata |
 
 ## 4. Spesifikasi Halaman
@@ -134,18 +135,19 @@ Tombol: **primary** = hitam `#1F1F1F` teks `#FAFAFA` pill; **secondary** = outli
 Urutan seksi (dioptimalkan untuk LCP mobile ≤ 2,5s):
 - **Top Chrome:** `AnnouncementBar` tipis `#1F1F1F` (`site_settings.announcementText` / ambang free ongkir `D1`) + `Header` (sticky frosted white `#FFFFFF/95`, border `#EEEEEE`, Mega Menu *Belanja* + 2 featured product preview cards)
 1. **Blok 1 — Full-Bleed Editorial Hero (`slot = 'hero'`):** dari DB dengan fallback aman:
-   - **Komposisi Full-Bleed:** foto studio edge-to-edge memenuhi lebar viewport (`min-h-[76vh] lg:min-h-[86vh]`) tanpa bingkai samping; gambar slide aktif dimuat `eager` + `fetchPriority="high"` untuk LCP.
+   - **Komposisi Full-Bleed & Video Showcase:** foto studio atau video editorial (`videoUrl` MP4/WebM opsional dengan `imageUrl` sebagai `poster` wajib & `fetchPriority="high"` untuk LCP `R20.4`) memenuhi lebar viewport (`min-h-[76vh] lg:min-h-[86vh]`) tanpa bingkai samping. Video memakai `muted`, `loop`, `playsInline`, `preload="metadata"`, tidak autoplay saat `prefers-reduced-motion: reduce`, dan menyediakan tombol Play/Pause aksesibel (`≥ 44×44 px`, `aria-label`).
    - **Kontras & Scrim:** lapisan scrim gelap terarah `rgba(0,0,0,0.35–0.55)` (lebih lembut di area wajah model, lebih pekat di area teks bawah-kiri) sehingga seluruh teks `#FAFAFA` memenuhi rasio kontras WCAG AA (`≥ 4,5:1`).
    - **Tipografi & CTA:** eyebrow tracked uppercase, headline **Urbanist** dominan skala `display` (`40–60 px`, `font-semibold`), subheadline **DM Sans** ringkas, floating high-contrast pill CTA (`#FAFAFA` teks `#1F1F1F`, `min-h-[48px]`) + tautan sekunder pill transparan "Lacak Pesanan".
    - **Multi-Slide Crossfade:** saat `heroSlides.length > 1`, transisi crossfade opacity halus (`≤ 200 ms`, menghormati `prefers-reduced-motion`), pause saat hover/focus, dengan indikator slide minimal & tombol navigasi prev/next (`≥ 44×44 px`).
-2. **Blok 2 — Shop by Category (`slot = 'category_tile'`):** Pria / Anak / opsional Couple (`R2` — rasio 4:3, scrim bawah kontras, label + "Lihat Koleksi →" selalu tampil).
+2. **Blok 2 — Shop by Category (`slot = 'category_tile'`):** Pria / Anak / opsional Couple (`R2` — rasio 4:3, mendukung `videoUrl` + poster `imageUrl` via `VideoBannerMedia`, scrim bawah kontras, label + "Lihat Koleksi →" selalu tampil, indikator media video & zoom halus `≤ 200 ms`).
 3. **Blok 3 — Produk Terbaru:** grid 3 kolom desktop, 2 mobile dengan gutter lega (`20–32 px`) (`ProductCard` rasio potret lebih tinggi `aspect-[5/7]` dengan swatch warna interaktif langsung di kartu, zoom hover `scale-[1.03]` `≤ 200 ms`, tombol cepat keranjang/wishlist `≥ 44×44 px`, tombol popup hitam "Checkout", serta tombol `MORE →` & `LEBIH BANYAK`).
 4. **Blok 4 — Value & Material Craftsmanship Split:** seksi editorial 2 kolom di permukaan `#F5F5F5` dengan jarak vertikal lega (`64–80 px` desktop) menyorot kualitas kain & jahitan FAZCH (dikelola via `site_settings.materialHighlight`, nol teks dummy).
-5. **Blok 5 — Koleksi per Momen & Asymmetric Dark Promo Banner:** tab filter momen (`Harian`, `Shalat & Kajian`, `Formal / Hari Raya`, `Ayah & Anak`) berdasarkan `Product.occasions` tanpa reload penuh, diikuti **Promo banner** (`R4`, `slot = 'promo'`, kondisional sesuai jadwal, carousel bila > 1):
-   - **Permukaan & Asimetri:** kartu gelap `#1F1F1F` (`rounded-2xl`, border tajam) dengan kontras editorial `#FAFAFA` di kolom kiri (`7/12`) dan visual produk bold framed/bleed di kolom kanan (`5/12`, zoom hover `≤ 5%` dalam `≤ 200 ms`).
+5. **Blok 5 — Koleksi per Momen & Multi-Banner Editorial (`slot = 'promo'`):** tab filter momen (`Harian`, `Shalat & Kajian`, `Formal / Hari Raya`, `Ayah & Anak`) berdasarkan `Product.occasions` tanpa reload penuh, diikuti **Promo & Campaign Banners** (`R4`, `slot = 'promo'`, kondisional sesuai jadwal):
+   - **Banner Utama Asimetris `#1F1F1F`:** kartu gelap `#1F1F1F` (`rounded-2xl`, border tajam) dengan kontras editorial `#FAFAFA` di kolom kiri (`7/12`) dan visual produk/video showcase (`VideoBannerMedia`) bold framed/bleed di kolom kanan (`5/12`, zoom hover `≤ 5%` dalam `≤ 200 ms`, tombol Play/Pause `≥ 44×44 px`).
+   - **Kartu Kampanye Editorial 2-Up:** bila tersedia lebih dari satu banner promo aktif (atau melengkapi carousel), tampilkan pula pasangan kartu kampanye editorial 2-kolom (*2-up campaign banner cards*) dengan overlay monokrom kontras, badge video/jadwal, zoom hover halus `≤ 200 ms`, dan kontrol Play/Pause aksesibel bila berisi video.
    - **Hierarchy & Countdown Badge:** eyebrow + badge jadwal/countdown monokrom opsional (`tabular-nums`, tampil otomatis saat `endsAt` valid masih berlaku), judul display **Urbanist** besar, ringkasan **DM Sans**, dan pill CTA `#FAFAFA` kontras tinggi (`min-h-[48px]`).
 6. **Blok 6 — Bundle Ayah & Anak / Paket Hemat (`Bundle`):** daftar paket hemat dengan pemilih warna/ukuran per item, tampilan harga normal vs paket & hemat `Rp`, serta 1-klik tambah seluruh item ke keranjang dengan perhitungan diskon ulang di server (`R19.6`).
-7. **Blok 7 — Lookbook / "Shop the Look" (`Lookbook`):** grid 3–4 foto lookbook editorial; klik look membuka drawer/modal monokrom "Shop the Look" untuk memilih varian dan menambahkan produk yang di-tag langsung ke keranjang / beli langsung.
+7. **Blok 7 — Lookbook / "Shop the Look" (`Lookbook`):** grid 3–4 kartu lookbook editorial (`imageUrl` poster wajib + `videoUrl` opsional dengan preview `VideoBannerMedia` & kontrol Play/Pause `≥ 44×44 px`); klik look membuka drawer/modal monokrom "Shop the Look" untuk memilih varian dan menambahkan produk yang di-tag langsung ke keranjang / beli langsung.
 8. **Blok 8 — Ulasan Terverifikasi (`D7` kondisional), Jurnal & Panduan (`Blog` 3 artikel `R6`), Trust Band (`R17`), & Footer (`R17.5`):** ulasan hanya tampil bila ada ulasan terverifikasi (`D7`), 3 artikel terbaru di permukaan `#F5F5F5`, Trust band `#1F1F1F` (Check Ekspedisi, Dikirim dalam 24 Jam, Amanah), dan Footer + newsletter.
 
 #### 4.1A Pedoman Ritme Editorial & Card Breathing Room (Desktop & Responsif)
@@ -199,8 +201,8 @@ Terinspirasi struktur navigasi dan kejelasan informasi FLUX Dashboard, **diterje
    - **Products:** Tabel produk dengan **edit stok cepat inline** per varian + tombol `Edit` / `Duplikat` / `Hapus` / `Tambah Produk` yang membuka `ProductEditorSheet` lengkap (detail dasar, multi-select `occasions`, `material` & `care` selector, multi-image uploader/reorder/delete, variant builder warna+swatch hex/ukuran/SKU/harga/stok, dan live `ProductCard` preview).
    - **Bundles:** CRUD paket hemat / Bundle Ayah & Anak (`title`, `slug`, `subtitle`, `description`, `imageUrl`, produk & qty, `discountPercent` atau `bundlePrice`, pratinjau hemat, urutan, toggle aktif).
    - **Categories:** CRUD kategori (`name`, `slug`, `description`, `image_url`, `sort_order`, `is_active`).
-   - **Hero & Banners:** Sub-tab per slot (`Home Hero`, `Promo Banner`, `Category Tile`) dengan editor judul, subjudul/eyebrow, CTA, URL, gambar, jadwal `starts_at`/`ends_at`, urutan, dan status aktif.
-   - **Lookbook:** CRUD foto editorial Lookbook (`title`, `caption`, `imageUrl`, tag multi-produk `productIds`, urutan, toggle aktif).
+   - **Hero & Banners:** Sub-tab per slot (`Home Hero`, `Promo Banner`, `Category Tile`) dengan editor judul, subjudul/eyebrow, CTA, URL, gambar poster, `videoUrl` opsional (`.mp4`/`.webm`) + upload video & live video/poster preview, jadwal `starts_at`/`ends_at`, urutan, dan status aktif.
+   - **Lookbook:** CRUD media editorial Lookbook (`title`, `caption`, `imageUrl` poster, `videoUrl` opsional + upload video & live video/poster preview, tag multi-produk `productIds`, urutan, toggle aktif).
    - **Blog:** Daftar artikel + editor Markdown dengan live preview, status `draft` / `scheduled` / `published`, tanggal publikasi, cover, kategori, slug, SEO title/desc, dan produk terkait.
    - **Settings:** Sub-tab `Toko & Pengiriman` (`free_shipping_threshold`, `announcementText`, `materialHighlight`, `exchange_policy_*`, kontak, map, adapter `ShippingProvider` D3), `FAQ`, dan `Users & Role` (tabel `profiles` untuk toggle role `user` ↔ `admin`).
 
@@ -370,6 +372,7 @@ create table banners (
   title text not null,
   subtitle text not null default '',
   image_url text not null,
+  video_url text,
   cta_label text not null default '',
   cta_url text not null default '/katalog',
   metadata jsonb not null default '{}'::jsonb,
@@ -424,6 +427,7 @@ create table lookbook_items (
   title text not null,
   caption text not null default '',
   image_url text not null,
+  video_url text,
   product_ids uuid[] not null default '{}',
   sort_order int not null default 0,
   is_active boolean not null default true,
@@ -489,7 +493,7 @@ Kunci `site_settings` standar:
 | `/api/admin/faqs` / `[id]` | POST / PATCH / DELETE | Kelola FAQ | R17.3, R18.4 |
 | `/api/admin/settings` | PATCH | Kelola `site_settings` (`D1–D3`, announcement, material highlight, kontak) | R18.4 |
 | `/api/admin/users` / `[id]/role` | GET / PATCH | Lihat daftar user & ubah `profiles.role` (`user`/`admin`) | R18.4 |
-| `/api/admin/upload` | POST | Upload media tervalidasi (MIME & ukuran) ke Storage / folder media | R18.3 |
+| `/api/admin/upload` | POST | Upload media tervalidasi (gambar JPEG/PNG/WebP maks. 5 MB & video MP4/WebM maks. 15 MB, validasi MIME + magic-byte/header) ke Storage / folder media | R18.3, R18.4 |
 
 Validasi skema (Zod) di semua handler; respon error seragam `{code, message, fields?}`.
 
@@ -552,7 +556,7 @@ Aturan: tulis dengan debounce 500 ms; bungkus try/catch; skema usang → migrasi
 - Admin = Supabase Auth + kolom `role` (atau password ter-hash `scrypt` berbasis `ADMIN_PASSWORD` env / first-run bootstrap pada mode Express); cek role di server dan di RLS. Tidak ada PIN hardcoded.
 - Secret di env server (`MIDTRANS_SERVER_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `ADMIN_PASSWORD`); `NEXT_PUBLIC_*` / `VITE_*` hanya untuk nilai publik.
 - Rate limit pada `/api/track`, `/api/orders`, login user, dan login admin. Header keamanan (`X-Content-Type-Options`, `Referrer-Policy`, CSP, HSTS).
-- Upload media: validasi MIME (`image/jpeg`, `image/png`, `image/webp`), ukuran maks (mis. 5 MB), sanitasi/generate nama file baru, simpan di Supabase Storage bucket publik-baca / admin-tulis (`product-media`, `editorial-media`).
+- Upload media: validasi MIME + magic-byte/header container untuk gambar (`image/jpeg`, `image/png`, `image/webp`, maks. 5 MB) dan video showcase (`video/mp4` dengan box `ftyp`, `video/webm` dengan header EBML `0x1A45DFA3`, maks. 15 MB), sanitasi/generate nama file baru, simpan di Supabase Storage bucket publik-baca / admin-tulis (`product-media`, `editorial-media`).
 
 ## 11. Performa & Aksesibilitas (R20)
 

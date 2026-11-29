@@ -28,6 +28,7 @@
 3. WHEN pengunjung menekan CTA hero THEN sistem SHALL membawa ke URL tujuan hero (default halaman katalog semua produk).
 4. WHILE viewport ≤ 768px THEN sistem SHALL mengganti nav tengah dengan menu hamburger (berisi navigasi utama & kategori); cart, search, dan wishlist tetap terlihat dengan area sentuh ≥ 44×44 px.
 5. WHEN data slot hero (`banners` dengan `slot = 'hero'`) tersedia dan aktif THEN Home SHALL merender slide hero dari database secara dinamis (termasuk dukungan multi-slide & pause saat hover/focus) tanpa memerlukan perubahan kode.
+6. WHEN banner hero memiliki `videoUrl` opsional (MP4/WebM) THEN sistem SHALL merender video latar `<video>` bisu (`muted`, `loop`, `playsInline`, `preload="metadata"`) dengan `imageUrl` sebagai poster/fallback wajib (`R20.4` LCP), menghormati `prefers-reduced-motion` (tidak autoplay saat reduced motion aktif), menyediakan tombol Play/Pause aksesibel (`≥ 44×44 px`, `aria-label`), dan fallback bersih ke `SafeImage` bila gagal muat.
 
 ## R2 — Kartu Kategori Pria / Anak (di bawah hero) [MUST]
 **User story:** Sebagai pengunjung, saya ingin memilih koleksi pria atau anak dengan satu klik.
@@ -38,7 +39,7 @@
 4. WHEN kartu ditekan THEN sistem SHALL membuka katalog dengan filter kategori terpilih.
 5. WHERE perangkat tidak mendukung hover THEN sistem SHALL berperilaku identik (label tetap tampil).
 6. WHERE kategori "Couple Ayah & Anak" diaktifkan di admin THEN sistem SHALL menampilkan kartu ketiga. [COULD]
-7. WHEN admin memperbarui gambar atau metadata pada `categories` atau `banners` dengan `slot = 'category_tile'` THEN sistem SHALL memperbarui gambar kartu kategori di Home tanpa perubahan kode.
+7. WHEN admin memperbarui gambar, `videoUrl` opsional, atau metadata pada `categories` atau `banners` dengan `slot = 'category_tile'` THEN sistem SHALL memperbarui media kartu kategori di Home (mendukung showcase video `muted`/`loop`/`playsInline` dengan poster `imageUrl` dan kontrol Play/Pause aksesibel `≥ 44×44 px`) tanpa perubahan kode.
 
 ## R3 — Product Card: Interaksi Swatch, Cart, Quick Checkout, Wishlist [MUST]
 **User story:** Sebagai pembeli, saya ingin mencoba pilihan warna langsung di kartu produk, menyimpan, atau membeli produk dari daftar produk.
@@ -55,11 +56,11 @@
 ## R4 — In-Page Promotional Banner & Slot Manager [MUST]
 **User story:** Sebagai pemilik toko, saya ingin menampilkan promo dan mengelola visual hero serta tile kategori di Home tanpa mengubah kode.
 
-1. WHEN terdapat banner aktif pada `slot = 'promo'` THEN Home SHALL menampilkan banner promosi (gambar, judul, subjudul, CTA) di antara Latest Product dan seksi berikutnya.
-2. Banner SHALL dikelola dari admin dengan dukungan `slot` (`hero` | `promo` | `category_tile`), gambar, teks/headline/subheadline, CTA label & URL tujuan, metadata opsional, tanggal mulai/selesai, urutan, dan status aktif.
+1. WHEN terdapat banner aktif pada `slot = 'promo'` THEN Home SHALL menampilkan banner promosi (gambar/poster wajib + `videoUrl` opsional, judul, subjudul, CTA) dengan komposisi editorial asimetris (`#1F1F1F`) dan dukungan kartu kampanye editorial 2-kolom (*2-up campaign banner cards*) yang memiliki efek zoom/indikator putar halus (`≤ 200 ms`).
+2. Banner SHALL dikelola dari admin dengan dukungan `slot` (`hero` | `promo` | `category_tile`), `imageUrl` (poster/fallback wajib), `videoUrl` opsional (`.mp4`/`.webm`), teks/headline/subheadline, CTA label & URL tujuan, metadata opsional, tanggal mulai/selesai, urutan, dan status aktif.
 3. WHEN tanggal sekarang di luar rentang jadwal (`starts_at`..`ends_at`) THEN sistem SHALL menyembunyikan banner promo secara otomatis.
 4. WHEN tidak ada banner promo aktif THEN seksi promo SHALL tidak dirender (tanpa ruang kosong).
-5. WHEN lebih dari satu banner aktif pada slot yang sama THEN sistem SHALL menampilkan carousel dengan kontrol manual dan auto-play yang bisa dihentikan (pause on hover/focus) serta menghormati `prefers-reduced-motion`.
+5. WHEN lebih dari satu banner aktif pada slot yang sama THEN sistem SHALL menampilkan carousel atau komposisi multi-banner editorial dengan kontrol manual, pause saat hover/focus, serta menghormati `prefers-reduced-motion` (termasuk tombol Play/Pause `≥ 44×44 px` bila menggunakan video).
 6. WHEN banner ditekan THEN sistem SHALL mencatat event `promo_banner_click`.
 
 ## R5 — Recommendation, Value & Material Split, Occasion Tabs, Bundle & Lookbook [MUST/SHOULD]
@@ -68,7 +69,7 @@
 1. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Value & Material Craftsmanship** (2 kolom editorial: visual studio + keunggulan bahan/jahitan yang dikelola dari `site_settings.materialHighlight`, tanpa teks placeholder). [MUST]
 2. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Koleksi per Momen** dengan tab filter (`Harian`, `Shalat & Kajian`, `Formal / Hari Raya`, `Ayah & Anak`) berdasarkan tag `Product.occasions` tanpa full page reload. [MUST]
 3. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Bundle Ayah & Anak / Paket Hemat** yang memungkinkan pembeli memilih varian warna/ukuran tiap item dalam paket, melihat harga normal vs harga paket serta nominal hemat (`Rp`), dan menambahkan seluruh item paket ke keranjang dalam 1 klik dengan perhitungan ulang diskon di server (`R19.6`). [MUST]
-4. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Lookbook ("Shop the Look")** berisi 3–4 foto editorial terkurasi; WHEN kartu look ditekan THEN sistem SHALL membuka drawer/modal monokrom "Shop the Look" berisi daftar produk yang di-tag pada foto tersebut lengkap dengan pemilih varian langsung & tombol Tambah ke Keranjang / Beli Langsung. [MUST]
+4. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Lookbook ("Shop the Look")** berisi 3–4 entri editorial terkurasi (mendukung `imageUrl` poster wajib + `videoUrl` MP4/WebM opsional dengan autoplay patuh `prefers-reduced-motion` & kontrol Play/Pause `≥ 44×44 px`); WHEN kartu look ditekan THEN sistem SHALL membuka drawer/modal monokrom "Shop the Look" berisi pratinjau media editorial dan daftar produk yang di-tag pada look tersebut lengkap dengan pemilih varian langsung & tombol Tambah ke Keranjang / Beli Langsung. [MUST]
 5. WHEN PDP dibuka THEN sistem SHALL menampilkan "Produk Terkait" (sekategori, bukan produk yang sedang dibuka). [MUST]
 6. WHEN produk di keranjang THEN rekomendasi di PDP/Home SHALL tidak memprioritaskan produk yang sama. [SHOULD]
 7. Rekomendasi di Cart SHALL memprioritaskan produk harga rendah yang membantu menutup selisih free ongkir (lihat R9). [SHOULD]
@@ -225,8 +226,8 @@ Setiap layar/modal SHALL memiliki jalur keluar (tutup, kembali, atau batal).
 13. Halaman **Bundles** (di bawah grup *Commerce* & `⌘K` Palette) SHALL menyediakan CRUD paket hemat (`title`, `slug`, `subtitle`, `description`, `image_url`, daftar produk & qty, pilihan `discount_percent` atau `bundle_price`, pratinjau nominal hemat, `sort_order`, `is_active`).
 
 ### 18.4 Hero & Banner Slot Manager, Lookbook, Blog, FAQ & Pengaturan
-14. Halaman **Hero & Banners** SHALL mengelola tabel `banners` berdasarkan `slot` (`hero` | `promo` | `category_tile`) sehingga admin dapat mengubah gambar, headline, subheadline, CTA label & URL pada **Home Hero**, **Promo Banners** (jadwal `starts_at`/`ends_at`, urutan carousel, toggle aktif), dan **Category Tile images** (Pria/Anak) tanpa perubahan kode.
-15. Halaman **Lookbook** (di bawah grup *Content* & `⌘K` Palette) SHALL menyediakan CRUD entri lookbook editorial (`title`, `caption`, `image_url`, tagging multi-produk `product_ids`, `sort_order`, `is_active`).
+14. Halaman **Hero & Banners** SHALL mengelola tabel `banners` berdasarkan `slot` (`hero` | `promo` | `category_tile`) sehingga admin dapat mengubah gambar poster, `videoUrl` opsional (`.mp4`/`.webm`), headline, subheadline, CTA label & URL, jadwal `starts_at`/`ends_at`, urutan, dan toggle aktif pada **Home Hero**, **Promo Banners**, dan **Category Tile** lengkap dengan unggah video tervalidasi (`POST /api/admin/upload` hingga 15 MB dengan pemeriksaan MIME + magic-byte/header) dan pratinjau langsung video/poster tanpa perubahan kode.
+15. Halaman **Lookbook** (di bawah grup *Content* & `⌘K` Palette) SHALL menyediakan CRUD entri lookbook editorial (`title`, `caption`, `image_url`, `video_url` opsional + upload video & pratinjau langsung, tagging multi-produk `product_ids`, `sort_order`, `is_active`).
 16. Halaman **Blog** SHALL menyediakan editor Markdown (status `draft` / `scheduled` / `published`, tanggal terbit, cover upload/pilih, kategori, slug, excerpt, `meta_title`, `meta_desc`, produk terkait).
 17. Halaman **Settings** SHALL mengelola FAQ CRUD dan `site_settings` (`free_shipping_threshold`, `free_shipping_enabled`, `announcement_text`, `material_highlight`, `exchange_policy_*`, kontak WA/email/alamat/jam/peta, adapter penyedia ongkir default `D3`), serta tab ringan **Users / Admin Role** untuk melihat dan mengatur `profiles.role` (`user` ↔ `admin`) dengan proteksi agar admin terakhir tidak dapat menurunkan perannya sendiri.
 
