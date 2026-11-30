@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
@@ -190,7 +191,10 @@ function getSafeAdminConfigured(): { envConfigured: boolean; claimed: boolean } 
   return { envConfigured, claimed };
 }
 
-async function createServer() {
+export async function createApp(options: { attachFrontend?: boolean } = {}): Promise<express.Express> {
+  const { attachFrontend = true } = options;
+  await db.init();
+
   const app = express();
   const defaultJsonParser = express.json({ limit: '8mb' });
   const uploadJsonParser = express.json({ limit: '24mb' });
@@ -209,10 +213,24 @@ async function createServer() {
     next();
   });
 
-  if (!fs.existsSync(UPLOADS_DIR)) {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  app.use('/api', async (req, _res, next) => {
+    try {
+      const force = req.method !== 'GET' && req.method !== 'HEAD';
+      await db.refresh(force);
+      next();
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  try {
+    if (!fs.existsSync(UPLOADS_DIR)) {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    }
+    app.use('/uploads', express.static(UPLOADS_DIR));
+  } catch {
+    // Vercel serverless filesystem is read-only; /tmp or remote object storage is used instead
   }
-  app.use('/uploads', express.static(UPLOADS_DIR));
 
   // --- Public Storefront Bootstrap ---
   app.get('/api/bootstrap', (_req, res) => {
@@ -490,7 +508,7 @@ async function createServer() {
     };
 
     db.getState().orders.unshift(newOrder);
-    db.persist();
+    await db.persist();
 
     res.status(201).json({
       order: newOrder,
@@ -519,7 +537,7 @@ async function createServer() {
   });
 
   // Midtrans Webhook Handler (R12.3, R19.4)
-  app.post('/api/payments/notify', (req, res) => {
+  app.post('/api/payments/notify', async (req, res) => {
     const schema = z.object({
       order_id: z.string().min(1),
       status_code: z.string().min(1),
@@ -595,12 +613,12 @@ async function createServer() {
     }
 
     state.processedWebhookKeys.push(idempotencyKey);
-    db.persist();
+    await db.persist();
     res.json({ ok: true });
   });
 
   // Sandbox Payment Actions for Preview/Testing (QRIS/VA/E-Wallet settle, expire, fail, or 1-tap recreate EC-3)
-  app.post('/api/payments/:orderNo/sandbox-action', (req, res) => {
+  app.post('/api/payments/:orderNo/sandbox-action', async (req, res) => {
     const schema = z.object({
       phone: z.string().min(1),
       action: z.enum(['settle', 'expire', 'fail', 'recreate']),
@@ -654,7 +672,7 @@ async function createServer() {
         note: `Pembayaran berhasil melalui ${order.paymentMethod.toUpperCase()}. Pesanan segera diproses.`,
         createdAt: nowIso,
       });
-      db.persist();
+      await db.persist();
       res.json({ order });
       return;
     }
@@ -672,7 +690,7 @@ async function createServer() {
           note: 'Stok yang ditahan telah dilepas. Buat kode bayar baru dalam satu ketukan.',
           createdAt: nowIso,
         });
-        db.persist();
+        await db.persist();
       }
       res.json({ order });
       return;
@@ -690,7 +708,7 @@ async function createServer() {
           note: 'Saldo tidak mencukupi atau transaksi dibatalkan. Anda dapat mengganti metode pembayaran.',
           createdAt: nowIso,
         });
-        db.persist();
+        await db.persist();
       }
       res.json({ order });
       return;
@@ -728,7 +746,7 @@ async function createServer() {
         note: `Metode pembayaran: ${nextMethod.toUpperCase()}. Stok kembali diamankan selama 15 menit.`,
         createdAt: nowIso,
       });
-      db.persist();
+      await db.persist();
       res.json({ order });
     }
   });
@@ -771,7 +789,7 @@ async function createServer() {
   });
 
   // --- Newsletter & Analytics ---
-  app.post('/api/newsletter', (req, res) => {
+  app.post('/api/newsletter', async (req, res) => {
     const parsed = newsletterSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json(formatZodError(parsed.error));
@@ -780,12 +798,12 @@ async function createServer() {
     const list = db.getState().newsletterSubscribers;
     if (!list.some((s) => s.email === parsed.data.email)) {
       list.push({ email: parsed.data.email, createdAt: new Date().toISOString() });
-      db.persist();
+      await db.persist();
     }
     res.json({ ok: true, message: 'Terima kasih! Anda terdaftar untuk info koleksi terbaru FAZCH.' });
   });
 
-  app.post('/api/analytics', (req, res) => {
+  app.post('/api/analytics', async (req, res) => {
     const schema = z.object({
       event: z.string().min(1).max(60),
       payload: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
@@ -803,12 +821,12 @@ async function createServer() {
       timestamp: parsed.data.timestamp || new Date().toISOString(),
     });
     if (analytics.length > 2000) analytics.splice(0, analytics.length - 2000);
-    db.persist();
+    await db.persist();
     res.json({ ok: true });
   });
 
   // --- Optional User Account Auth (R14) ---
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', async (req, res) => {
     const ip = getClientIp(req);
     if (!db.checkRateLimit(`auth:${ip}`, 15, 60_000)) {
       res.status(429).json({ code: 'RATE_LIMITED', message: 'Terlalu banyak percobaan. Coba lagi nanti.' });
@@ -849,7 +867,7 @@ async function createServer() {
         ord.userId = user.id;
       }
     }
-    db.persist();
+    await db.persist();
 
     const token = signSessionToken({ sub: user.id, role: 'user', email: user.email });
     res.status(201).json({
@@ -860,7 +878,7 @@ async function createServer() {
     });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     const ip = getClientIp(req);
     if (!db.checkRateLimit(`auth:${ip}`, 15, 60_000)) {
       res.status(429).json({ code: 'RATE_LIMITED', message: 'Terlalu banyak percobaan masuk. Coba lagi nanti.' });
@@ -893,7 +911,7 @@ async function createServer() {
     if (parsed.data.localCart) {
       user.cartItems = mergeLocalAndServerCart(parsed.data.localCart, user.cartItems);
     }
-    db.persist();
+    await db.persist();
 
     const token = signSessionToken({ sub: user.id, role: user.role, email: user.email });
     res.json({
@@ -917,7 +935,7 @@ async function createServer() {
     });
   });
 
-  app.patch('/api/auth/profile', requireAuth, (req: AuthedRequest, res) => {
+  app.patch('/api/auth/profile', requireAuth, async (req: AuthedRequest, res) => {
     const schema = z.object({
       fullName: z.string().trim().min(2).max(80),
       phone: z
@@ -938,11 +956,11 @@ async function createServer() {
     }
     user.fullName = parsed.data.fullName;
     user.phone = parsed.data.phone;
-    db.persist();
+    await db.persist();
     res.json({ profile: toPublicProfile(user) });
   });
 
-  app.post('/api/auth/password', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/auth/password', requireAuth, async (req: AuthedRequest, res) => {
     const parsed = changePasswordSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json(formatZodError(parsed.error));
@@ -958,11 +976,11 @@ async function createServer() {
       return;
     }
     user.passwordHash = hashPassword(parsed.data.newPassword);
-    db.persist();
+    await db.persist();
     res.json({ ok: true, message: 'Kata sandi berhasil diperbarui.' });
   });
 
-  app.post('/api/auth/addresses', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/auth/addresses', requireAuth, async (req: AuthedRequest, res) => {
     const schema = z.object({
       label: z.string().trim().min(2).max(40),
       recipientName: z.string().trim().min(2).max(80),
@@ -993,11 +1011,11 @@ async function createServer() {
       ...parsed.data,
       isDefault: parsed.data.isDefault || user.addresses.length === 0,
     });
-    db.persist();
+    await db.persist();
     res.status(201).json({ profile: toPublicProfile(user) });
   });
 
-  app.delete('/api/auth/addresses/:id', requireAuth, (req: AuthedRequest, res) => {
+  app.delete('/api/auth/addresses/:id', requireAuth, async (req: AuthedRequest, res) => {
     const user = db.getState().users.find((u) => u.id === req.session!.sub);
     if (!user) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
@@ -1007,11 +1025,11 @@ async function createServer() {
     if (user.addresses.length > 0 && !user.addresses.some((a) => a.isDefault)) {
       user.addresses[0].isDefault = true;
     }
-    db.persist();
+    await db.persist();
     res.json({ profile: toPublicProfile(user) });
   });
 
-  app.post('/api/auth/sync', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/auth/sync', requireAuth, async (req: AuthedRequest, res) => {
     const schema = z.object({
       wishlistProductIds: z.array(z.string()).optional(),
       cartItems: z.array(z.object({ variantId: z.string(), qty: z.number().int().min(1) })).optional(),
@@ -1028,7 +1046,7 @@ async function createServer() {
     }
     if (parsed.data.wishlistProductIds) user.wishlistProductIds = parsed.data.wishlistProductIds;
     if (parsed.data.cartItems) user.cartItems = parsed.data.cartItems;
-    db.persist();
+    await db.persist();
     res.json({ ok: true });
   });
 
@@ -1052,7 +1070,7 @@ async function createServer() {
     res.json({ needsSetup: !envConfigured && !claimed });
   });
 
-  app.post('/api/admin/bootstrap', (req, res) => {
+  app.post('/api/admin/bootstrap', async (req, res) => {
     const { envConfigured, claimed } = getSafeAdminConfigured();
     if (envConfigured || claimed) {
       res.status(403).json({
@@ -1070,7 +1088,7 @@ async function createServer() {
       return;
     }
     db.getState().adminCredentialHash = hashPassword(parsed.data.password);
-    db.persist();
+    await db.persist();
     const token = signSessionToken({ sub: 'admin-root', role: 'admin', email: 'admin@fazch.id' });
     res.status(201).json({ token });
   });
@@ -1136,7 +1154,7 @@ async function createServer() {
     res.json({ users: db.getAdminUsers() });
   });
 
-  app.patch('/api/admin/users/:id/role', requireAdmin, (req: AuthedRequest, res) => {
+  app.patch('/api/admin/users/:id/role', requireAdmin, async (req: AuthedRequest, res) => {
     const schema = z.object({
       role: z.enum(['user', 'admin']),
     });
@@ -1170,12 +1188,12 @@ async function createServer() {
       }
     }
     target.role = parsed.data.role;
-    db.persist();
+    await db.persist();
     res.json({ user: toPublicProfile(target) });
   });
 
   // Validated Media Upload (R18.4 — MIME, magic bytes & max 5MB image / 15MB video -> generated filename)
-  app.post('/api/admin/upload', requireAdmin, (req, res) => {
+  app.post('/api/admin/upload', requireAdmin, async (req, res) => {
     const schema = z.object({
       filename: z.string().trim().min(1).max(160),
       mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm']),
@@ -1214,26 +1232,40 @@ async function createServer() {
       });
       return;
     }
-    if (!fs.existsSync(UPLOADS_DIR)) {
-      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-    }
     const fileName = `fazch-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${detected.ext}`;
-    const dest = path.resolve(UPLOADS_DIR, fileName);
-    if (!dest.startsWith(UPLOADS_DIR + path.sep)) {
-      res.status(400).json({ code: 'INVALID_PATH', message: 'Lokasi file tidak valid.' });
+    if (process.env.VERCEL) {
+      res.status(501).json({
+        code: 'REMOTE_STORAGE_REQUIRED',
+        message: 'Upload disk lokal tidak tersedia di Vercel Serverless. Gunakan URL HTTPS dari Cloudflare R2 atau Supabase Storage.',
+      });
       return;
     }
-    fs.writeFileSync(dest, buffer);
-    res.status(201).json({
-      url: `/uploads/${fileName}`,
-      size: buffer.length,
-      mimeType: parsed.data.mimeType,
-      mediaType: detected.mediaType,
-    });
+    try {
+      if (!fs.existsSync(UPLOADS_DIR)) {
+        fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+      }
+      const dest = path.resolve(UPLOADS_DIR, fileName);
+      if (!dest.startsWith(UPLOADS_DIR + path.sep)) {
+        res.status(400).json({ code: 'INVALID_PATH', message: 'Lokasi file tidak valid.' });
+        return;
+      }
+      fs.writeFileSync(dest, buffer);
+      res.status(201).json({
+        url: `/uploads/${fileName}`,
+        size: buffer.length,
+        mimeType: parsed.data.mimeType,
+        mediaType: detected.mediaType,
+      });
+    } catch {
+      res.status(500).json({
+        code: 'UPLOAD_FAILED',
+        message: 'Gagal menyimpan file di server. Gunakan URL HTTPS dari Cloudflare R2 atau Supabase Storage.',
+      });
+    }
   });
 
   // Categories CRUD (R18.3)
-  app.post('/api/admin/categories', requireAdmin, (req, res) => {
+  app.post('/api/admin/categories', requireAdmin, async (req, res) => {
     const schema = z.object({
       name: z.string().trim().min(2).max(80),
       slug: z.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/).optional(),
@@ -1272,11 +1304,11 @@ async function createServer() {
       isActive: parsed.data.isActive,
     };
     categories.push(category);
-    db.persist();
+    await db.persist();
     res.status(201).json({ category });
   });
 
-  app.patch('/api/admin/categories/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/categories/:id', requireAdmin, async (req, res) => {
     const schema = z.object({
       name: z.string().trim().min(2).max(80).optional(),
       slug: z.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/).optional(),
@@ -1314,11 +1346,11 @@ async function createServer() {
     if (parsed.data.imageUrl !== undefined) category.imageUrl = parsed.data.imageUrl;
     if (parsed.data.sortOrder !== undefined) category.sortOrder = parsed.data.sortOrder;
     if (parsed.data.isActive !== undefined) category.isActive = parsed.data.isActive;
-    db.persist();
+    await db.persist();
     res.json({ category });
   });
 
-  app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
     const state = db.getState();
     const category = state.categories.find((c) => c.id === req.params.id);
     if (!category) {
@@ -1334,7 +1366,7 @@ async function createServer() {
       return;
     }
     state.categories = state.categories.filter((c) => c.id !== req.params.id);
-    db.persist();
+    await db.persist();
     res.json({ ok: true });
   });
 
@@ -1355,7 +1387,7 @@ async function createServer() {
     sortOrder: z.number().int().min(0).optional(),
   });
 
-  app.post('/api/admin/products', requireAdmin, (req, res) => {
+  app.post('/api/admin/products', requireAdmin, async (req, res) => {
     const schema = z.object({
       name: z.string().trim().min(3).max(120),
       slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
@@ -1478,11 +1510,11 @@ async function createServer() {
     };
 
     state.products.unshift(product);
-    db.persist();
+    await db.persist();
     res.status(201).json({ product });
   });
 
-  app.patch('/api/admin/products/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/products/:id', requireAdmin, async (req, res) => {
     const schema = z.object({
       name: z.string().trim().min(3).max(120).optional(),
       slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
@@ -1573,11 +1605,11 @@ async function createServer() {
         if (v) v.stock = vs.stock;
       }
     }
-    db.persist();
+    await db.persist();
     res.json({ product });
   });
 
-  app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
     const state = db.getState();
     const exists = state.products.some((p) => p.id === req.params.id);
     if (!exists) {
@@ -1585,7 +1617,7 @@ async function createServer() {
       return;
     }
     state.products = state.products.filter((p) => p.id !== req.params.id);
-    db.persist();
+    await db.persist();
     res.json({ ok: true });
   });
 
@@ -1595,7 +1627,7 @@ async function createServer() {
     qty: z.number().int().min(1).max(10).default(1),
   });
 
-  app.post('/api/admin/bundles', requireAdmin, (req, res) => {
+  app.post('/api/admin/bundles', requireAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(3).max(120),
       slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
@@ -1648,11 +1680,11 @@ async function createServer() {
       createdAt: new Date().toISOString(),
     };
     state.bundles.push(bundle);
-    db.persist();
+    await db.persist();
     res.status(201).json({ bundle });
   });
 
-  app.patch('/api/admin/bundles/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/bundles/:id', requireAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(3).max(120).optional(),
       slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
@@ -1683,23 +1715,23 @@ async function createServer() {
       }
     }
     Object.assign(bundle, parsed.data);
-    db.persist();
+    await db.persist();
     res.json({ bundle });
   });
 
-  app.delete('/api/admin/bundles/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/bundles/:id', requireAdmin, async (req, res) => {
     const state = db.getState();
     if (!state.bundles.some((b) => b.id === req.params.id)) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Bundle tidak ditemukan.' });
       return;
     }
     state.bundles = state.bundles.filter((b) => b.id !== req.params.id);
-    db.persist();
+    await db.persist();
     res.json({ ok: true });
   });
 
   // Lookbooks CRUD (R5.4, R18.4)
-  app.post('/api/admin/lookbooks', requireAdmin, (req, res) => {
+  app.post('/api/admin/lookbooks', requireAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(3).max(120),
       caption: z.string().trim().min(3).max(320),
@@ -1727,11 +1759,11 @@ async function createServer() {
       createdAt: new Date().toISOString(),
     };
     state.lookbooks.push(item);
-    db.persist();
+    await db.persist();
     res.status(201).json({ lookbook: item });
   });
 
-  app.patch('/api/admin/lookbooks/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/lookbooks/:id', requireAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(3).max(120).optional(),
       caption: z.string().trim().min(3).max(320).optional(),
@@ -1758,22 +1790,22 @@ async function createServer() {
     } else if (videoUrl !== undefined) {
       item.videoUrl = videoUrl;
     }
-    db.persist();
+    await db.persist();
     res.json({ lookbook: item });
   });
 
-  app.delete('/api/admin/lookbooks/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/lookbooks/:id', requireAdmin, async (req, res) => {
     const state = db.getState();
     if (!state.lookbooks.some((l) => l.id === req.params.id)) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Item lookbook tidak ditemukan.' });
       return;
     }
     state.lookbooks = state.lookbooks.filter((l) => l.id !== req.params.id);
-    db.persist();
+    await db.persist();
     res.json({ ok: true });
   });
 
-  app.patch('/api/admin/orders/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
     const schema = z.object({
       status: z.enum([
         'pending_payment',
@@ -1832,11 +1864,11 @@ async function createServer() {
           : `Status diperbarui oleh admin menjadi ${titles[parsed.data.status]}.`),
       createdAt: new Date().toISOString(),
     });
-    db.persist();
+    await db.persist();
     res.json({ order });
   });
 
-  app.post('/api/admin/banners', requireAdmin, (req, res) => {
+  app.post('/api/admin/banners', requireAdmin, async (req, res) => {
     const schema = z.object({
       slot: z.enum(['hero', 'promo', 'category_tile']).default('promo'),
       eyebrow: z.string().trim().max(80).optional(),
@@ -1868,11 +1900,11 @@ async function createServer() {
       sortOrder: parsed.data.sortOrder ?? banners.filter((b) => b.slot === parsed.data.slot).length + 1,
     };
     banners.push(banner);
-    db.persist();
+    await db.persist();
     res.status(201).json({ banner });
   });
 
-  app.patch('/api/admin/banners/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/banners/:id', requireAdmin, async (req, res) => {
     const schema = z.object({
       slot: z.enum(['hero', 'promo', 'category_tile']).optional(),
       eyebrow: z.string().trim().max(80).optional(),
@@ -1905,22 +1937,22 @@ async function createServer() {
     } else if (videoUrl !== undefined) {
       banner.videoUrl = videoUrl;
     }
-    db.persist();
+    await db.persist();
     res.json({ banner });
   });
 
-  app.delete('/api/admin/banners/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/banners/:id', requireAdmin, async (req, res) => {
     const state = db.getState();
     if (!state.banners.some((b) => b.id === req.params.id)) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Banner tidak ditemukan.' });
       return;
     }
     state.banners = state.banners.filter((b) => b.id !== req.params.id);
-    db.persist();
+    await db.persist();
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/posts', requireAdmin, (req, res) => {
+  app.post('/api/admin/posts', requireAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(5).max(140),
       slug: z.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/).optional(),
@@ -1966,11 +1998,11 @@ async function createServer() {
       relatedProductSlugs: parsed.data.relatedProductSlugs ?? ['koko-kurta-linen-arkan'],
     };
     state.posts.unshift(post);
-    db.persist();
+    await db.persist();
     res.status(201).json({ post });
   });
 
-  app.patch('/api/admin/posts/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/posts/:id', requireAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(5).max(140).optional(),
       slug: z.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/).optional(),
@@ -2002,22 +2034,22 @@ async function createServer() {
       }
     }
     Object.assign(post, parsed.data);
-    db.persist();
+    await db.persist();
     res.json({ post });
   });
 
-  app.delete('/api/admin/posts/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/posts/:id', requireAdmin, async (req, res) => {
     const state = db.getState();
     if (!state.posts.some((p) => p.id === req.params.id)) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Artikel tidak ditemukan.' });
       return;
     }
     state.posts = state.posts.filter((p) => p.id !== req.params.id);
-    db.persist();
+    await db.persist();
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/faqs', requireAdmin, (req, res) => {
+  app.post('/api/admin/faqs', requireAdmin, async (req, res) => {
     const schema = z.object({
       question: z.string().trim().min(5).max(200),
       answer: z.string().trim().min(10).max(1000),
@@ -2038,11 +2070,11 @@ async function createServer() {
       isActive: parsed.data.isActive,
     };
     faqs.push(faq);
-    db.persist();
+    await db.persist();
     res.status(201).json({ faq });
   });
 
-  app.patch('/api/admin/faqs/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/faqs/:id', requireAdmin, async (req, res) => {
     const schema = z.object({
       question: z.string().trim().min(5).max(200).optional(),
       answer: z.string().trim().min(10).max(1000).optional(),
@@ -2060,17 +2092,17 @@ async function createServer() {
       return;
     }
     Object.assign(faq, parsed.data);
-    db.persist();
+    await db.persist();
     res.json({ faq });
   });
 
-  app.delete('/api/admin/faqs/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/faqs/:id', requireAdmin, async (req, res) => {
     db.getState().faqs = db.getState().faqs.filter((f) => f.id !== req.params.id);
-    db.persist();
+    await db.persist();
     res.json({ ok: true });
   });
 
-  app.patch('/api/admin/settings', requireAdmin, (req, res) => {
+  app.patch('/api/admin/settings', requireAdmin, async (req, res) => {
     const schema = z.object({
       freeShippingThreshold: z.number().int().min(0).max(5000000).optional(),
       freeShippingEnabled: z.boolean().optional(),
@@ -2104,34 +2136,47 @@ async function createServer() {
       return;
     }
     Object.assign(db.getState().settings, parsed.data);
-    db.persist();
+    await db.persist();
     res.json({ settings: db.getState().settings });
   });
 
   // --- Vite Dev Middleware / Production Static Hosting ---
-  const isProd = process.env.NODE_ENV === 'production';
-  if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+  if (attachFrontend && !process.env.VERCEL) {
+    const isProd = process.env.NODE_ENV === 'production';
+    if (!isProd) {
+      const vitePkg = 'vite';
+      const { createServer: createViteServer } = await import(vitePkg);
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distDir = path.resolve(process.cwd(), 'dist');
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   }
 
-  const PORT = Number(process.env.PORT) || 3000;
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`FAZCH storefront listening on http://0.0.0.0:${PORT}`);
-  });
+  return app;
 }
 
-createServer().catch((err) => {
-  console.error('Failed to start FAZCH server:', err);
-  process.exit(1);
-});
+export default createApp;
+
+const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : '';
+const currentFile = fileURLToPath(import.meta.url);
+if (!process.env.VERCEL && entryFile === currentFile) {
+  const PORT = Number(process.env.PORT) || 3000;
+  createApp({ attachFrontend: true })
+    .then((app) => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`FAZCH storefront listening on http://0.0.0.0:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start FAZCH server:', err);
+      process.exit(1);
+    });
+}

@@ -49,7 +49,7 @@ const FALLBACK_HERO_SLIDES: Array<{
     title: 'Tampil Rapi & Modern Bersama Fazch',
     subtitle:
       'Busana muslim pria dan anak berdesain monokrom bersih dengan kain katun linen pilihan yang sejuk untuk ibadah dan keseharian keluarga.',
-    imageUrl: '/src/assets/images/hero_fazch_editorial_1795944070562.jpg',
+    imageUrl: '/assets/images/hero_fazch_editorial_1795944070562.jpg',
     ctaLabel: 'Belanja Sekarang',
     ctaUrl: '/katalog',
     imagePosition: '70% 18%',

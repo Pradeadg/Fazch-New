@@ -10,18 +10,23 @@ export const whatsappSchema = z
 
 export function isValidMediaUrl(url: string): boolean {
   const u = url.trim();
-  return u.startsWith('/src/assets/images/') || u.startsWith('/uploads/') || u.startsWith('https://');
+  return (
+    u.startsWith('/assets/images/') ||
+    u.startsWith('/src/assets/images/') ||
+    u.startsWith('/uploads/') ||
+    u.startsWith('https://')
+  );
 }
 
 export const mediaUrlSchema = z
   .string()
   .trim()
-  .refine(isValidMediaUrl, 'URL gambar harus berasal dari upload studio (/uploads/), aset lokal, atau https://');
+  .refine(isValidMediaUrl, 'URL gambar harus berasal dari upload studio (/uploads/), aset lokal (/assets/images/), atau https://');
 
 export function isValidVideoUrl(url: string): boolean {
   const u = url.trim();
   if (!u || /\s/.test(u)) return false;
-  if (u.startsWith('/uploads/') || u.startsWith('/src/assets/')) {
+  if (u.startsWith('/uploads/') || u.startsWith('/assets/') || u.startsWith('/src/assets/')) {
     return /\.(mp4|webm)(\?.*)?$/i.test(u);
   }
   if (u.startsWith('https://')) {

@@ -35,6 +35,7 @@ import {
   createSeedSizeCharts,
   DEFAULT_MATERIAL_HIGHLIGHT,
 } from './seedData';
+import { getSupabaseClient, loadStateFromSupabase, syncStateToSupabase } from './supabase';
 
 export interface StoredUser {
   id: string;
@@ -185,11 +186,18 @@ export function createFreshSeedState(): DatabaseState {
   };
 }
 
+function normalizePublicAssetUrl(url: string): string {
+  return url.startsWith('/src/assets/images/')
+    ? url.replace('/src/assets/images/', '/assets/images/')
+    : url;
+}
+
 function normalizeBanners(rawBanners: Banner[], fallbackBanners: Banner[]): Banner[] {
   const normalized = rawBanners.map((b) => {
     const cleanVideoUrl = typeof b.videoUrl === 'string' && b.videoUrl.trim() ? b.videoUrl.trim() : undefined;
     return {
       ...b,
+      imageUrl: normalizePublicAssetUrl(b.imageUrl),
       slot: b.slot ?? 'promo',
       eyebrow: b.eyebrow ?? '',
       metadata: b.metadata ?? {},
@@ -213,6 +221,7 @@ function normalizeLookbooks(rawLookbooks: LookbookItem[]): LookbookItem[] {
     const cleanVideoUrl = typeof l.videoUrl === 'string' && l.videoUrl.trim() ? l.videoUrl.trim() : undefined;
     return {
       ...l,
+      imageUrl: normalizePublicAssetUrl(l.imageUrl),
       productIds: Array.isArray(l.productIds) ? l.productIds : [],
       ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : { videoUrl: undefined }),
     };
@@ -228,43 +237,98 @@ export function hydrateDatabaseState(parsed: Partial<DatabaseState>): DatabaseSt
     fresh.products.map((p) => [p.id, p.occasions ?? ['harian']])
   );
 
+  const categories = (parsed.categories ?? fresh.categories).map((c) => ({
+    ...c,
+    imageUrl: normalizePublicAssetUrl(c.imageUrl),
+  }));
+
   const products: Product[] = (parsed.products ?? fresh.products).map((p) => ({
     ...p,
+    images: (p.images ?? []).map((img) => ({ ...img, url: normalizePublicAssetUrl(img.url) })),
     occasions:
       Array.isArray(p.occasions) && p.occasions.length > 0
         ? p.occasions
         : (seedOccasionById.get(p.id) ?? (['harian'] as OccasionTag[])),
   }));
 
-  const bundles = Array.isArray(parsed.bundles) ? parsed.bundles : fresh.bundles;
+  const bundles = (Array.isArray(parsed.bundles) ? parsed.bundles : fresh.bundles).map((b) => ({
+    ...b,
+    imageUrl: normalizePublicAssetUrl(b.imageUrl),
+  }));
+  const posts = (parsed.posts ?? fresh.posts).map((p) => ({
+    ...p,
+    coverUrl: normalizePublicAssetUrl(p.coverUrl),
+  }));
   const lookbooks = normalizeLookbooks(Array.isArray(parsed.lookbooks) ? parsed.lookbooks : fresh.lookbooks);
   const parsedSettings = parsed.settings ?? ({} as Partial<SiteSettings>);
+  const materialHighlight = parsedSettings.materialHighlight
+    ? {
+        ...DEFAULT_MATERIAL_HIGHLIGHT,
+        ...parsedSettings.materialHighlight,
+        imageUrl: normalizePublicAssetUrl(
+          parsedSettings.materialHighlight.imageUrl || DEFAULT_MATERIAL_HIGHLIGHT.imageUrl
+        ),
+      }
+    : DEFAULT_MATERIAL_HIGHLIGHT;
 
   return {
     ...fresh,
     ...parsed,
+    categories,
     products,
     bundles,
     lookbooks,
+    posts,
     banners: normalizeBanners(parsed.banners ?? fresh.banners, fresh.banners),
     settings: {
       ...fresh.settings,
       ...parsedSettings,
       announcementText: parsedSettings.announcementText ?? fresh.settings.announcementText ?? '',
-      materialHighlight: parsedSettings.materialHighlight
-        ? { ...DEFAULT_MATERIAL_HIGHLIGHT, ...parsedSettings.materialHighlight }
-        : DEFAULT_MATERIAL_HIGHLIGHT,
+      materialHighlight,
     },
   };
 }
 
 class FazchStore {
   private state: DatabaseState;
+  private lastSyncedState: DatabaseState | null = null;
+  private lastRefreshAt = 0;
+  private initPromise: Promise<void> | null = null;
+  private persistQueue: Promise<void> = Promise.resolve();
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
 
   constructor() {
     this.state = this.loadInitialState();
     this.sweepExpiredOrders();
+  }
+
+  public isUsingSupabase(): boolean {
+    return Boolean(getSupabaseClient());
+  }
+
+  public async init(): Promise<void> {
+    if (!this.initPromise) {
+      this.initPromise = this.refresh(true);
+    }
+    return this.initPromise;
+  }
+
+  public async refresh(force = false): Promise<void> {
+    const client = getSupabaseClient();
+    if (!client) return;
+    if (!force && Date.now() - this.lastRefreshAt < 2000) return;
+
+    try {
+      const remote = await loadStateFromSupabase(client);
+      this.lastRefreshAt = Date.now();
+      if (remote) {
+        this.state = hydrateDatabaseState(remote);
+        this.lastSyncedState = structuredClone(this.state);
+        this.sweepExpiredOrders();
+      }
+    } catch (err) {
+      console.warn('[FAZCH][Supabase] refresh failed, continuing with local/memory state:', err);
+    }
   }
 
   private loadInitialState(): DatabaseState {
@@ -280,16 +344,31 @@ class FazchStore {
     return createFreshSeedState();
   }
 
-  public persist(): void {
+  public persist(): Promise<void> {
     try {
-      if (!STORE_PATH.startsWith(DATA_DIR + path.sep)) return;
-      if (!fs.existsSync(DATA_DIR)) {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
+      if (STORE_PATH.startsWith(DATA_DIR + path.sep)) {
+        if (!fs.existsSync(DATA_DIR)) {
+          fs.mkdirSync(DATA_DIR, { recursive: true });
+        }
+        fs.writeFileSync(STORE_PATH, JSON.stringify(this.state, null, 2), 'utf8');
       }
-      fs.writeFileSync(STORE_PATH, JSON.stringify(this.state, null, 2), 'utf8');
     } catch {
-      // Keep running in memory if filesystem is read-only
+      // Keep running in memory if filesystem is read-only (e.g. Vercel Serverless)
     }
+
+    const client = getSupabaseClient();
+    if (!client) return Promise.resolve();
+
+    const prevSnapshot = this.lastSyncedState ?? createFreshSeedState();
+    const nextSnapshot = structuredClone(this.state);
+    this.lastSyncedState = nextSnapshot;
+
+    this.persistQueue = this.persistQueue
+      .then(() => syncStateToSupabase(client, prevSnapshot, nextSnapshot))
+      .catch((err) => {
+        console.warn('[FAZCH][Supabase] sync failed:', err);
+      });
+    return this.persistQueue;
   }
 
   public getState(): DatabaseState {
