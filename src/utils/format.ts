@@ -5,7 +5,7 @@ import type {
   OccasionTag,
   Product,
   SiteSettings,
-} from '../types/fazch';
+} from '../types/fazch.js';
 
 /**
  * Formats integer IDR into exact FAZCH standard: "Rp 125.000" (R17.7).

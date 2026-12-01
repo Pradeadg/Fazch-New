@@ -1,4 +1,4 @@
-import type { ShippingArea, ShippingRate } from '../types/fazch';
+import type { ShippingArea, ShippingRate } from '../types/fazch.js';
 
 export interface ShippingProvider {
   searchAreas(query: string): Promise<ShippingArea[]>;

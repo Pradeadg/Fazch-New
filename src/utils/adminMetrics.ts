@@ -11,8 +11,8 @@ import type {
   FunnelMetrics,
   Order,
   Product,
-} from '../types/fazch';
-import { normalizeWhatsapp } from './format';
+} from '../types/fazch.js';
+import { normalizeWhatsapp } from './format.js';
 
 export interface AnalyticsEntry {
   event: string;

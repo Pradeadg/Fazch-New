@@ -17,9 +17,9 @@ import type {
   SiteSettings,
   SizeChart,
   UserAddress,
-} from '../types/fazch';
-import { createSeedSettings, DEFAULT_MATERIAL_HIGHLIGHT } from './seedData';
-import type { AnalyticsRecord, DatabaseState, StoredUser } from './store';
+} from '../types/fazch.js';
+import { createSeedSettings, DEFAULT_MATERIAL_HIGHLIGHT } from './seedData.js';
+import type { AnalyticsRecord, DatabaseState, StoredUser } from './store.js';
 
 export interface SupabaseConfig {
   url: string;
@@ -32,6 +32,12 @@ export function getSupabaseConfig(): SupabaseConfig | null {
   const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
   if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  } catch {
+    return null;
+  }
   if (serviceKey) return { url, key: serviceKey, isServiceRole: true };
   if (anonKey) return { url, key: anonKey, isServiceRole: false };
   return null;
@@ -45,14 +51,19 @@ export function getSupabaseClient(): SupabaseClient | null {
   if (!cfg) return null;
   const key = `${cfg.url}|${cfg.key}`;
   if (!cachedClient || cachedConfigKey !== key) {
-    cachedClient = createClient(cfg.url, cfg.key, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-      },
-    });
-    cachedConfigKey = key;
+    try {
+      cachedClient = createClient(cfg.url, cfg.key, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      });
+      cachedConfigKey = key;
+    } catch (err) {
+      console.warn('[FAZCH][Supabase] Failed to initialize client, falling back to local store:', err);
+      return null;
+    }
   }
   return cachedClient;
 }
@@ -412,7 +423,14 @@ export async function loadStateFromSupabase(client: SupabaseClient): Promise<Dat
     userId: row.user_id ?? null,
     customerName: row.customer_name,
     customerPhone: row.customer_phone,
-    shippingAddress: row.shipping_address,
+    shippingAddress: row.shipping_address ?? {
+      areaCode: row.area_code ?? '',
+      areaLabel: '',
+      city: '',
+      district: '',
+      postalCode: '',
+      streetAddress: '',
+    },
     courier: row.courier,
     service: row.service,
     estimatedArrival: row.estimated_arrival ?? '',

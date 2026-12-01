@@ -12,8 +12,8 @@ import {
   mergeLocalAndServerWishlist,
   normalizeWhatsapp,
   selectRecommendations,
-} from './src/utils/format';
-import { isBannerActiveInSlot, isPostPubliclyVisible } from './src/utils/adminMetrics';
+} from './src/utils/format.js';
+import { isBannerActiveInSlot, isPostPubliclyVisible } from './src/utils/adminMetrics.js';
 import {
   changePasswordSchema,
   checkoutFormSchema,
@@ -24,8 +24,8 @@ import {
   optionalVideoUrlSchema,
   registerSchema,
   trackOrderSchema,
-} from './src/utils/schemas';
-import { shippingProvider } from './src/server/shipping';
+} from './src/utils/schemas.js';
+import { shippingProvider } from './src/server/shipping.js';
 import {
   db,
   hashPassword,
@@ -36,8 +36,8 @@ import {
   verifyPassword,
   verifySessionToken,
   type SessionPayload,
-} from './src/server/store';
-import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, ValidatedCartItem } from './src/types/fazch';
+} from './src/server/store.js';
+import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, ValidatedCartItem } from './src/types/fazch.js';
 
 interface AuthedRequest extends Request {
   session?: SessionPayload;
@@ -223,13 +223,15 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     }
   });
 
-  try {
-    if (!fs.existsSync(UPLOADS_DIR)) {
-      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  if (!process.env.VERCEL) {
+    try {
+      if (!fs.existsSync(UPLOADS_DIR)) {
+        fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+      }
+      app.use('/uploads', express.static(UPLOADS_DIR));
+    } catch {
+      // Vercel serverless filesystem is read-only; /tmp or remote object storage is used instead
     }
-    app.use('/uploads', express.static(UPLOADS_DIR));
-  } catch {
-    // Vercel serverless filesystem is read-only; /tmp or remote object storage is used instead
   }
 
   // --- Public Storefront Bootstrap ---
@@ -2159,6 +2161,19 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       });
     }
   }
+
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+      res.status(400).json({ code: 'INVALID_JSON', message: 'Format JSON permintaan tidak valid.' });
+      return;
+    }
+    console.error(`[FAZCH][API Error] ${req.method} ${req.path}:`, err);
+    res.status(500).json({ code: 'INTERNAL_ERROR', message: 'Terjadi kesalahan internal server.' });
+  });
 
   return app;
 }

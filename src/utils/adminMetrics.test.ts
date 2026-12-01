@@ -5,8 +5,8 @@ import {
   computeAdminOverviewMetrics,
   isBannerActiveInSlot,
   isPostPubliclyVisible,
-} from './adminMetrics';
-import type { Banner, BlogPost, Order, Product } from '../types/fazch';
+} from './adminMetrics.js';
+import type { Banner, BlogPost, Order, Product } from '../types/fazch.js';
 
 function makeOrder(overrides: Partial<Order> & { id: string; orderNo: string }): Order {
   return {
