@@ -1,8 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react';
 
 interface RouterContextValue {
   pathname: string;
   search: string;
+  hash: string;
   searchParams: URLSearchParams;
   navigate: (to: string, options?: { replace?: boolean }) => void;
   setQueryParams: (updates: Record<string, string | null | undefined>, replace?: boolean) => void;
@@ -10,10 +11,35 @@ interface RouterContextValue {
 
 const RouterContext = createContext<RouterContextValue | null>(null);
 
+function scrollToTopInstant() {
+  if (typeof window === 'undefined') return;
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+}
+
+function scrollToHashOrTop(hash: string) {
+  if (typeof window === 'undefined') return;
+  if (hash && hash.length > 1) {
+    const id = decodeURIComponent(hash.slice(1));
+    window.requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      if (target) {
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+      } else {
+        scrollToTopInstant();
+      }
+    });
+    return;
+  }
+  scrollToTopInstant();
+  window.requestAnimationFrame(() => scrollToTopInstant());
+}
+
 export function RouterProvider({ children }: { children: React.ReactNode }) {
   const [locationState, setLocationState] = useState(() => ({
     pathname: typeof window !== 'undefined' ? window.location.pathname : '/',
     search: typeof window !== 'undefined' ? window.location.search : '',
+    hash: typeof window !== 'undefined' ? window.location.hash : '',
   }));
 
   useEffect(() => {
@@ -21,11 +47,17 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
       setLocationState({
         pathname: window.location.pathname,
         search: window.location.search,
+        hash: window.location.hash,
       });
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  // Scroll to top (or #hash target) strictly after React commits the new route DOM
+  useLayoutEffect(() => {
+    scrollToHashOrTop(locationState.hash);
+  }, [locationState.pathname, locationState.hash]);
 
   const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
     const url = new URL(to, window.location.origin);
@@ -34,9 +66,11 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
     } else {
       window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
     }
-    setLocationState({ pathname: url.pathname, search: url.search });
-    if (!url.hash) {
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    const sameRouteAndHash =
+      url.pathname === window.location.pathname && url.hash === window.location.hash;
+    setLocationState({ pathname: url.pathname, search: url.search, hash: url.hash });
+    if (sameRouteAndHash) {
+      scrollToHashOrTop(url.hash);
     }
   }, []);
 
@@ -51,7 +85,8 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
         }
       }
       const queryStr = next.toString();
-      const target = queryStr ? `${window.location.pathname}?${queryStr}` : window.location.pathname;
+      const hash = window.location.hash;
+      const target = `${window.location.pathname}${queryStr ? `?${queryStr}` : ''}${hash}`;
       if (replace) {
         window.history.replaceState({}, '', target);
       } else {
@@ -60,7 +95,11 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
       setLocationState({
         pathname: window.location.pathname,
         search: queryStr ? `?${queryStr}` : '',
+        hash,
       });
+      if ('hal' in updates) {
+        window.requestAnimationFrame(() => scrollToTopInstant());
+      }
     },
     []
   );
@@ -72,6 +111,7 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
       value={{
         pathname: locationState.pathname,
         search: locationState.search,
+        hash: locationState.hash,
         searchParams,
         navigate,
         setQueryParams,

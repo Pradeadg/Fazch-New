@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React from 'react';
 import { Heart, ShoppingCart } from 'lucide-react';
 import { Link, useRouter } from '../../context/RouterContext';
 import { useStore } from '../../context/StoreContext';
@@ -19,38 +19,16 @@ export function ProductCard({
   const wishlisted = isWishlisted(product.id);
   const totalStock = getProductAvailableStock(product);
   const soldOut = totalStock <= 0;
-
   const availableVariants = product.variants.filter((v) => v.stock - v.reserved > 0);
-  const uniqueColors = useMemo(
-    () =>
-      Array.from(new Map(product.variants.map((v) => [v.colorName, v.colorHex])).entries()).map(
-        ([name, hex]) => ({ name, hex })
-      ),
-    [product.variants]
-  );
-
-  const [selectedColor, setSelectedColor] = useState<string | null>(null);
-  const activeColorName = selectedColor ?? uniqueColors[0]?.name ?? '';
-
-  // Preview image matching the selected color if an alt matches, else primary studio image
-  const displayImage = useMemo(() => {
-    if (!selectedColor) return product.images[0];
-    const needle = selectedColor.toLowerCase();
-    const matched = product.images.find((img) => img.alt.toLowerCase().includes(needle));
-    if (matched) return matched;
-    const colorIdx = uniqueColors.findIndex((c) => c.name === selectedColor);
-    if (colorIdx > 0 && product.images[colorIdx]) return product.images[colorIdx];
-    return product.images[0];
-  }, [product.images, selectedColor, uniqueColors]);
+  const displayImage = product.images[0];
 
   const handleQuickAction = (intent: 'cart' | 'checkout', e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (soldOut) return;
 
-    // R3.5: If product has multiple variants, open variant picker pre-selected to active swatch color
     if (product.variants.length > 1) {
-      openVariantPicker(product, intent, activeColorName || undefined);
+      openVariantPicker(product, intent);
       return;
     }
 
@@ -64,8 +42,8 @@ export function ProductCard({
 
   return (
     <article className="group flex flex-col">
-      {/* Studio Portrait Media Frame (taller editorial 5:7 ratio, <= 200ms zoom) */}
-      <div className="relative aspect-[5/7] w-full rounded-2xl overflow-hidden bg-[#F5F5F5] border border-[#E1E1E1] mb-4 transition-all duration-200 ease-out group-hover:border-[#CACACA] group-hover:fazch-media-shadow">
+      {/* Studio Portrait Media Frame (clean Athora 5:7 ratio, <= 200ms zoom) */}
+      <div className="relative aspect-[5/7] w-full rounded-2xl overflow-hidden bg-[#F5F5F5] mb-4 transition-shadow duration-200 ease-out group-hover:fazch-media-shadow">
         <Link to={`/produk/${product.slug}`} className="block h-full w-full">
           <SafeImage
             src={displayImage?.url}
@@ -86,7 +64,7 @@ export function ProductCard({
             disabled={soldOut}
             onClick={(e) => handleQuickAction('cart', e)}
             aria-label={`Tambah ${product.name} ke keranjang`}
-            className="h-11 w-11 rounded-full bg-white/95 backdrop-blur-sm shadow-sm border border-[#E1E1E1] flex items-center justify-center text-[#1F1F1F] hover:bg-white hover:border-[#1F1F1F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer"
+            className="h-11 w-11 rounded-full bg-white/95 backdrop-blur-sm shadow-sm flex items-center justify-center text-[#1F1F1F] hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150 cursor-pointer"
           >
             <ShoppingCart className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
           </button>
@@ -100,7 +78,7 @@ export function ProductCard({
             }}
             aria-label={wishlisted ? `Hapus ${product.name} dari wishlist` : `Simpan ${product.name} ke wishlist`}
             aria-pressed={wishlisted}
-            className="h-11 w-11 rounded-full bg-white/95 backdrop-blur-sm shadow-sm border border-[#E1E1E1] flex items-center justify-center text-[#1F1F1F] hover:bg-white hover:border-[#1F1F1F] transition-colors duration-150 cursor-pointer"
+            className="h-11 w-11 rounded-full bg-white/95 backdrop-blur-sm shadow-sm flex items-center justify-center text-[#1F1F1F] hover:bg-white transition-colors duration-150 cursor-pointer"
           >
             <Heart
               className={`h-[18px] w-[18px] stroke-[1.75] ${wishlisted ? 'fill-[#1F1F1F] text-[#1F1F1F]' : ''}`}
@@ -111,7 +89,7 @@ export function ProductCard({
 
         {/* Sold Out Overlay (R3.7) */}
         {soldOut && (
-          <div className="absolute inset-x-3 bottom-3 bg-white/95 border border-[#E1E1E1] rounded-full py-2.5 text-center text-xs font-semibold uppercase tracking-[0.08em] text-[#403F3F]">
+          <div className="absolute inset-x-3 bottom-3 bg-white/95 rounded-full py-2.5 text-center text-xs font-semibold uppercase tracking-[0.08em] text-[#403F3F]">
             Habis
           </div>
         )}
@@ -130,7 +108,7 @@ export function ProductCard({
         )}
       </div>
 
-      {/* Centered Editorial Metadata with crisp typography scale contrast */}
+      {/* Centered Editorial Metadata */}
       <div className="flex flex-col items-center text-center flex-1 px-1.5 space-y-1">
         <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#707070] truncate max-w-full">
           {product.collectionLabel}
@@ -153,47 +131,6 @@ export function ProductCard({
             </span>
           )}
         </div>
-
-        {uniqueColors.length > 0 && (
-          <div className="pt-1.5 flex flex-col items-center gap-1">
-            <div
-              className="flex items-center justify-center gap-2"
-              role="group"
-              aria-label={`Pilih warna ${product.name}`}
-            >
-              {uniqueColors.slice(0, 4).map((c) => {
-                const isSelected = activeColorName === c.name;
-                return (
-                  <button
-                    key={c.name}
-                    type="button"
-                    title={c.name}
-                    aria-label={`Pilih warna ${c.name}`}
-                    aria-pressed={isSelected}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setSelectedColor(c.name);
-                    }}
-                    className={`h-7 w-7 rounded-full inline-flex items-center justify-center transition-transform duration-150 cursor-pointer ${
-                      isSelected
-                        ? 'ring-2 ring-[#1F1F1F] ring-offset-1 scale-105'
-                        : 'hover:scale-105'
-                    }`}
-                  >
-                    <span
-                      className="h-3.5 w-3.5 rounded-full border border-black/20"
-                      style={{ backgroundColor: c.hex }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-            {selectedColor && (
-              <span className="text-[11px] text-[#707070] leading-none pt-0.5">{selectedColor}</span>
-            )}
-          </div>
-        )}
       </div>
     </article>
   );

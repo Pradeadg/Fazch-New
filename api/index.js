@@ -1852,6 +1852,7 @@ async function loadStateFromSupabase(client) {
     email: row.email ?? "",
     fullName: row.full_name ?? "",
     phone: row.phone ?? "",
+    avatarUrl: row.avatar_url ?? null,
     role: row.role === "admin" ? "admin" : "user",
     passwordHash: row.password_hash ?? "",
     addresses: addressesByUser.get(row.id) ?? [],
@@ -2233,20 +2234,36 @@ async function syncStateToSupabase(client, prev, next) {
   const prevUserMap = new Map(prev.users.map((u) => [u.id, u]));
   const userDiff = diffById(prev.users, next.users, (u) => u.id);
   if (userDiff.upserts.length > 0) {
-    const { error } = await client.from("profiles").upsert(
-      userDiff.upserts.map((u) => ({
-        id: u.id,
-        email: u.email,
-        full_name: u.fullName,
-        phone: u.phone,
-        role: u.role,
-        password_hash: u.passwordHash,
-        cart_items: u.cartItems,
-        created_at: u.createdAt
-      })),
-      { onConflict: "id" }
-    );
-    logSupabaseError("profiles.upsert", error);
+    const profilePayload = userDiff.upserts.map((u) => ({
+      id: u.id,
+      email: u.email,
+      full_name: u.fullName,
+      phone: u.phone,
+      avatar_url: u.avatarUrl ?? null,
+      role: u.role,
+      password_hash: u.passwordHash,
+      cart_items: u.cartItems,
+      created_at: u.createdAt
+    }));
+    const { error } = await client.from("profiles").upsert(profilePayload, { onConflict: "id" });
+    if (error && error.message.toLowerCase().includes("avatar_url")) {
+      const { error: retryErr } = await client.from("profiles").upsert(
+        userDiff.upserts.map((u) => ({
+          id: u.id,
+          email: u.email,
+          full_name: u.fullName,
+          phone: u.phone,
+          role: u.role,
+          password_hash: u.passwordHash,
+          cart_items: u.cartItems,
+          created_at: u.createdAt
+        })),
+        { onConflict: "id" }
+      );
+      logSupabaseError("profiles.upsert", retryErr);
+    } else {
+      logSupabaseError("profiles.upsert", error);
+    }
     for (const user of userDiff.upserts) {
       const oldUser = prevUserMap.get(user.id);
       const addrDiff = diffById(oldUser?.addresses ?? [], user.addresses, (a) => a.id);
@@ -2331,6 +2348,42 @@ async function syncStateToSupabase(client, prev, next) {
     logSupabaseError("payment_events.upsert", error);
   }
 }
+var AVATAR_BUCKET = "avatars";
+async function uploadAvatarToSupabaseStorage(client, userId, fileName, buffer, mimeType) {
+  const { data: buckets } = await client.storage.listBuckets();
+  const hasBucket = Array.isArray(buckets) && buckets.some((b) => b.id === AVATAR_BUCKET || b.name === AVATAR_BUCKET);
+  if (!hasBucket) {
+    const { error: createErr } = await client.storage.createBucket(AVATAR_BUCKET, {
+      public: true,
+      fileSizeLimit: 5 * 1024 * 1024,
+      allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"]
+    });
+    if (createErr && !createErr.message.toLowerCase().includes("already exists")) {
+      throw new Error(`Supabase Storage bucket error: ${createErr.message}`);
+    }
+  }
+  const objectPath = `${userId}/${fileName}`;
+  const { error: uploadErr } = await client.storage.from(AVATAR_BUCKET).upload(objectPath, buffer, {
+    contentType: mimeType,
+    upsert: true,
+    cacheControl: "3600"
+  });
+  if (uploadErr) {
+    throw new Error(`Gagal mengunggah avatar ke Supabase Storage: ${uploadErr.message}`);
+  }
+  const { data } = client.storage.from(AVATAR_BUCKET).getPublicUrl(objectPath);
+  return data.publicUrl;
+}
+async function deleteAvatarFromSupabaseStorage(client, avatarUrl) {
+  if (!avatarUrl) return;
+  const marker = `/storage/v1/object/public/${AVATAR_BUCKET}/`;
+  const idx = avatarUrl.indexOf(marker);
+  if (idx === -1) return;
+  const objectPath = decodeURIComponent(avatarUrl.slice(idx + marker.length).split("?")[0]);
+  if (!objectPath) return;
+  const { error } = await client.storage.from(AVATAR_BUCKET).remove([objectPath]);
+  logSupabaseError("avatars.remove", error);
+}
 
 // src/server/store.ts
 var BUNDLED_DATA_DIR = path.resolve(process.cwd(), "data");
@@ -2338,6 +2391,7 @@ var BUNDLED_STORE_PATH = path.resolve(BUNDLED_DATA_DIR, "fazch-store.json");
 var WRITABLE_DATA_DIR = process.env.VERCEL ? path.resolve("/tmp", "fazch-data") : BUNDLED_DATA_DIR;
 var STORE_PATH = path.resolve(WRITABLE_DATA_DIR, "fazch-store.json");
 var UPLOADS_DIR = path.resolve(WRITABLE_DATA_DIR, "uploads");
+var AVATARS_DIR = path.resolve(UPLOADS_DIR, "avatars");
 var SESSION_SECRET = process.env.SESSION_SECRET || crypto2.randomBytes(32).toString("hex");
 function hashPassword(password) {
   const salt = crypto2.randomBytes(16).toString("hex");
@@ -2395,6 +2449,7 @@ function toPublicProfile(user) {
     email: user.email,
     fullName: user.fullName,
     phone: user.phone,
+    avatarUrl: user.avatarUrl ?? null,
     role: user.role,
     addresses: user.addresses
   };
@@ -2829,7 +2884,7 @@ async function createApp(options = {}) {
   const defaultJsonParser = express.json({ limit: "8mb" });
   const uploadJsonParser = express.json({ limit: "24mb" });
   app.use((req, res, next) => {
-    if (req.path === "/api/admin/upload") {
+    if (req.path === "/api/admin/upload" || req.path === "/api/auth/avatar") {
       uploadJsonParser(req, res, next);
       return;
     }
@@ -3490,6 +3545,115 @@ async function createApp(options = {}) {
     }
     user.fullName = parsed.data.fullName;
     user.phone = parsed.data.phone;
+    await db.persist();
+    res.json({ profile: toPublicProfile(user) });
+  });
+  app.post("/api/auth/avatar", requireAuth, async (req, res) => {
+    const schema = z2.object({
+      filename: z2.string().trim().min(1).max(160),
+      mimeType: z2.enum(["image/jpeg", "image/png", "image/webp"]),
+      dataBase64: z2.string().min(10)
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    if (!user) {
+      res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
+      return;
+    }
+    const cleanBase64 = parsed.data.dataBase64.replace(
+      /^data:image\/[a-zA-Z0-9+.-]+;base64,/,
+      ""
+    );
+    const buffer = Buffer.from(cleanBase64, "base64");
+    if (buffer.length === 0) {
+      res.status(400).json({ code: "EMPTY_FILE", message: "File gambar tidak boleh kosong." });
+      return;
+    }
+    const detected = detectMediaExtension(buffer, parsed.data.mimeType);
+    if (!detected || detected.mediaType !== "image") {
+      res.status(400).json({
+        code: "INVALID_MEDIA_BYTES",
+        message: "Format gambar harus JPEG, PNG, atau WebP yang valid."
+      });
+      return;
+    }
+    if (buffer.length > detected.maxBytes) {
+      res.status(400).json({
+        code: "FILE_TOO_LARGE",
+        message: "Ukuran foto profil maksimal 5 MB."
+      });
+      return;
+    }
+    const fileName = `avatar-${user.id}-${Date.now()}-${crypto3.randomUUID().slice(0, 6)}.${detected.ext}`;
+    const prevAvatarUrl = user.avatarUrl;
+    const supabaseClient = getSupabaseClient();
+    try {
+      if (supabaseClient) {
+        const publicUrl = await uploadAvatarToSupabaseStorage(
+          supabaseClient,
+          user.id,
+          fileName,
+          buffer,
+          parsed.data.mimeType
+        );
+        if (prevAvatarUrl && prevAvatarUrl !== publicUrl) {
+          await deleteAvatarFromSupabaseStorage(supabaseClient, prevAvatarUrl);
+        }
+        user.avatarUrl = publicUrl;
+      } else if (process.env.VERCEL) {
+        res.status(501).json({
+          code: "REMOTE_STORAGE_REQUIRED",
+          message: "Supabase Storage belum dikonfigurasi untuk unggah foto profil di Vercel."
+        });
+        return;
+      } else {
+        if (!fs2.existsSync(AVATARS_DIR)) {
+          fs2.mkdirSync(AVATARS_DIR, { recursive: true });
+        }
+        const dest = path2.resolve(AVATARS_DIR, fileName);
+        if (!dest.startsWith(AVATARS_DIR + path2.sep)) {
+          res.status(400).json({ code: "INVALID_PATH", message: "Lokasi file tidak valid." });
+          return;
+        }
+        fs2.writeFileSync(dest, buffer);
+        if (prevAvatarUrl && prevAvatarUrl.startsWith("/uploads/avatars/")) {
+          const prevFile = path2.resolve(AVATARS_DIR, path2.basename(prevAvatarUrl));
+          if (prevFile.startsWith(AVATARS_DIR + path2.sep) && fs2.existsSync(prevFile)) {
+            fs2.unlinkSync(prevFile);
+          }
+        }
+        user.avatarUrl = `/uploads/avatars/${fileName}`;
+      }
+      await db.persist();
+      res.status(201).json({ profile: toPublicProfile(user) });
+    } catch (err) {
+      res.status(500).json({
+        code: "AVATAR_UPLOAD_FAILED",
+        message: err instanceof Error ? err.message : "Gagal menyimpan foto profil."
+      });
+    }
+  });
+  app.delete("/api/auth/avatar", requireAuth, async (req, res) => {
+    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    if (!user) {
+      res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
+      return;
+    }
+    const prevAvatarUrl = user.avatarUrl;
+    const supabaseClient = getSupabaseClient();
+    if (supabaseClient && prevAvatarUrl) {
+      await deleteAvatarFromSupabaseStorage(supabaseClient, prevAvatarUrl);
+    } else if (!process.env.VERCEL && prevAvatarUrl && prevAvatarUrl.startsWith("/uploads/avatars/")) {
+      const prevFile = path2.resolve(AVATARS_DIR, path2.basename(prevAvatarUrl));
+      if (prevFile.startsWith(AVATARS_DIR + path2.sep) && fs2.existsSync(prevFile)) {
+        fs2.unlinkSync(prevFile);
+      }
+    }
+    user.avatarUrl = null;
     await db.persist();
     res.json({ profile: toPublicProfile(user) });
   });

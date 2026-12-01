@@ -120,10 +120,10 @@ export function TrackOrderPage() {
     <div className="max-w-4xl mx-auto px-4 md:px-8 py-10 md:py-14 space-y-10">
       <div className="space-y-1.5">
         <h1 className="font-display text-3xl md:text-[38px] md:leading-[44px] font-semibold text-[#1F1F1F]">
-          Track Order
+          Lacak Pesanan
         </h1>
         <p className="text-sm text-[#707070]">
-          Lacak paket pesanan yang sudah Anda order menggunakan nomor pesanan dan nomor WhatsApp — tanpa perlu login.
+          Lacak paket pesanan yang sudah Anda buat menggunakan nomor pesanan dan nomor WhatsApp — tanpa perlu login.
         </p>
       </div>
 
@@ -293,8 +293,8 @@ export function TrackOrderPage() {
 
             {/* Figma 2-Column Track History Timeline */}
             <div className="pt-4 border-t border-[#EEEEEE]">
-              <h3 className="font-display text-lg font-semibold text-[#1F1F1F]">Track History</h3>
-              <p className="text-xs text-[#707070] mb-6">Pantau perjalanan paket orderan kamu</p>
+              <h3 className="font-display text-lg font-semibold text-[#1F1F1F]">Riwayat Pengiriman</h3>
+              <p className="text-xs text-[#707070] mb-6">Pantau perjalanan paket pesanan kamu</p>
 
               <ol className="space-y-0">
                 {[...order.events].reverse().map((ev, i) => {

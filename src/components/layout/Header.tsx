@@ -51,6 +51,7 @@ export function Header() {
   const searchRef = useRef<HTMLInputElement>(null);
   const megaRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
+  const headerShellRef = useRef<HTMLDivElement>(null);
 
   // R7.4: Debounce search suggestions <= 300ms
   useEffect(() => {
@@ -73,12 +74,16 @@ export function Header() {
       if (accountRef.current && !accountRef.current.contains(target)) {
         setAccountMenuOpen(false);
       }
+      if (headerShellRef.current && !headerShellRef.current.contains(target)) {
+        setMobileMenuOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMegaOpen(false);
         setAccountMenuOpen(false);
         setSearchOpen(false);
+        setMobileMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -126,7 +131,7 @@ export function Header() {
   };
 
   return (
-    <div className="sticky top-0 z-40">
+    <div ref={headerShellRef} className="sticky top-0 z-40">
       {/* Thin #1F1F1F Announcement Bar (R1.1, D1) */}
       <div className="bg-[#1F1F1F] text-[#FAFAFA] border-b border-black/20">
         <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 h-8 flex items-center justify-center text-center">
@@ -170,7 +175,7 @@ export function Header() {
                 : 'border-transparent'
             }`}
           >
-            Home
+            Beranda
           </Link>
 
           <div
@@ -326,7 +331,7 @@ export function Header() {
                 : 'border-transparent'
             }`}
           >
-            About
+            Tentang Kami
           </Link>
 
           <Link
@@ -352,7 +357,7 @@ export function Header() {
           </Link>
         </nav>
 
-        {/* Right: Search, Account (with Figma dropdown), Wishlist, Cart with (N) */}
+        {/* Right: Search, Account (dropdown with Profile/Wishlist), Lacak Pesanan, Cart with (N) */}
         <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           <button
             type="button"
@@ -364,7 +369,7 @@ export function Header() {
             <Search className="h-[19px] w-[19px] stroke-[1.75]" aria-hidden="true" />
           </button>
 
-          {/* Account Icon + Figma-style Floating Dropdown when logged in */}
+          {/* Account Icon + Floating Dropdown when logged in */}
           <div ref={accountRef} className="relative hidden sm:block">
             {userProfile ? (
               <>
@@ -375,18 +380,39 @@ export function Header() {
                   onClick={() => setAccountMenuOpen((v) => !v)}
                   className="h-11 w-11 inline-flex items-center justify-center rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] transition-colors cursor-pointer"
                 >
-                  <User className="h-[19px] w-[19px] stroke-[1.75]" aria-hidden="true" />
+                  {userProfile.avatarUrl ? (
+                    <img
+                      src={userProfile.avatarUrl}
+                      alt={userProfile.fullName}
+                      className="h-7 w-7 rounded-full object-cover border border-[#E1E1E1]"
+                    />
+                  ) : (
+                    <User className="h-[19px] w-[19px] stroke-[1.75]" aria-hidden="true" />
+                  )}
                 </button>
                 {accountMenuOpen && (
                   <div
                     role="menu"
                     className="absolute right-0 top-full mt-3 w-64 bg-white border border-[#E1E1E1] rounded-2xl fazch-popover p-4 space-y-3"
                   >
-                    <div className="pb-3 border-b border-[#EEEEEE]">
-                      <p className="font-display text-sm font-semibold text-[#1F1F1F] truncate">
-                        Halo, {userProfile.fullName}
-                      </p>
-                      <p className="text-xs text-[#707070] truncate">{userProfile.email}</p>
+                    <div className="pb-3 border-b border-[#EEEEEE] flex items-center gap-3">
+                      {userProfile.avatarUrl ? (
+                        <img
+                          src={userProfile.avatarUrl}
+                          alt={userProfile.fullName}
+                          className="h-9 w-9 rounded-full object-cover border border-[#E1E1E1] shrink-0"
+                        />
+                      ) : (
+                        <span className="h-9 w-9 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold flex items-center justify-center shrink-0">
+                          {userProfile.fullName.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-display text-sm font-semibold text-[#1F1F1F] truncate">
+                          Halo, {userProfile.fullName}
+                        </p>
+                        <p className="text-xs text-[#707070] truncate">{userProfile.email}</p>
+                      </div>
                     </div>
                     <div className="space-y-0.5">
                       <Link
@@ -396,7 +422,7 @@ export function Header() {
                         className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm text-[#1F1F1F] hover:bg-[#F5F5F5]"
                       >
                         <User className="h-4 w-4 text-[#403F3F]" aria-hidden="true" />
-                        <span>Profile</span>
+                        <span>Profil</span>
                       </Link>
                       <Link
                         to="/akun?tab=password"
@@ -411,19 +437,17 @@ export function Header() {
                         to="/wishlist"
                         role="menuitem"
                         onClick={() => setAccountMenuOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm text-[#1F1F1F] hover:bg-[#F5F5F5]"
+                        className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm text-[#1F1F1F] hover:bg-[#F5F5F5]"
                       >
-                        <Heart className="h-4 w-4 text-[#403F3F]" aria-hidden="true" />
-                        <span>My Wishlist</span>
-                      </Link>
-                      <Link
-                        to="/lacak"
-                        role="menuitem"
-                        onClick={() => setAccountMenuOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm text-[#1F1F1F] hover:bg-[#F5F5F5]"
-                      >
-                        <Package className="h-4 w-4 text-[#403F3F]" aria-hidden="true" />
-                        <span>Track Order</span>
+                        <span className="inline-flex items-center gap-2.5">
+                          <Heart className="h-4 w-4 text-[#403F3F]" aria-hidden="true" />
+                          <span>Wishlist Saya</span>
+                        </span>
+                        {wishlist.length > 0 && (
+                          <span className="text-xs font-semibold text-[#707070] tabular-nums">
+                            {wishlist.length}
+                          </span>
+                        )}
                       </Link>
                     </div>
                     <button
@@ -452,16 +476,17 @@ export function Header() {
           </div>
 
           <Link
-            to="/wishlist"
-            ariaLabel={`Wishlist (${wishlist.length} item)`}
-            className="relative h-11 w-11 inline-flex items-center justify-center rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] transition-colors"
+            to="/lacak"
+            ariaLabel="Lacak Pesanan"
+            title="Lacak Pesanan"
+            className={`h-11 px-2.5 lg:px-3 inline-flex items-center justify-center gap-1.5 rounded-full transition-colors ${
+              pathname === '/lacak'
+                ? 'bg-[#F5F5F5] text-[#1F1F1F] font-semibold'
+                : 'text-[#1F1F1F] hover:bg-[#F5F5F5]'
+            }`}
           >
-            <Heart className="h-[19px] w-[19px] stroke-[1.75]" aria-hidden="true" />
-            {wishlist.length > 0 && (
-              <span className="absolute top-1.5 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-[10px] font-semibold flex items-center justify-center tabular-nums">
-                {wishlist.length}
-              </span>
-            )}
+            <Package className="h-[19px] w-[19px] stroke-[1.75]" aria-hidden="true" />
+            <span className="hidden lg:inline text-xs font-medium whitespace-nowrap">Lacak</span>
           </Link>
 
           <button
@@ -582,17 +607,18 @@ export function Header() {
           className="md:hidden border-t border-[#EEEEEE] bg-white px-4 py-4 space-y-1 max-h-[75vh] overflow-y-auto"
         >
           {[
-            { label: 'Home', to: '/' },
+            { label: 'Beranda', to: '/' },
             { label: 'Terlaris', to: '/katalog?urut=populer' },
             { label: 'Terbaru', to: '/katalog?urut=terbaru' },
             { label: 'Semua Koleksi', to: '/katalog' },
             { label: `Muslim Pria (${categoryCounts['muslim-pria'] ?? 0})`, to: '/katalog?kategori=muslim-pria' },
             { label: `Muslim Anak (${categoryCounts['muslim-anak'] ?? 0})`, to: '/katalog?kategori=muslim-anak' },
+            { label: 'Lacak Pesanan', to: '/lacak' },
+            { label: `Wishlist Saya (${wishlist.length})`, to: '/wishlist' },
             { label: 'Blog & Panduan', to: '/blog' },
-            { label: 'Track Order', to: '/lacak' },
-            { label: 'About', to: '/tentang' },
+            { label: 'Tentang Kami', to: '/tentang' },
             { label: 'Kontak Kami', to: '/kontak' },
-            { label: userProfile ? `Akun (${userProfile.fullName})` : 'Akun & Pesanan', to: '/akun' },
+            { label: userProfile ? `Profil (${userProfile.fullName})` : 'Masuk / Daftar Akun', to: '/akun' },
           ].map((item) => (
             <Link
               key={item.to}

@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { getSupabaseConfig } from './supabase.js';
-import { hydrateDatabaseState } from './store.js';
+import { db, hydrateDatabaseState } from './store.js';
 import { createApp } from '../../server.js';
 import handler from './vercelHandler.js';
 
@@ -165,5 +167,83 @@ test('Vercel serverless handler serves /api/bootstrap and 404 routes cleanly und
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (prevVercel !== undefined) process.env.VERCEL = prevVercel;
     else delete process.env.VERCEL;
+  }
+});
+
+test('POST and DELETE /api/auth/avatar validate magic bytes, max 5MB, and update profile avatarUrl', async () => {
+  const storeFile = path.resolve(process.cwd(), 'data', 'fazch-store.json');
+  const origStoreRaw = fs.existsSync(storeFile) ? fs.readFileSync(storeFile, 'utf8') : null;
+  const app = await createApp({ attachFrontend: false });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr !== 'string');
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    const regRes = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Avatar Tester',
+        email: `avatar-${Date.now()}@fazch.test`,
+        phone: '081234567899',
+        password: 'Password123!',
+      }),
+    });
+    assert.equal(regRes.status, 201);
+    const { token } = (await regRes.json()) as { token: string };
+
+    // Reject spoofed non-PNG bytes
+    const badRes = await fetch(`${base}/api/auth/avatar`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        filename: 'evil.png',
+        mimeType: 'image/png',
+        dataBase64: Buffer.from('not-a-png-file').toString('base64'),
+      }),
+    });
+    assert.equal(badRes.status, 400);
+
+    // Accept valid 1x1 PNG magic bytes
+    const validPng = Buffer.from(
+      '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
+      'hex'
+    );
+    const okRes = await fetch(`${base}/api/auth/avatar`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        filename: 'avatar.png',
+        mimeType: 'image/png',
+        dataBase64: `data:image/png;base64,${validPng.toString('base64')}`,
+      }),
+    });
+    assert.equal(okRes.status, 201);
+    const okJson = (await okRes.json()) as { profile: { avatarUrl: string | null } };
+    assert.ok(okJson.profile.avatarUrl && okJson.profile.avatarUrl.includes('avatar-'));
+
+    // Delete avatar
+    const delRes = await fetch(`${base}/api/auth/avatar`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(delRes.status, 200);
+    const delJson = (await delRes.json()) as { profile: { avatarUrl: string | null } };
+    assert.equal(delJson.profile.avatarUrl, null);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    db.getState().users = db.getState().users.filter((u) => !u.email.endsWith('@fazch.test'));
+    if (origStoreRaw !== null) {
+      fs.writeFileSync(storeFile, origStoreRaw, 'utf8');
+    }
   }
 });

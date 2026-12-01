@@ -3,7 +3,7 @@ import { ArrowLeft, Lock } from 'lucide-react';
 import { Link } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import type { AnalyticsPeriod, Banner, Bundle, LookbookItem, OrderStatus, Product } from '../types/fazch';
-import { Button, Skeleton } from '../components/ui/Primitives';
+import { Button, PasswordInput, Skeleton } from '../components/ui/Primitives';
 import type { AdminOverviewData, AdminView } from '../components/admin/adminTypes';
 import { AdminShell } from '../components/admin/AdminShell';
 import { AdminOverview } from '../components/admin/AdminOverview';
@@ -154,15 +154,15 @@ export function AdminPage() {
               <label htmlFor="admin-pass" className="block text-sm font-medium text-[#1F1F1F] mb-1.5">
                 {needsSetup ? 'Kata Sandi Admin Baru' : 'Kata Sandi Admin'}
               </label>
-              <input
+              <PasswordInput
                 id="admin-pass"
-                type="password"
                 required
                 minLength={needsSetup ? 8 : 1}
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
                 placeholder="Minimal 8 karakter"
-                className="w-full h-11 px-3.5 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                toggleLabel="kata sandi admin"
+                inputClassName="w-full h-11 pl-3.5 pr-12 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
               />
             </div>
             {authError && (

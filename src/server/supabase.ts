@@ -484,6 +484,7 @@ export async function loadStateFromSupabase(client: SupabaseClient): Promise<Dat
     email: row.email ?? '',
     fullName: row.full_name ?? '',
     phone: row.phone ?? '',
+    avatarUrl: row.avatar_url ?? null,
     role: row.role === 'admin' ? 'admin' : 'user',
     passwordHash: row.password_hash ?? '',
     addresses: addressesByUser.get(row.id) ?? [],
@@ -912,20 +913,37 @@ export async function syncStateToSupabase(
   const prevUserMap = new Map(prev.users.map((u) => [u.id, u]));
   const userDiff = diffById(prev.users, next.users, (u) => u.id);
   if (userDiff.upserts.length > 0) {
-    const { error } = await client.from('profiles').upsert(
-      userDiff.upserts.map((u) => ({
-        id: u.id,
-        email: u.email,
-        full_name: u.fullName,
-        phone: u.phone,
-        role: u.role,
-        password_hash: u.passwordHash,
-        cart_items: u.cartItems,
-        created_at: u.createdAt,
-      })),
-      { onConflict: 'id' }
-    );
-    logSupabaseError('profiles.upsert', error);
+    const profilePayload = userDiff.upserts.map((u) => ({
+      id: u.id,
+      email: u.email,
+      full_name: u.fullName,
+      phone: u.phone,
+      avatar_url: u.avatarUrl ?? null,
+      role: u.role,
+      password_hash: u.passwordHash,
+      cart_items: u.cartItems,
+      created_at: u.createdAt,
+    }));
+    const { error } = await client.from('profiles').upsert(profilePayload, { onConflict: 'id' });
+    if (error && error.message.toLowerCase().includes('avatar_url')) {
+      // Fallback if 20261202_avatars_storage.sql migration hasn't been applied yet
+      const { error: retryErr } = await client.from('profiles').upsert(
+        userDiff.upserts.map((u) => ({
+          id: u.id,
+          email: u.email,
+          full_name: u.fullName,
+          phone: u.phone,
+          role: u.role,
+          password_hash: u.passwordHash,
+          cart_items: u.cartItems,
+          created_at: u.createdAt,
+        })),
+        { onConflict: 'id' }
+      );
+      logSupabaseError('profiles.upsert', retryErr);
+    } else {
+      logSupabaseError('profiles.upsert', error);
+    }
 
     for (const user of userDiff.upserts) {
       const oldUser = prevUserMap.get(user.id);
@@ -1024,4 +1042,55 @@ export async function syncStateToSupabase(
     );
     logSupabaseError('payment_events.upsert', error);
   }
+}
+
+const AVATAR_BUCKET = 'avatars';
+
+export async function uploadAvatarToSupabaseStorage(
+  client: SupabaseClient,
+  userId: string,
+  fileName: string,
+  buffer: Buffer,
+  mimeType: string
+): Promise<string> {
+  // Ensure `avatars` bucket exists when using service role key
+  const { data: buckets } = await client.storage.listBuckets();
+  const hasBucket = Array.isArray(buckets) && buckets.some((b) => b.id === AVATAR_BUCKET || b.name === AVATAR_BUCKET);
+  if (!hasBucket) {
+    const { error: createErr } = await client.storage.createBucket(AVATAR_BUCKET, {
+      public: true,
+      fileSizeLimit: 5 * 1024 * 1024,
+      allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    });
+    if (createErr && !createErr.message.toLowerCase().includes('already exists')) {
+      throw new Error(`Supabase Storage bucket error: ${createErr.message}`);
+    }
+  }
+
+  const objectPath = `${userId}/${fileName}`;
+  const { error: uploadErr } = await client.storage.from(AVATAR_BUCKET).upload(objectPath, buffer, {
+    contentType: mimeType,
+    upsert: true,
+    cacheControl: '3600',
+  });
+  if (uploadErr) {
+    throw new Error(`Gagal mengunggah avatar ke Supabase Storage: ${uploadErr.message}`);
+  }
+
+  const { data } = client.storage.from(AVATAR_BUCKET).getPublicUrl(objectPath);
+  return data.publicUrl;
+}
+
+export async function deleteAvatarFromSupabaseStorage(
+  client: SupabaseClient,
+  avatarUrl: string | null | undefined
+): Promise<void> {
+  if (!avatarUrl) return;
+  const marker = `/storage/v1/object/public/${AVATAR_BUCKET}/`;
+  const idx = avatarUrl.indexOf(marker);
+  if (idx === -1) return;
+  const objectPath = decodeURIComponent(avatarUrl.slice(idx + marker.length).split('?')[0]);
+  if (!objectPath) return;
+  const { error } = await client.storage.from(AVATAR_BUCKET).remove([objectPath]);
+  logSupabaseError('avatars.remove', error);
 }

@@ -1,6 +1,72 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Film, Loader2, Pause, Play, RefreshCw, Shirt, WifiOff, X } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, Film, Loader2, Pause, Play, RefreshCw, Shirt, WifiOff, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { ToastMessage } from '../../context/StoreContext';
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export function useFocusTrap(
+  active: boolean,
+  containerRef: React.RefObject<HTMLElement | null>,
+  onEscape?: () => void
+) {
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
+
+  useEffect(() => {
+    if (!active) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+
+    const focusTimer = window.setTimeout(() => {
+      const root = containerRef.current;
+      if (!root) return;
+      const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+        (el) => el.offsetParent !== null || el === document.activeElement
+      );
+      if (focusables.length > 0) {
+        focusables[0].focus();
+      } else {
+        root.focus();
+      }
+    }, 15);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && onEscapeRef.current) {
+        e.stopPropagation();
+        onEscapeRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const root = containerRef.current;
+      if (!root) return;
+      const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+        (el) => el.offsetParent !== null
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || !root.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !root.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onKeyDown);
+      if (prevFocused && typeof prevFocused.focus === 'function') {
+        prevFocused.focus();
+      }
+    };
+  }, [active, containerRef]);
+}
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -360,43 +426,126 @@ export function Modal({
   children: React.ReactNode;
   maxWidthClass?: string;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(open, panelRef, onClose);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto bg-white rounded-2xl fazch-popover border border-[#E1E1E1]`}
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 px-6 py-4 bg-white border-b border-[#E1E1E1]">
-          <h2 className="font-display text-xl font-semibold text-[#1F1F1F]">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={`Tutup ${title}`}
-            className="h-11 w-11 -mr-2 inline-flex items-center justify-center rounded-full text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            ref={panelRef}
+            tabIndex={-1}
+            initial={{ opacity: 0, scale: 0.98, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98, y: 8 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto bg-white rounded-2xl fazch-popover border border-[#E1E1E1] focus:outline-none`}
           >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-4 px-6 py-4 bg-white border-b border-[#E1E1E1]">
+              <h2 className="font-display text-xl font-semibold text-[#1F1F1F]">{title}</h2>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={`Tutup ${title}`}
+                className="h-11 w-11 -mr-2 inline-flex items-center justify-center rounded-full text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="p-6">{children}</div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  title,
+  description,
+  confirmLabel = 'Hapus',
+  cancelLabel = 'Batal',
+  variant = 'danger',
+  loading = false,
+  onConfirm,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  variant?: 'primary' | 'danger';
+  loading?: boolean;
+  onConfirm: () => void | Promise<void>;
+  onClose: () => void;
+}) {
+  return (
+    <Modal open={open} onClose={onClose} title={title} maxWidthClass="max-w-md">
+      <div className="space-y-5">
+        <p className="text-sm text-[#4B4B4B] leading-relaxed">{description}</p>
+        <div className="flex flex-wrap justify-end gap-2.5">
+          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={loading}>
+            {cancelLabel}
+          </Button>
+          <Button
+            type="button"
+            variant={variant}
+            size="sm"
+            loading={loading}
+            onClick={() => void onConfirm()}
+          >
+            {confirmLabel}
+          </Button>
         </div>
-        <div className="p-6">{children}</div>
       </div>
+    </Modal>
+  );
+}
+
+export interface PasswordInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> {
+  toggleLabel?: string;
+  inputClassName?: string;
+}
+
+export function PasswordInput({
+  toggleLabel = 'kata sandi',
+  inputClassName = 'w-full h-11 pl-4 pr-12 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm text-[#1F1F1F]',
+  className = '',
+  ...rest
+}: PasswordInputProps) {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className={`relative ${className}`}>
+      <input
+        type={visible ? 'text' : 'password'}
+        className={inputClassName}
+        {...rest}
+      />
+      <button
+        type="button"
+        aria-label={visible ? `Sembunyikan ${toggleLabel}` : `Tampilkan ${toggleLabel}`}
+        aria-pressed={visible}
+        onClick={() => setVisible((v) => !v)}
+        className="h-11 w-11 rounded-full inline-flex items-center justify-center text-[#707070] hover:text-[#1F1F1F] absolute right-0 top-1/2 -translate-y-1/2 cursor-pointer"
+      >
+        {visible ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+      </button>
     </div>
   );
 }
@@ -448,31 +597,37 @@ export function ToastViewport({
       aria-atomic="true"
       className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"
     >
-      {toasts.map((t) => {
-        const bg =
-          t.tone === 'error'
-            ? 'bg-[#C62828] text-white'
-            : t.tone === 'success'
-              ? 'bg-[#1F1F1F] text-[#FAFAFA]'
-              : 'bg-[#403F3F] text-[#FAFAFA]';
-        return (
-          <div
-            key={t.id}
-            role="status"
-            className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-medium fazch-popover ${bg}`}
-          >
-            <span>{t.text}</span>
-            <button
-              type="button"
-              onClick={() => onDismiss(t.id)}
-              aria-label="Tutup notifikasi"
-              className="p-1 rounded-full hover:bg-white/15 cursor-pointer shrink-0"
+      <AnimatePresence initial={false}>
+        {toasts.map((t) => {
+          const bg =
+            t.tone === 'error'
+              ? 'bg-[#C62828] text-white'
+              : t.tone === 'success'
+                ? 'bg-[#1F1F1F] text-[#FAFAFA]'
+                : 'bg-[#403F3F] text-[#FAFAFA]';
+          return (
+            <motion.div
+              key={t.id}
+              role="status"
+              initial={{ opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-medium fazch-popover ${bg}`}
             >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        );
-      })}
+              <span>{t.text}</span>
+              <button
+                type="button"
+                onClick={() => onDismiss(t.id)}
+                aria-label="Tutup notifikasi"
+                className="p-1 rounded-full hover:bg-white/15 cursor-pointer shrink-0"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
     </div>
   );
 }

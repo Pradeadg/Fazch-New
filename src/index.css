@@ -43,7 +43,6 @@
     font-family: var(--font-body);
     color: var(--text-primary);
     background-color: var(--surface-canvas);
-    scroll-behavior: smooth;
   }
 
   h1, h2, h3, h4, .font-display {
