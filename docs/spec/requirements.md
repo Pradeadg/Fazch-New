@@ -23,10 +23,10 @@
 ## R1 — Navigasi, Announcement Bar & Hero Home [MUST]
 **User story:** Sebagai pengunjung, saya ingin langsung paham FAZCH menjual apa, melihat promo/ongkir gratis aktif, dan bisa menuju koleksi dengan cepat.
 
-1. WHEN halaman Home dimuat THEN sistem SHALL menampilkan Announcement Bar tipis (`#1F1F1F`) di atas header yang membaca teks pengumuman dinamis dari `site_settings` (`announcement_text`) atau otomatis dari ambang free ongkir aktif (`D1`), diikuti header (logo, Home, Mega Menu *Belanja*, About, Kontak Kami, Blog, search, wishlist, cart dengan badge jumlah, akun) dan hero editorial dengan headline, subheadline, gambar, serta CTA utama (mis. "Belanja Sekarang").
+1. WHEN halaman Home dimuat THEN sistem SHALL menampilkan Announcement Bar tipis (`#1F1F1F`) di atas header yang membaca teks pengumuman dinamis dari `site_settings` (`announcement_text`) atau otomatis dari ambang free ongkir aktif (`D1`), diikuti header (logo, Beranda, Mega Menu *Belanja*, Tentang Kami, Kontak Kami, Blog, search, **Lacak Pesanan**, akun, dan cart dengan badge jumlah; ikon Wishlist di header diganti dengan tautan/ikon **Lacak Pesanan**, sementara Wishlist tetap tersedia di menu Akun) serta hero editorial dengan headline, subheadline, gambar/video dominan, dan CTA utama saja (tanpa tombol "Lacak Pesanan" di dalam hero, serta scrim minimal `≤ 15%` atau scrim sudut teks halus agar fotografi busana tetap tajam).
 2. WHEN pengunjung membuka Mega Menu *Belanja* THEN sistem SHALL menampilkan tautan kurasi (*Terlaris*, *Terbaru*, *Semua Produk*, *Muslim Pria*, *Muslim Anak*, *Koleksi per Momen*) beserta 2 kartu pratinjau produk unggulan secara dinamis.
 3. WHEN pengunjung menekan CTA hero THEN sistem SHALL membawa ke URL tujuan hero (default halaman katalog semua produk).
-4. WHILE viewport ≤ 768px THEN sistem SHALL mengganti nav tengah dengan menu hamburger (berisi navigasi utama & kategori); cart, search, dan wishlist tetap terlihat dengan area sentuh ≥ 44×44 px.
+4. WHILE viewport ≤ 768px THEN sistem SHALL mengganti nav tengah dengan menu hamburger (berisi navigasi utama, kategori, & Lacak Pesanan) yang dapat ditutup dengan `Escape` atau klik backdrop; cart, search, dan Lacak Pesanan tetap terlihat dengan area sentuh ≥ 44×44 px.
 5. WHEN data slot hero (`banners` dengan `slot = 'hero'`) tersedia dan aktif THEN Home SHALL merender slide hero dari database secara dinamis (termasuk dukungan multi-slide & pause saat hover/focus) tanpa memerlukan perubahan kode.
 6. WHEN banner hero memiliki `videoUrl` opsional (MP4/WebM) THEN sistem SHALL merender video latar `<video>` bisu (`muted`, `loop`, `playsInline`, `preload="metadata"`) dengan `imageUrl` sebagai poster/fallback wajib (`R20.4` LCP), menghormati `prefers-reduced-motion` (tidak autoplay saat reduced motion aktif), menyediakan tombol Play/Pause aksesibel (`≥ 44×44 px`, `aria-label`), dan fallback bersih ke `SafeImage` bila gagal muat.
 
@@ -41,15 +41,15 @@
 6. WHERE kategori "Couple Ayah & Anak" diaktifkan di admin THEN sistem SHALL menampilkan kartu ketiga. [COULD]
 7. WHEN admin memperbarui gambar, `videoUrl` opsional, atau metadata pada `categories` atau `banners` dengan `slot = 'category_tile'` THEN sistem SHALL memperbarui media kartu kategori di Home (mendukung showcase video `muted`/`loop`/`playsInline` dengan poster `imageUrl` dan kontrol Play/Pause aksesibel `≥ 44×44 px`) tanpa perubahan kode.
 
-## R3 — Product Card: Interaksi Swatch, Cart, Quick Checkout, Wishlist [MUST]
-**User story:** Sebagai pembeli, saya ingin mencoba pilihan warna langsung di kartu produk, menyimpan, atau membeli produk dari daftar produk.
+## R3 — Product Card: Tampilan Bersih, Cart, Quick Checkout, Wishlist [MUST]
+**User story:** Sebagai pembeli, saya ingin melihat kartu produk yang bersih serta menyimpan atau membeli produk dengan cepat, lalu memilih warna dan ukuran di PDP atau pemilih varian.
 
-1. Setiap product card SHALL menampilkan gambar studio berasio seragam, label koleksi, nama, harga (format `Rp 125.000`), swatch warna produk interaktif (jika ada), ikon keranjang, dan ikon hati (wishlist).
-2. WHEN pengguna menekan dot swatch warna pada `ProductCard` THEN sistem SHALL memperbarui pratinjau/pilihan warna aktif pada kartu dan membawa pilihan warna tersebut saat membuka pemilih varian atau quick checkout.
+1. Setiap product card SHALL menampilkan gambar studio berasio seragam (`aspect-[5/7]`), label koleksi, nama, harga (format `Rp 125.000`), ikon keranjang, dan ikon hati (wishlist), tanpa dot swatch warna di kartu (`ProductCard` tetap bersih; pemilihan warna dilakukan di PDP atau `VariantPickerModal`).
+2. WHEN ikon keranjang atau tombol Checkout ditekan pada `ProductCard` dengan banyak varian THEN `VariantPickerModal` SHALL membuka pemilih warna + ukuran beserta akses ke **Panduan Ukuran**.
 3. WHEN kursor berada di atas card (perangkat hover) THEN sistem SHALL menampilkan tombol popup hitam "Checkout".
 4. WHERE perangkat touch THEN tombol aksi SHALL selalu terlihat dalam bentuk ikon (tanpa hover).
 5. WHEN ikon hati ditekan THEN sistem SHALL menambah/menghapus produk dari wishlist, mengubah ikon (outline ↔ terisi), dan menampilkan toast singkat tanpa reload halaman.
-6. WHEN ikon keranjang atau tombol Checkout ditekan pada produk dengan banyak varian THEN sistem SHALL membuka pemilih varian (warna + ukuran) sebelum menambahkan.
+6. Halaman Wishlist (`WishlistPage`) SHALL memakai komponen `ProductCard` yang sama secara konsisten.
 7. WHEN stok semua varian = 0 THEN card SHALL menampilkan label "Habis" dan menonaktifkan tombol beli.
 8. Area sentuh setiap ikon SHALL ≥ 44×44 px.
 
@@ -68,7 +68,7 @@
 
 1. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Value & Material Craftsmanship** (2 kolom editorial: visual studio + keunggulan bahan/jahitan yang dikelola dari `site_settings.materialHighlight`, tanpa teks placeholder). [MUST]
 2. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Koleksi per Momen** dengan tab filter (`Harian`, `Shalat & Kajian`, `Formal / Hari Raya`, `Ayah & Anak`) berdasarkan tag `Product.occasions` tanpa full page reload. [MUST]
-3. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Bundle Ayah & Anak / Paket Hemat** yang memungkinkan pembeli memilih varian warna/ukuran tiap item dalam paket, melihat harga normal vs harga paket serta nominal hemat (`Rp`), dan menambahkan seluruh item paket ke keranjang dalam 1 klik dengan perhitungan ulang diskon di server (`R19.6`). [MUST]
+3. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Bundle Ayah & Anak / Paket Hemat** bergaya editorial Athora (judul terpusat ringkas + banner editorial lebar penuh dengan ringkasan harga hemat) yang membuka modal/drawer konfigurasi cepat untuk memilih warna & ukuran tiap item (dilengkapi **Panduan Ukuran**) dan menambahkan seluruh item paket ke keranjang dalam 1 klik dengan perhitungan ulang diskon di server (`R19.6`). [MUST]
 4. WHEN Home dimuat THEN sistem SHALL menampilkan blok **Lookbook ("Shop the Look")** berisi 3–4 entri editorial terkurasi (mendukung `imageUrl` poster wajib + `videoUrl` MP4/WebM opsional dengan autoplay patuh `prefers-reduced-motion` & kontrol Play/Pause `≥ 44×44 px`); WHEN kartu look ditekan THEN sistem SHALL membuka drawer/modal monokrom "Shop the Look" berisi pratinjau media editorial dan daftar produk yang di-tag pada look tersebut lengkap dengan pemilih varian langsung & tombol Tambah ke Keranjang / Beli Langsung. [MUST]
 5. WHEN PDP dibuka THEN sistem SHALL menampilkan "Produk Terkait" (sekategori, bukan produk yang sedang dibuka). [MUST]
 6. WHEN produk di keranjang THEN rekomendasi di PDP/Home SHALL tidak memprioritaskan produk yang sama. [SHOULD]
@@ -93,7 +93,7 @@
 5. WHEN hasil kosong THEN sistem SHALL menampilkan empty state dengan tombol "Hapus Filter" dan saran kategori (EC-1).
 
 ## R8 — Product Detail Page (PDP) [MUST]
-1. PDP SHALL menampilkan galeri gambar, nama, harga (serta `compare_price` coret bila ada), rating & jumlah ulasan (bila ada ulasan nyata), pilihan warna (swatch), pilihan ukuran (S M L XL, atau ukuran anak), deskripsi, detail bahan (`material`) & perawatan (`care`), serta tombol "Beli Langsung" dan "Keranjang".
+1. PDP SHALL menampilkan galeri gambar, nama, harga (serta `compare_price` coret bila ada), rating & jumlah ulasan (bila ada ulasan nyata), pilihan warna (swatch yang otomatis mengganti foto galeri aktif sesuai warna terpilih), pilihan ukuran (S M L XL, atau ukuran anak), deskripsi, detail bahan (`material`) & perawatan (`care`), serta tombol "Beli Langsung" dan "Keranjang".
 2. "Beli Langsung" SHALL dominan secara visual (tombol hitam penuh); "Keranjang" sekunder.
 3. WHEN ukuran/warna belum dipilih dan tombol ditekan THEN sistem SHALL menandai pilihan yang kurang (inline error) tanpa menutup halaman.
 4. WHEN varian stok = 0 THEN sistem SHALL menampilkan ukuran itu nonaktif/tercoret.
@@ -123,7 +123,7 @@
 **User story:** Sebagai pembeli, saya ingin menyelesaikan pesanan tanpa membuat akun.
 
 1. WHEN "Bayar Sekarang" ditekan THEN sistem SHALL membuka checkout dalam mode tamu; sistem SHALL NOT mewajibkan registrasi/password.
-2. Checkout SHALL memuat: Order Summary, Detail Informasi (nama, nomor WhatsApp, alamat), Pilih Metode Pengiriman, Metode Pembayaran, dan tombol "Order Sekarang".
+2. Checkout SHALL memuat: Ringkasan Pesanan, Detail Informasi (nama, nomor WhatsApp, alamat), Pilih Metode Pengiriman, Metode Pembayaran (disertai panduan singkat alur bayar QRIS / Virtual Account / e-wallet), dan tombol "Pesan Sekarang".
 3. Form alamat SHALL memakai **satu kolom pencarian** (kelurahan/kecamatan/kota/kode pos) + satu kolom alamat lengkap; total input utama ≤ 4 (nama, WA, area, alamat lengkap).
 4. WHEN pengguna memilih area THEN sistem SHALL mengisi kota, kecamatan, kode pos otomatis dan menghitung ulang ongkir.
 5. Opsi pengiriman SHALL menampilkan nama kurir/layanan, tarif, dan estimasi tiba (tanggal, bukan hanya "2–3 hari").
@@ -167,12 +167,13 @@
 6. WHERE kebijakan tukar ukuran aktif THEN tombol "Ajukan Tukar Ukuran" SHALL muncul selama jendela klaim berlaku setelah status Sampai Tujuan. [SHOULD]
 
 ## R14 — Akun (Opsional) [SHOULD]
-1. Pengguna SHALL dapat mendaftar/login (email+password atau magic link) sebagai opsi, bukan syarat checkout.
-2. Menu akun SHALL mencakup Profile, Ubah Kata Sandi, My Wishlist, Track Order, Keluar.
-3. Profile SHALL memuat nama, email, nomor telepon, dan alamat (CRUD).
+1. Pengguna SHALL dapat mendaftar/login (email+password) sebagai opsi, bukan syarat checkout; seluruh input kata sandi (Masuk, Daftar, Ubah Kata Sandi, Simpan Akun Pembayaran, Login Admin) SHALL menyediakan tombol tampil/sembunyikan kata sandi (`≥ 44×44 px`).
+2. Menu akun SHALL mencakup **Profil**, **Ubah Kata Sandi**, **Pesanan Saya**, **Wishlist Saya**, dan **Keluar** (Lacak Pesanan diakses lewat navigasi utama `/lacak`, bukan menu di Profil).
+3. Profil SHALL memuat foto avatar (unggah/ubah/hapus gambar JPEG/PNG/WebP maks. 5 MB ke Supabase Storage bucket `avatars` dengan fallback lokal di mode dev), nama, email, nomor telepon, dan alamat (CRUD dengan konfirmasi sebelum hapus alamat).
 4. Ubah Kata Sandi SHALL meminta password lama, baru, dan konfirmasi; validasi inline.
 5. WHEN login THEN sistem SHALL menggabungkan (merge) keranjang & wishlist lokal dengan data akun tanpa duplikasi.
 6. WHEN pengguna selesai checkout sebagai tamu THEN sistem SHALL menawarkan "Simpan riwayat pesanan" (satu kali, dapat dilewati, tanpa memblokir). [COULD]
+7. WHEN memuat riwayat pesanan akun THEN sistem SHALL menampilkan skeleton loading dan pesan error beserta tombol "Coba Lagi" bila permintaan gagal.
 
 ## R15 — Wishlist [MUST]
 1. Halaman My Wishlist SHALL menampilkan produk tersimpan dengan tombol pindah ke keranjang dan hapus.
@@ -192,7 +193,7 @@
 | EC-7 | Stok berubah saat checkout | Pesan per item, opsi hapus/kurangi qty |
 | EC-8 | Area di luar jangkauan kurir | Tawarkan layanan alternatif, tanpa memblokir |
 
-Setiap layar/modal SHALL memiliki jalur keluar (tutup, kembali, atau batal).
+Setiap layar/modal SHALL memiliki jalur keluar (tutup, kembali, atau batal), fokus keyboard terperangkap di dalam dialog/drawer (focus trap + kembalikan fokus saat ditutup), serta dialog konfirmasi sebelum aksi destruktif (hapus alamat, hapus data tersimpan di perangkat, dan hapus data di Admin).
 
 ## R17 — Konten Kepercayaan, About, Kontak, FAQ [MUST]
 1. Trust band ("Kami Membangun Produk Yang Terpercaya": Check Ekspedisi, Dikirim dalam 24 Jam, Amanah) SHALL tampil di halaman utama; untuk halaman lain boleh disingkat agar tidak berulang berlebihan.
@@ -248,13 +249,13 @@ Setiap layar/modal SHALL memiliki jalur keluar (tutup, kembali, atau batal).
 3. Gambar SHALL memakai `next/image` (atau komponen `SafeImage` responsif dengan `loading="lazy"` & ukuran eksplisit) dan `alt` bermakna.
 4. Target Core Web Vitals (mobile, 4G): LCP ≤ 2,5 s, CLS ≤ 0,1, INP ≤ 200 ms pada Home & PDP.
 5. Seluruh status dinamis (error, toast, timer) SHALL diumumkan via `aria-live`.
-6. Seluruh teks UI dalam Bahasa Indonesia yang konsisten.
-7. Seluruh halaman storefront (Home, Katalog, PDP, Cart, Checkout, Track Order, Blog, About, Kontak, 404) SHALL mematuhi palet monokrom editorial pada `design.md §2` (`#1F1F1F` primary/action, skala `#403F3F`–`#F5F5F5`, warna status `#2E7D5B`/`#B26A00`/`#C62828`, dan swatch produk `#96734F`/`#7054F1`/`#58BD7F`/`#F46A6C` khusus varian produk), tipografi **Urbanist** + **DM Sans**, skala spacing `4..80`, dan radius `0 / 8 / 16 / pill`.
-8. Seluruh transisi dan mikro-interaksi UI SHALL berdurasi ≤ 200 ms dan menghormati `prefers-reduced-motion: reduce`.
+6. Seluruh teks UI dalam Bahasa Indonesia yang konsisten (termasuk `Beranda`, `Tentang Kami`, `Lihat Semua`, `Simpan`, `Ringkasan Pesanan`, `Riwayat Pengiriman`, `Ulasan`, `Profil`, `Wishlist Saya`, `Lacak Pesanan`).
+7. Seluruh halaman storefront (Home, Katalog, PDP, Cart, Checkout, Track Order, Blog, About, Kontak, 404) SHALL mematuhi palet monokrom editorial pada `design.md §2` (`#1F1F1F` primary/action, skala `#403F3F`–`#F5F5F5`, warna status `#2E7D5B`/`#B26A00`/`#C62828`, dan swatch produk `#96734F`/`#7054F1`/`#58BD7F`/`#F46A6C` khusus varian produk di PDP/modal), tipografi **Urbanist** + **DM Sans**, skala spacing `4..80`, dan radius `0 / 8 / 16 / pill` dengan estetika editorial bersih terinspirasi Athora (tanpa kartu kotak berulang, pill buram berlebihan, atau scrim gelap pekat).
+8. Seluruh transisi dan mikro-interaksi UI (termasuk transisi halaman `motion/react`) SHALL berdurasi ≤ 200 ms dan menghormati `prefers-reduced-motion: reduce`, serta perpindahan rute/paginasi/`popstate` SHALL mengembalikan posisi gulir ke atas halaman (atau menggulir halus ke target `#hash` seperti `/tentang#faq`) setelah DOM ter-render.
 
 ## R21 — Analytics & Pengukuran [SHOULD]
 1. Sistem SHALL mencatat event funnel: `view_item`, `add_to_cart`, `wishlist_add`, `view_cart`, `begin_checkout`, `add_shipping_info`, `payment_initiated`, `payment_success`, `payment_expired`, `promo_banner_click`, `blog_view`.
-2. Dashboard Admin **Overview & Analytics** SHALL menyediakan pemilih periode (`7d / 30d / 90d`), kartu KPI (**Pendapatan**, **Total Pesanan**, **Conversion Rate**, **AOV**), visualisasi **Conversion Funnel** (`view_item → add_to_cart → begin_checkout → payment_success`), grafik tren pesanan/pendapatan, daftar produk terlaris, dan distribusi wilayah (kota/provinsi) untuk menggantikan angka hipotesis desain dengan baseline nyata.
+2. Dashboard Admin **Overview & Analytics** SHALL menyediakan pemilih periode (`7d / 30d / 90d`), kartu KPI (**Pendapatan**, **Total Pesanan**, **Conversion Rate**, **AOV**), serta grafik interaktif monokrom berbasis **Recharts** untuk **Conversion Funnel** (`view_item → add_to_cart → begin_checkout → payment_success`) dan tren pesanan/pendapatan, daftar produk terlaris, dan distribusi wilayah (kota/provinsi) tanpa PII.
 3. Analytics SHALL tidak mengirim atau menyimpan data pribadi (nama, WA, alamat).
 
 ---
