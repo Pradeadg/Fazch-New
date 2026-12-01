@@ -16,8 +16,8 @@ import { useStore } from '../context/StoreContext';
 import { TrustBand } from '../components/layout/TrustBand';
 import { Accordion, Button, SafeImage } from '../components/ui/Primitives';
 
-const ABOUT_HERO_IMG = '/src/assets/images/cat_muslim_pria_1795944069844.jpg';
-const ABOUT_FAQ_IMG = '/src/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg';
+const ABOUT_HERO_IMG = '/assets/images/cat_muslim_pria_1795944069844.jpg';
+const ABOUT_FAQ_IMG = '/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg';
 
 export function AboutPage() {
   const { faqs } = useStore();

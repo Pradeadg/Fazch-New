@@ -4,20 +4,23 @@ Turunan dari `requirements.md`. Setiap bagian menyebut requirement yang dipenuhi
 
 ## 1. Ringkasan Arsitektur
 
-- **Target produksi:** Next.js (App Router) + TypeScript + Tailwind CSS, deploy di Vercel; Supabase (Postgres, Auth, Storage, Realtime); Midtrans Snap + webhook.
-- **Implementasi repo saat ini (staging/prototipe aktif):** React 19 + TypeScript + Vite 8 + Tailwind CSS v4 + Express (`server.ts`) dengan penyimpanan terstruktur `data/fazch-store.json` (`src/server/store.ts`). Kontrak API, validasi Zod (`src/utils/schemas.ts`), dan skema data dijaga sejajar 1:1 dengan skema Supabase di §5 agar migrasi ke Postgres/Next.js berjalan mulus.
+- **Target & implementasi deployment produksi saat ini:** React 19 + TypeScript + Vite 8 + Tailwind CSS v4 (SPA statis disajikan via Vercel CDN dengan aset publik di `public/assets/images/...`) + Express (`server.ts`) yang diekspor melalui Vercel Serverless Function (`api/index.ts` + `vercel.json` rewrites `/api/(.*)`).
+- **Database & Persistensi Hybrid:** Supabase (Postgres + Auth + RLS) via adapter `src/server/supabase.ts` dan `src/server/store.ts`. Ketika `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` (atau `SUPABASE_ANON_KEY`) tersedia di environment variable, operasi baca/tulis data disinkronkan ke Postgres Supabase (`supabase/migrations/20261201_init.sql`); bila belum dikonfigurasi, server jatuh kembali (graceful fallback) ke `data/fazch-store.json` / in-memory store.
+- **Media Storage & CDN (Supabase Storage / Cloudflare R2):** Gambar katalog dan video editorial (`mp4`/`webm`) mendukung URL absolut HTTPS dari **Cloudflare R2** (S3-compatible object storage tanpa biaya egress, via `R2_PUBLIC_URL`) atau **Supabase Storage** (`product-media`, `editorial-media`), dengan aset bawaan studio di `public/assets/images/` (`/assets/images/...`) dan fallback upload lokal `/uploads/` di mode dev.
 - **Ongkir & area:** adapter `ShippingProvider` (`src/server/shipping.ts`), default konfigurasi via `site_settings` (`D3`, saat ini menggunakan `IndonesiaShippingProvider` mock adapter yang siap ditukar ke Biteship / RajaOngkir).
 - **State klien:** React Context (`StoreContext`, `RouterContext`) + hook `useLocalStore` (localStorage dengan versi skema `fazch:v1:*`).
 
 ```mermaid
 flowchart LR
-  U[Browser] -->|RSC / Route Handlers / Express API| N[App Server]
-  U -->|Supabase JS anon key + RLS| S[(Supabase / Store)]
-  N -->|service role, server only| S
+  U[Browser] -->|Static SPA + /assets/images/*| V[Vercel Edge CDN]
+  U -->|/api/* Serverless Rewrite| N[api/index.ts -> Express server.ts]
+  N -->|service role / anon key| S[(Supabase Postgres + RLS)]
+  N -.->|fallback tanpa env Supabase| J[(JSON / In-Memory Store)]
+  N -->|media upload / CDN URL| R2[Cloudflare R2 / Supabase Storage]
   N -->|Snap API, server key| M[Midtrans]
   M -->|webhook + signature| N
   N -->|adapter| SH[Shipping Provider]
-  S -->|Realtime / Polling order status| U
+  S -->|Polling / Realtime order status| U
 ```
 
 Prinsip: **server menghitung harga/total/ongkir**, client hanya menampilkan (R19.6).
@@ -208,10 +211,12 @@ Terinspirasi struktur navigasi dan kejelasan informasi FLUX Dashboard, **diterje
 
 ## 5. Data Model (Supabase / Postgres)
 
+Skema resmi didefinisikan di `supabase/migrations/20261201_init.sql` (beserta data awal di `supabase/seed.sql`). Seluruh primary key memakai `text default gen_random_uuid()::text` agar kompatibel 1:1 dengan ID seed deterministik (`cat-pria`, `prod-arkan`, `ord-demo-1`) maupun ID dinamis server.
+
 ```sql
 -- Katalog
 create table categories (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key default gen_random_uuid()::text,
   slug text unique not null,
   name text not null,
   description text not null default '',
@@ -222,8 +227,9 @@ create table categories (
 );
 
 create table products (
-  id uuid primary key default gen_random_uuid(),
-  category_id uuid references categories(id) on delete set null,
+  id text primary key default gen_random_uuid()::text,
+  category_id text references categories(id) on delete set null,
+  category_slug text not null default '',
   slug text unique not null,
   name text not null,
   collection_label text not null default '',
@@ -241,16 +247,16 @@ create table products (
 );
 
 create table product_images (
-  id uuid primary key default gen_random_uuid(),
-  product_id uuid not null references products(id) on delete cascade,
+  id text primary key default gen_random_uuid()::text,
+  product_id text not null references products(id) on delete cascade,
   url text not null,
   alt text not null default '',
   sort_order int not null default 0
 );
 
 create table product_variants (
-  id uuid primary key default gen_random_uuid(),
-  product_id uuid not null references products(id) on delete cascade,
+  id text primary key default gen_random_uuid()::text,
+  product_id text not null references products(id) on delete cascade,
   color_name text not null,
   color_hex text not null,
   size text not null,
@@ -261,17 +267,18 @@ create table product_variants (
 );
 
 create table size_charts (
-  id uuid primary key default gen_random_uuid(),
-  category_id uuid references categories(id) on delete cascade,
+  id text primary key default gen_random_uuid()::text,
+  category_id text references categories(id) on delete set null,
+  category_slug text unique not null,
   title text not null,
   note text not null default '',
   rows jsonb not null default '[]'::jsonb
 );
 
 create table reviews (
-  id uuid primary key default gen_random_uuid(),
-  product_id uuid not null references products(id) on delete cascade,
-  order_item_id uuid,
+  id text primary key default gen_random_uuid()::text,
+  product_id text not null references products(id) on delete cascade,
+  order_item_id text,
   author_name text not null,
   verified boolean not null default true,
   rating int not null check (rating between 1 and 5),
@@ -283,13 +290,13 @@ create table reviews (
 
 -- Transaksi
 create table orders (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key default gen_random_uuid()::text,
   order_no text unique not null,
-  user_id uuid references auth.users(id) on delete set null,
+  user_id text,
   customer_name text not null,
   customer_phone text not null,
   shipping_address jsonb not null,
-  area_code text not null,
+  area_code text not null default '',
   courier text not null,
   service text not null,
   estimated_arrival text not null default '',
@@ -310,9 +317,11 @@ create table orders (
 );
 
 create table order_items (
-  id uuid primary key default gen_random_uuid(),
-  order_id uuid not null references orders(id) on delete cascade,
-  variant_id uuid references product_variants(id) on delete set null,
+  id text primary key default gen_random_uuid()::text,
+  order_id text not null references orders(id) on delete cascade,
+  variant_id text references product_variants(id) on delete set null,
+  product_id text not null default '',
+  product_slug text not null default '',
   name_snapshot text not null,
   color_name text not null default '',
   size text not null default '',
@@ -322,8 +331,8 @@ create table order_items (
 );
 
 create table order_events (
-  id uuid primary key default gen_random_uuid(),
-  order_id uuid not null references orders(id) on delete cascade,
+  id text primary key default gen_random_uuid()::text,
+  order_id text not null references orders(id) on delete cascade,
   status text not null,
   title text not null default '',
   note text not null default '',
@@ -331,44 +340,55 @@ create table order_events (
 );
 
 create table payment_events (
-  id uuid primary key default gen_random_uuid(),
-  order_id uuid references orders(id) on delete cascade,
+  id text primary key default gen_random_uuid()::text,
+  order_id text references orders(id) on delete cascade,
   idempotency_key text unique,
-  raw jsonb not null,
-  signature_ok boolean not null,
+  raw jsonb not null default '{}'::jsonb,
+  signature_ok boolean not null default false,
   created_at timestamptz not null default now()
 );
 
 -- Pengguna
 create table profiles (
-  id uuid primary key references auth.users(id) on delete cascade,
-  email text,
+  id text primary key default gen_random_uuid()::text,
+  auth_user_id uuid unique references auth.users(id) on delete set null,
+  email text unique,
   full_name text not null default '',
   phone text not null default '',
   role text not null default 'user' check (role in ('user', 'admin')),
+  password_hash text,
+  cart_items jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
 
 create table addresses (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
+  id text primary key default gen_random_uuid()::text,
+  user_id text not null references profiles(id) on delete cascade,
   label text not null,
-  address jsonb not null,
+  recipient_name text not null default '',
+  phone text not null default '',
+  area_code text not null default '',
+  area_label text not null default '',
+  city text not null default '',
+  district text not null default '',
+  postal_code text not null default '',
+  street_address text not null default '',
+  address jsonb not null default '{}'::jsonb,
   is_default boolean not null default false
 );
 
 create table wishlists (
-  user_id uuid not null references auth.users(id) on delete cascade,
-  product_id uuid not null references products(id) on delete cascade,
+  user_id text not null references profiles(id) on delete cascade,
+  product_id text not null references products(id) on delete cascade,
   created_at timestamptz not null default now(),
   primary key (user_id, product_id)
 );
 
 -- Konten, Banner Slot & Pengaturan
 create table banners (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key default gen_random_uuid()::text,
   slot text not null default 'promo' check (slot in ('hero', 'promo', 'category_tile')),
-  eyebrow text,
+  eyebrow text default '',
   title text not null,
   subtitle text not null default '',
   image_url text not null,
@@ -384,7 +404,7 @@ create table banners (
 );
 
 create table posts (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key default gen_random_uuid()::text,
   slug text unique not null,
   title text not null,
   excerpt text not null default '',
@@ -400,7 +420,7 @@ create table posts (
 );
 
 create table faqs (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key default gen_random_uuid()::text,
   question text not null,
   answer text not null,
   sort_order int not null default 0,
@@ -408,7 +428,7 @@ create table faqs (
 );
 
 create table bundles (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key default gen_random_uuid()::text,
   slug text unique not null,
   title text not null,
   subtitle text not null default '',
@@ -422,13 +442,13 @@ create table bundles (
   created_at timestamptz not null default now()
 );
 
-create table lookbook_items (
-  id uuid primary key default gen_random_uuid(),
+create table lookbooks (
+  id text primary key default gen_random_uuid()::text,
   title text not null,
   caption text not null default '',
   image_url text not null,
   video_url text,
-  product_ids uuid[] not null default '{}',
+  product_ids text[] not null default '{}',
   sort_order int not null default 0,
   is_active boolean not null default true,
   created_at timestamptz not null default now()
@@ -439,11 +459,16 @@ create table site_settings (
   value jsonb not null
 );
 
--- Analitik Funnel (tanpa PII — R21.3)
+-- Analitik Funnel (tanpa PII — R21.3) & Newsletter
 create table analytics_events (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key default gen_random_uuid()::text,
   event_name text not null,
   payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table newsletter_subscribers (
+  email text primary key,
   created_at timestamptz not null default now()
 );
 
@@ -548,15 +573,15 @@ Aturan: tulis dengan debounce 500 ms; bungkus try/catch; skema usang → migrasi
 
 ## 10. Keamanan (R19)
 
-- **RLS default deny.** Kebijakan ringkas:
-  - `products/categories/banners/posts(published)/faqs`: `select` publik; tulis hanya `role='admin'`.
-  - `orders/order_items/order_events`: `select` untuk `user_id = auth.uid()` atau admin; **tamu mengakses lewat route server** (no. pesanan + WA), tidak langsung ke tabel.
-  - `profiles/addresses/wishlists`: hanya pemilik; admin baca/ubah `profiles.role` via service-guarded admin route dengan proteksi anti-self-demotion & anti-last-admin removal.
-  - `payment_events` & `analytics_events`: insert server/service role; select analitik hanya admin.
+- **RLS default deny.** Kebijakan ringkas di `supabase/migrations/20261201_init.sql`:
+  - `categories/products/product_images/product_variants/size_charts/reviews(published)/banners/bundles/lookbooks/posts(published)/faqs/site_settings`: `select` publik (`anon`, `authenticated`); tulis hanya `role='admin'` (via `is_admin()` helper) atau `service_role`.
+  - `orders/order_items/order_events`: `select` untuk pemilik (`user_id = auth.uid()::text`) atau admin; **tamu mengakses lewat route server** (`service_role` pada `/api/track` dan `/api/orders/:no/status`), tidak langsung ke tabel.
+  - `profiles/addresses/wishlists`: hanya pemilik (`auth_user_id = auth.uid()` / `id = auth.uid()::text`); admin baca/ubah `profiles.role` via service-guarded admin route dengan proteksi anti-self-demotion & anti-last-admin removal.
+  - `payment_events`, `analytics_events`, & `newsletter_subscribers`: insert server/service role (atau insert terkontrol di route API); select hanya admin / `service_role`.
 - Admin = Supabase Auth + kolom `role` (atau password ter-hash `scrypt` berbasis `ADMIN_PASSWORD` env / first-run bootstrap pada mode Express); cek role di server dan di RLS. Tidak ada PIN hardcoded.
-- Secret di env server (`MIDTRANS_SERVER_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `ADMIN_PASSWORD`); `NEXT_PUBLIC_*` / `VITE_*` hanya untuk nilai publik.
+- Secret hanya di env server Vercel (`MIDTRANS_SERVER_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `ADMIN_PASSWORD`, `SHIPPING_API_KEY`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`); `VITE_*` hanya untuk nilai publik (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_MIDTRANS_CLIENT_KEY`).
 - Rate limit pada `/api/track`, `/api/orders`, login user, dan login admin. Header keamanan (`X-Content-Type-Options`, `Referrer-Policy`, CSP, HSTS).
-- Upload media: validasi MIME + magic-byte/header container untuk gambar (`image/jpeg`, `image/png`, `image/webp`, maks. 5 MB) dan video showcase (`video/mp4` dengan box `ftyp`, `video/webm` dengan header EBML `0x1A45DFA3`, maks. 15 MB), sanitasi/generate nama file baru, simpan di Supabase Storage bucket publik-baca / admin-tulis (`product-media`, `editorial-media`).
+- Upload media: validasi MIME + magic-byte/header container untuk gambar (`image/jpeg`, `image/png`, `image/webp`, maks. 5 MB) dan video showcase (`video/mp4` dengan box `ftyp`, `video/webm` dengan header EBML `0x1A45DFA3`, maks. 15 MB), sanitasi/generate nama file baru, simpan ke **Cloudflare R2** (via URL publik HTTPS) atau Supabase Storage bucket publik-baca / admin-tulis (`product-media`, `editorial-media`), dengan fallback lokal `/uploads/` di dev.
 
 ## 11. Performa & Aksesibilitas (R20)
 

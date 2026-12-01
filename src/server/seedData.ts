@@ -13,12 +13,12 @@ import type {
 } from '../types/fazch';
 
 export const IMG = {
-  hero: '/src/assets/images/hero_fazch_editorial_1795944070562.jpg',
-  catPria: '/src/assets/images/cat_muslim_pria_1795944069844.jpg',
-  catAnak: '/src/assets/images/cat_muslim_anak_1795944071571.jpg',
-  kurtaCharcoal: '/src/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg',
-  kokoIvory: '/src/assets/images/prod_koko_linen_ivory_1795944073519.jpg',
-  anakTaupe: '/src/assets/images/prod_koko_anak_taupe_1795944073224.jpg',
+  hero: '/assets/images/hero_fazch_editorial_1795944070562.jpg',
+  catPria: '/assets/images/cat_muslim_pria_1795944069844.jpg',
+  catAnak: '/assets/images/cat_muslim_anak_1795944071571.jpg',
+  kurtaCharcoal: '/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg',
+  kokoIvory: '/assets/images/prod_koko_linen_ivory_1795944073519.jpg',
+  anakTaupe: '/assets/images/prod_koko_anak_taupe_1795944073224.jpg',
 } as const;
 
 export function createSeedCategories(): Category[] {

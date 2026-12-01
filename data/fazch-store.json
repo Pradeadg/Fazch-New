@@ -5,7 +5,7 @@
       "slug": "muslim-pria",
       "name": "Busana Muslim Pria",
       "description": "Koko modern, kurta linen, dan jubah berpotongan bersih untuk ibadah serta aktivitas harian.",
-      "imageUrl": "/src/assets/images/cat_muslim_pria_1795944069844.jpg",
+      "imageUrl": "/assets/images/cat_muslim_pria_1795944069844.jpg",
       "sortOrder": 1,
       "isActive": true
     },
@@ -14,7 +14,7 @@
       "slug": "muslim-anak",
       "name": "Busana Muslim Anak",
       "description": "Setelan koko dan kurta anak berbahan katun lembut yang sejuk dan nyaman bergerak.",
-      "imageUrl": "/src/assets/images/cat_muslim_anak_1795944071571.jpg",
+      "imageUrl": "/assets/images/cat_muslim_anak_1795944071571.jpg",
       "sortOrder": 2,
       "isActive": true
     }
@@ -40,19 +40,19 @@
       "images": [
         {
           "id": "img-arkan-1",
-          "url": "/src/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
+          "url": "/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
           "alt": "Koko Kurta Linen Arkan warna Hitam Arang tampak depan",
           "sortOrder": 1
         },
         {
           "id": "img-arkan-2",
-          "url": "/src/assets/images/cat_muslim_pria_1795944069844.jpg",
+          "url": "/assets/images/cat_muslim_pria_1795944069844.jpg",
           "alt": "Koko Kurta Linen Arkan dikenakan model studio",
           "sortOrder": 2
         },
         {
           "id": "img-arkan-3",
-          "url": "/src/assets/images/prod_koko_linen_ivory_1795944073519.jpg",
+          "url": "/assets/images/prod_koko_linen_ivory_1795944073519.jpg",
           "alt": "Koko Kurta Linen Arkan varian Putih Tulang",
           "sortOrder": 3
         }
@@ -178,13 +178,13 @@
       "images": [
         {
           "id": "img-alfath-1",
-          "url": "/src/assets/images/prod_koko_linen_ivory_1795944073519.jpg",
+          "url": "/assets/images/prod_koko_linen_ivory_1795944073519.jpg",
           "alt": "Koko Lengan Panjang Al-Fath Putih Tulang",
           "sortOrder": 1
         },
         {
           "id": "img-alfath-2",
-          "url": "/src/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
+          "url": "/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
           "alt": "Koko Lengan Panjang Al-Fath detail potongan",
           "sortOrder": 2
         }
@@ -290,13 +290,13 @@
       "images": [
         {
           "id": "img-rayyan-1",
-          "url": "/src/assets/images/prod_koko_anak_taupe_1795944073224.jpg",
+          "url": "/assets/images/prod_koko_anak_taupe_1795944073224.jpg",
           "alt": "Setelan Koko Anak Rayyan warna Cokelat Taupe",
           "sortOrder": 1
         },
         {
           "id": "img-rayyan-2",
-          "url": "/src/assets/images/cat_muslim_anak_1795944071571.jpg",
+          "url": "/assets/images/cat_muslim_anak_1795944071571.jpg",
           "alt": "Setelan Koko Anak Rayyan dipakai model anak",
           "sortOrder": 2
         }
@@ -402,13 +402,13 @@
       "images": [
         {
           "id": "img-haidar-1",
-          "url": "/src/assets/images/cat_muslim_pria_1795944069844.jpg",
+          "url": "/assets/images/cat_muslim_pria_1795944069844.jpg",
           "alt": "Kurta Haidar Kerah Shanghai tampak depan",
           "sortOrder": 1
         },
         {
           "id": "img-haidar-2",
-          "url": "/src/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
+          "url": "/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
           "alt": "Kurta Haidar detail kerah",
           "sortOrder": 2
         }
@@ -481,13 +481,13 @@
       "images": [
         {
           "id": "img-bilal-1",
-          "url": "/src/assets/images/cat_muslim_anak_1795944071571.jpg",
+          "url": "/assets/images/cat_muslim_anak_1795944071571.jpg",
           "alt": "Kemeja Koko Linen Anak Bilal Putih Tulang",
           "sortOrder": 1
         },
         {
           "id": "img-bilal-2",
-          "url": "/src/assets/images/prod_koko_anak_taupe_1795944073224.jpg",
+          "url": "/assets/images/prod_koko_anak_taupe_1795944073224.jpg",
           "alt": "Kemeja Koko Linen Anak Bilal varian Cokelat",
           "sortOrder": 2
         }
@@ -560,13 +560,13 @@
       "images": [
         {
           "id": "img-zayd-1",
-          "url": "/src/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
+          "url": "/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
           "alt": "Kemko Modern Lengan Pendek Zayd",
           "sortOrder": 1
         },
         {
           "id": "img-zayd-2",
-          "url": "/src/assets/images/prod_koko_linen_ivory_1795944073519.jpg",
+          "url": "/assets/images/prod_koko_linen_ivory_1795944073519.jpg",
           "alt": "Kemko Modern Lengan Pendek Zayd varian terang",
           "sortOrder": 2
         }
@@ -649,7 +649,7 @@
       "images": [
         {
           "id": "img-sulaiman-1",
-          "url": "/src/assets/images/hero_fazch_editorial_1795944070562.jpg",
+          "url": "/assets/images/hero_fazch_editorial_1795944070562.jpg",
           "alt": "Peci Katun Minimalis Sulaiman dalam koleksi FAZCH",
           "sortOrder": 1
         }
@@ -699,7 +699,7 @@
       "images": [
         {
           "id": "img-umar-1",
-          "url": "/src/assets/images/prod_koko_anak_taupe_1795944073224.jpg",
+          "url": "/assets/images/prod_koko_anak_taupe_1795944073224.jpg",
           "alt": "Peci Rajut Lembut Anak Umar",
           "sortOrder": 1
         }
@@ -818,7 +818,7 @@
       "id": "ban-1",
       "title": "Koleksi Harmoni Ayah & Anak",
       "subtitle": "Padukan Koko Kurta Linen Arkan dan Setelan Rayyan — gratis ongkir otomatis untuk belanja mulai Rp 250.000.",
-      "imageUrl": "/src/assets/images/hero_fazch_editorial_1795944070562.jpg",
+      "imageUrl": "/assets/images/hero_fazch_editorial_1795944070562.jpg",
       "ctaLabel": "Lihat Koleksi",
       "ctaUrl": "/katalog",
       "startsAt": "2026-01-01T00:00:00.000Z",
@@ -830,7 +830,7 @@
       "id": "ban-2",
       "title": "Seri Formal Al-Fath Kembali Tersedia",
       "subtitle": "Katun Toyobo Fodu lembut yang tetap rapi dari pagi hingga malam. Pesan sebelum pukul 15.00 WIB, dikirim hari yang sama.",
-      "imageUrl": "/src/assets/images/cat_muslim_pria_1795944069844.jpg",
+      "imageUrl": "/assets/images/cat_muslim_pria_1795944069844.jpg",
       "ctaLabel": "Belanja Muslim Pria",
       "ctaUrl": "/katalog?kategori=muslim-pria",
       "startsAt": "2026-01-01T00:00:00.000Z",
@@ -846,7 +846,7 @@
       "title": "Cara Memilih Bahan Koko yang Sejuk untuk Iklim Tropis",
       "excerpt": "Kenali perbedaan Katun Linen Jepang, Toyobo Fodu, dan Katun Madinah agar ibadah dan aktivitas seharian tetap nyaman.",
       "bodyMd": "Memilih baju koko tidak hanya soal potongan yang rapi, tetapi juga kenyamanan kain saat dipakai berjam-jam di cuaca tropis Indonesia.\n\n## 1. Katun Linen Jepang untuk Sirkulasi Udara Maksimal\nSerat linen memiliki rongga alami yang mengalirkan udara lebih cepat dibanding poliester. Ketika dipadukan dengan katun, teksturnya menjadi lebih lembut di kulit dan tidak kaku.\n\n## 2. Katun Toyobo Fodu untuk Tampilan Formal\nJika Anda membutuhkan koko yang jatuh rapi tanpa mudah kusut untuk acara akad atau rapat, Toyobo Fodu memberikan ketebalan ideal yang tidak menerawang.\n\n## 3. Perhatikan Detail Kerah dan Jahitan Dalam\nKerah mandarin yang terlalu tinggi sering menimbulkan rasa gerah di leher. Pilih kerah dengan tinggi proporsional 2,5–3 cm dan jahitan obras dalam yang halus.",
-      "coverUrl": "/src/assets/images/cat_muslim_pria_1795944069844.jpg",
+      "coverUrl": "/assets/images/cat_muslim_pria_1795944069844.jpg",
       "category": "Panduan Bahan",
       "status": "published",
       "publishedAt": "2026-11-24T09:00:00.000Z",
@@ -863,7 +863,7 @@
       "title": "Panduan Memilih Ukuran Baju Muslim Anak Tanpa Salah Ukur",
       "excerpt": "Mengapa patokan usia saja sering meleset, dan 3 langkah cepat mengukur lebar dada anak di rumah dalam dua menit.",
       "bodyMd": "Setiap anak memiliki laju pertumbuhan yang berbeda. Dua anak berusia 6 tahun bisa membutuhkan ukuran baju yang berbeda satu hingga dua tingkat.\n\n## Ukur Baju Favorit Anak, Bukan Langsung ke Tubuh\nBentangkan kemeja atau kaos yang paling nyaman dipakai anak di atas permukaan rata, lalu ukur dari ketiak kiri ke ketiak kanan menggunakan penggaris atau meteran kain.\n\n## Sisakan Ruang Gerak 2–3 cm\nUntuk bahan non-stretch seperti katun tenun dan linen, tambahkan kelonggaran 2–3 cm pada lebar dada agar anak tetap leluasa mengangkat tangan dan berlari.\n\n## Cek Pinggang Karet pada Setelan Celana\nPastikan celana setelan menggunakan karet pinggang fleksibel yang tidak meninggalkan bekas merah setelah dipakai berjam-jam.",
-      "coverUrl": "/src/assets/images/cat_muslim_anak_1795944071571.jpg",
+      "coverUrl": "/assets/images/cat_muslim_anak_1795944071571.jpg",
       "category": "Panduan Ukuran",
       "status": "published",
       "publishedAt": "2026-11-19T10:00:00.000Z",
@@ -880,7 +880,7 @@
       "title": "Merawat Kemeja Koko Putih Tulang Agar Tetap Cerah Bertahun-tahun",
       "excerpt": "Kebiasaan kecil saat mencuci dan menjemur yang menjaga serat katun tetap bersih tanpa merusak warna alami.",
       "bodyMd": "Warna putih tulang adalah pilihan paling serbaguna dalam lemari busana muslim pria, namun sering berubah kusam karena cara pencucian yang keliru.\n\n## Pisahkan dari Pakaian Berwarna Gelap\nSekalipun baju gelap sudah sering dicuci, residu pewarna mikroskopis dapat menempel pada serat katun terang dan membuatnya tampak keabu-abuan.\n\n## Hindari Pemutih Berbasis Klorin\nPemutih keras memang memutihkan sesaat, tetapi mengikis lapisan serat alami katun dan justru memicu warna kekuningan saat terkena sinar matahari.\n\n## Jemur Terbalik di Tempat Teduh\nAngin-anginkan baju koko putih tulang di ruang teduh berventilasi baik agar serat tetap lembut dan bentuk kerah terjaga.",
-      "coverUrl": "/src/assets/images/prod_koko_linen_ivory_1795944073519.jpg",
+      "coverUrl": "/assets/images/prod_koko_linen_ivory_1795944073519.jpg",
       "category": "Perawatan Kain",
       "status": "published",
       "publishedAt": "2026-11-12T08:30:00.000Z",
@@ -979,7 +979,7 @@
           "nameSnapshot": "Koko Kurta Linen Arkan",
           "colorName": "Hitam Arang",
           "size": "M",
-          "imageUrl": "/src/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
+          "imageUrl": "/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
           "priceSnapshot": 215000,
           "qty": 1
         }
@@ -1052,7 +1052,7 @@
           "nameSnapshot": "Koko Kurta Linen Arkan",
           "colorName": "Hitam Arang",
           "size": "L",
-          "imageUrl": "/src/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
+          "imageUrl": "/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg",
           "priceSnapshot": 215000,
           "qty": 1
         },
@@ -1063,7 +1063,7 @@
           "nameSnapshot": "Setelan Koko Anak Rayyan",
           "colorName": "Cokelat Taupe",
           "size": "6T",
-          "imageUrl": "/src/assets/images/prod_koko_anak_taupe_1795944073224.jpg",
+          "imageUrl": "/assets/images/prod_koko_anak_taupe_1795944073224.jpg",
           "priceSnapshot": 165000,
           "qty": 1
         }

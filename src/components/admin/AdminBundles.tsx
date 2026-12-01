@@ -272,7 +272,7 @@ export function AdminBundles({
               required
               value={imageUrl}
               onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="/src/assets/images/... atau https://..."
+              placeholder="/assets/images/... atau https://..."
               className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
             />
           </div>

@@ -50,12 +50,12 @@ export const OCCASION_OPTIONS: Array<{ id: OccasionTag; label: string }> = [
 ];
 
 export const IMAGE_PRESETS = [
-  { label: 'Koko Kurta Hitam Arang', url: '/src/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg' },
-  { label: 'Koko Linen Putih Tulang', url: '/src/assets/images/prod_koko_linen_ivory_1795944073519.jpg' },
-  { label: 'Setelan Koko Anak Taupe', url: '/src/assets/images/prod_koko_anak_taupe_1795944073224.jpg' },
-  { label: 'Lookbook Muslim Pria', url: '/src/assets/images/cat_muslim_pria_1795944069844.jpg' },
-  { label: 'Lookbook Muslim Anak', url: '/src/assets/images/cat_muslim_anak_1795944071571.jpg' },
-  { label: 'Editorial Ayah & Anak', url: '/src/assets/images/hero_fazch_editorial_1795944070562.jpg' },
+  { label: 'Koko Kurta Hitam Arang', url: '/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg' },
+  { label: 'Koko Linen Putih Tulang', url: '/assets/images/prod_koko_linen_ivory_1795944073519.jpg' },
+  { label: 'Setelan Koko Anak Taupe', url: '/assets/images/prod_koko_anak_taupe_1795944073224.jpg' },
+  { label: 'Lookbook Muslim Pria', url: '/assets/images/cat_muslim_pria_1795944069844.jpg' },
+  { label: 'Lookbook Muslim Anak', url: '/assets/images/cat_muslim_anak_1795944071571.jpg' },
+  { label: 'Editorial Ayah & Anak', url: '/assets/images/hero_fazch_editorial_1795944070562.jpg' },
 ];
 
 export const MATERIAL_PRESETS = [
