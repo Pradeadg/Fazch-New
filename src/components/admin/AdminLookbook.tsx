@@ -3,7 +3,7 @@ import { Edit3, Film, Trash2, Upload, X } from 'lucide-react';
 import { formatRupiah } from '../../utils/format';
 import type { LookbookItem, Product } from '../../types/fazch';
 import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
-import { Button, SafeImage, VideoBannerMedia } from '../ui/Primitives';
+import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primitives';
 
 interface AdminLookbookProps {
   lookbooks: LookbookItem[];
@@ -47,6 +47,8 @@ export function AdminLookbook({
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<LookbookItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const resetForm = () => {
     setEditingId(null);
@@ -391,13 +393,9 @@ export function AdminLookbook({
                   </Button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm(`Hapus lookbook "${look.title}"?`)) {
-                        void onDeleteLookbook(look.id);
-                      }
-                    }}
+                    onClick={() => setDeleteTarget(look)}
                     aria-label={`Hapus ${look.title}`}
-                    className="h-9 w-9 shrink-0 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 shrink-0 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -407,6 +405,25 @@ export function AdminLookbook({
           ))}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Hapus Lookbook?"
+        description={`Item lookbook "${deleteTarget?.title || ''}" akan dihapus dari storefront.`}
+        confirmLabel="Ya, Hapus Lookbook"
+        loading={deleting}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleting(true);
+          try {
+            await onDeleteLookbook(deleteTarget.id);
+          } finally {
+            setDeleting(false);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }

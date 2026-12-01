@@ -94,7 +94,10 @@ export function HomePage() {
         videoUrl: b.videoUrl,
         ctaLabel: b.ctaLabel || 'Belanja Sekarang',
         ctaUrl: b.ctaUrl || '/katalog',
-        imagePosition: b.metadata?.imagePosition || 'center',
+        imagePosition:
+          b.metadata?.imagePosition && b.metadata.imagePosition !== 'center'
+            ? b.metadata.imagePosition
+            : 'center 18%',
       }));
     }
     return FALLBACK_HERO_SLIDES;
@@ -214,7 +217,7 @@ export function HomePage() {
 
   return (
     <div>
-      {/* Block 1 — Full-Bleed Editorial Hero (slot='hero', eager LCP poster, video showcase + crossfade) */}
+      {/* Block 1 — Full-Bleed Editorial Hero (Athora-inspired minimal scrim, photography dominant) */}
       <section
         aria-label="Sorotan Utama FAZCH"
         className="relative w-full min-h-[76vh] lg:min-h-[86vh] overflow-hidden bg-[#1F1F1F] flex items-end"
@@ -223,7 +226,6 @@ export function HomePage() {
         onFocus={() => setHeroPaused(true)}
         onBlur={() => setHeroPaused(false)}
       >
-        {/* Stacked Full-Bleed Slide Media with Smooth Crossfade */}
         <div className="absolute inset-0">
           {heroSlides.map((slide, idx) => {
             const isActive = idx === activeHeroIdx;
@@ -252,57 +254,46 @@ export function HomePage() {
               </div>
             );
           })}
-          {/* Multi-layer editorial dark scrim (rgba(0,0,0,0.35-0.55) equivalent for WCAG AA contrast) */}
+          {/* Minimal Athora-style scrim (<= 15% overall + soft bottom-left text legibility gradient) */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 pointer-events-none"
-            style={{ backgroundColor: 'rgba(0, 0, 0, 0.35)' }}
+            className="absolute inset-0 bg-black/15 pointer-events-none"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/15 pointer-events-none"
-          />
-          <div
-            aria-hidden="true"
-            className="hidden md:block absolute inset-0 bg-gradient-to-r from-black/55 via-black/20 to-transparent pointer-events-none"
+            className="absolute inset-0 bg-gradient-to-tr from-black/55 via-black/15 to-transparent pointer-events-none"
           />
         </div>
 
-        {/* Foreground Editorial Copy & Floating Pill CTA */}
+        {/* Clean Editorial Copy & Single High-Contrast Primary CTA */}
         <div className="relative z-10 w-full max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 sm:py-16 lg:py-20">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
             <div className="max-w-2xl">
-              <p className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white/12 backdrop-blur-sm border border-white/25 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#FAFAFA] mb-5">
+              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-white/85 mb-3">
                 {activeHero.eyebrow}
               </p>
               <h1 className="font-display text-4xl sm:text-5xl lg:text-[58px] lg:leading-[64px] font-semibold text-[#FAFAFA] text-balance">
                 {activeHero.title}
               </h1>
-              <p className="mt-4 sm:mt-5 text-sm sm:text-base lg:text-[17px] text-[#FAFAFA]/85 leading-relaxed max-w-xl">
+              <p className="mt-4 text-sm sm:text-base lg:text-[17px] text-white/85 leading-relaxed max-w-xl">
                 {activeHero.subtitle}
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3.5">
+              <div className="mt-8">
                 <button
                   type="button"
                   onClick={() => navigate(activeHero.ctaUrl)}
-                  className="min-h-[48px] px-7 rounded-full bg-[#FAFAFA] text-[#1F1F1F] hover:bg-white shadow-lg text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2.5 transition-all duration-150 ease-out cursor-pointer"
+                  className="min-h-[48px] px-8 rounded-full bg-[#FAFAFA] text-[#1F1F1F] hover:bg-white shadow-lg text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2.5 transition-all duration-150 ease-out cursor-pointer"
                 >
                   <span>{activeHero.ctaLabel}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
-                <Link
-                  to="/lacak"
-                  className="min-h-[48px] px-6 rounded-full border border-white/35 bg-black/25 backdrop-blur-sm inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.1em] text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150"
-                >
-                  <span>Lacak Pesanan</span>
-                </Link>
               </div>
             </div>
 
             {heroSlides.length > 1 && (
               <div className="flex items-center justify-between lg:justify-end gap-4 pt-2 lg:pt-0">
-                <div className="flex items-center gap-2" role="tablist" aria-label="Pilih sorotan utama">
+                <div className="flex items-center gap-1.5" role="tablist" aria-label="Pilih sorotan utama">
                   {heroSlides.map((s, idx) => {
                     const selected = idx === activeHeroIdx;
                     return (
@@ -325,6 +316,12 @@ export function HomePage() {
                   })}
                 </div>
 
+                {heroPaused && (
+                  <span className="sr-only" aria-live="polite">
+                    Carousel sorotan dijeda
+                  </span>
+                )}
+
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -332,7 +329,7 @@ export function HomePage() {
                     onClick={() =>
                       setHeroIdx((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)
                     }
-                    className="h-11 w-11 rounded-full border border-white/30 bg-black/25 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
+                    className="h-11 w-11 rounded-full border border-white/30 bg-black/20 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
                   >
                     <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -340,7 +337,7 @@ export function HomePage() {
                     type="button"
                     aria-label="Sorotan berikutnya"
                     onClick={() => setHeroIdx((prev) => (prev + 1) % heroSlides.length)}
-                    className="h-11 w-11 rounded-full border border-white/30 bg-black/25 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
+                    className="h-11 w-11 rounded-full border border-white/30 bg-black/20 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
                   >
                     <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -351,7 +348,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Block 2 — Shop by Category (slot='category_tile', R2 always-visible labels) */}
+      {/* Block 2 — Shop by Category (borderless Athora media tiles with light bottom scrim) */}
       <section aria-label="Kategori Utama" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 pt-16 pb-10 lg:pt-20 lg:pb-12">
         <div
           className={`grid grid-cols-1 gap-6 lg:gap-8 ${
@@ -363,7 +360,7 @@ export function HomePage() {
             : categoryTiles.map((tile) => (
                 <div
                   key={tile.id}
-                  className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#EFEFF0] border border-[#E1E1E1] transition-shadow duration-200 hover:fazch-media-shadow"
+                  className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#EFEFF0] transition-shadow duration-200 hover:fazch-media-shadow"
                 >
                   <VideoBannerMedia
                     imageUrl={tile.imageUrl}
@@ -377,7 +374,7 @@ export function HomePage() {
                   />
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/80 via-black/35 to-transparent z-10"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/55 via-black/20 to-transparent z-10"
                   />
                   <Link
                     to={tile.ctaUrl}
@@ -406,13 +403,10 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Block 3 — Produk Terbaru (ProductCard with interactive color swatches) */}
+      {/* Block 3 — Produk Terbaru */}
       <section aria-labelledby="heading-terbaru" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
         <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
-              Rilis Terpilih
-            </p>
             <h2
               id="heading-terbaru"
               className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
@@ -420,7 +414,7 @@ export function HomePage() {
               Produk Terbaru
             </h2>
             <p className="text-sm text-[#707070] mt-1.5">
-              Klik dot warna pada kartu untuk melihat pratinjau varian sebelum memilih ukuran.
+              Rilis terbaru busana muslim pria dan anak dengan siluet monokrom bersih.
             </p>
           </div>
           <button
@@ -428,7 +422,7 @@ export function HomePage() {
             onClick={() => navigate('/katalog?urut=terbaru')}
             className="min-h-[44px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors duration-150 cursor-pointer"
           >
-            <span>More</span>
+            <span>Lihat Semua</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
@@ -451,21 +445,21 @@ export function HomePage() {
             onClick={() => navigate('/katalog')}
             className="min-h-[46px] px-9 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.12em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] transition-colors duration-150 cursor-pointer"
           >
-            Lebih Banyak
+            Jelajahi Semua Koleksi
           </button>
         </div>
       </section>
 
-      {/* Block 4 — Value & Material Craftsmanship Split (from site_settings.materialHighlight) */}
+      {/* Block 4 — Value & Material Craftsmanship Split */}
       {material && (
         <section
           aria-labelledby="heading-material"
-          className="bg-[#F5F5F5] border-y border-[#E1E1E1]"
+          className="bg-[#F5F5F5]"
         >
-          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-24">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
               <div className="lg:col-span-6">
-                <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1] fazch-media-shadow">
+                <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-[#EAEAEA]">
                   <SafeImage
                     src={material.imageUrl}
                     alt={material.title}
@@ -516,19 +510,19 @@ export function HomePage() {
         </section>
       )}
 
-      {/* Block 5 — Koleksi per Momen (Occasion Tabs) + Asymmetric Dark Promo Banner */}
+      {/* Block 5 — Koleksi per Momen (Occasion Tabs) + Editorial Promo Banners */}
       <section aria-labelledby="heading-momen" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-10">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
-              Kurasi Sesuai Aktivitas
-            </p>
             <h2
               id="heading-momen"
               className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
             >
               Koleksi per Momen
             </h2>
+            <p className="text-sm text-[#707070] mt-1.5">
+              Pilih aktivitas untuk menyaring busana yang paling sesuai.
+            </p>
           </div>
 
           <div
@@ -548,7 +542,7 @@ export function HomePage() {
                   className={`min-h-[44px] px-5 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                     selected
                       ? 'bg-[#1F1F1F] text-[#FAFAFA]'
-                      : 'bg-[#F5F5F5] text-[#4B4B4B] border border-[#E1E1E1] hover:border-[#1F1F1F] hover:text-[#1F1F1F]'
+                      : 'bg-[#F5F5F5] text-[#4B4B4B] hover:text-[#1F1F1F]'
                   }`}
                 >
                   {tab.label}
@@ -565,7 +559,7 @@ export function HomePage() {
             ))}
           </div>
         ) : (
-          <div className="rounded-2xl border border-[#E1E1E1] bg-[#FAFAFA] p-10 text-center">
+          <div className="rounded-2xl bg-[#FAFAFA] p-10 text-center">
             <p className="text-sm text-[#707070]">
               Belum ada produk yang ditandai untuk momen {OCCASION_LABELS[activeOccasion]}.
             </p>
@@ -582,7 +576,7 @@ export function HomePage() {
           </Link>
         </div>
 
-        {/* Conditional Asymmetric Dark Promo Banner inside Block 5 (R4) */}
+        {/* Conditional Asymmetric Dark Promo Banner */}
         {banners.length > 0 && activeBanner && (
           <div
             aria-label="Promosi FAZCH"
@@ -592,16 +586,16 @@ export function HomePage() {
             onFocus={() => setBannerPaused(true)}
             onBlur={() => setBannerPaused(false)}
           >
-            <div className="group relative rounded-2xl overflow-hidden bg-[#1F1F1F] border border-[#1F1F1F] text-[#FAFAFA] grid grid-cols-1 lg:grid-cols-12 items-stretch">
+            <div className="group relative rounded-2xl overflow-hidden bg-[#1F1F1F] text-[#FAFAFA] grid grid-cols-1 lg:grid-cols-12 items-stretch">
               <div className="lg:col-span-7 p-8 sm:p-10 lg:p-14 flex flex-col justify-between gap-6">
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="text-xs font-medium uppercase tracking-[0.14em] text-white/75">
                       {activeBanner.eyebrow || 'Penawaran Koleksi FAZCH'}
                     </span>
                     {promoCountdownBadge && (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[11px] font-semibold tracking-[0.06em] text-[#FAFAFA] tabular-nums">
-                        <Clock className="h-3 w-3" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/80 tabular-nums">
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{promoCountdownBadge}</span>
                       </span>
                     )}
@@ -652,24 +646,18 @@ export function HomePage() {
                 </div>
               </div>
 
-              {/* Bold Framed/Bleed Product or Video Showcase on Right */}
-              <div className="lg:col-span-5 relative min-h-[280px] sm:min-h-[340px] lg:min-h-[420px] p-4 sm:p-6 lg:p-5 flex items-stretch">
-                <div className="relative w-full rounded-xl overflow-hidden bg-[#2C2C2C] border border-white/10">
-                  <VideoBannerMedia
-                    imageUrl={activeBanner.imageUrl}
-                    videoUrl={activeBanner.videoUrl}
-                    alt={activeBanner.title}
-                    imageClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
-                    videoClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
-                    showVideoBadge={Boolean(activeBanner.videoUrl)}
-                    badgePositionClass="top-3 left-3 z-20"
-                    controlPositionClass="bottom-3 right-3 z-20"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none"
-                  />
-                </div>
+              {/* Clean Full-Bleed Right Media */}
+              <div className="lg:col-span-5 relative min-h-[280px] sm:min-h-[340px] lg:min-h-[420px]">
+                <VideoBannerMedia
+                  imageUrl={activeBanner.imageUrl}
+                  videoUrl={activeBanner.videoUrl}
+                  alt={activeBanner.title}
+                  imageClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                  videoClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                  showVideoBadge={Boolean(activeBanner.videoUrl)}
+                  badgePositionClass="top-4 left-4 z-20"
+                  controlPositionClass="bottom-4 right-4 z-20"
+                />
               </div>
             </div>
 
@@ -681,7 +669,7 @@ export function HomePage() {
                   return (
                     <div
                       key={card.id}
-                      className="group relative aspect-[16/11] sm:aspect-[16/10] rounded-2xl overflow-hidden bg-[#1F1F1F] border border-[#E1E1E1] transition-shadow duration-200 hover:fazch-media-shadow"
+                      className="group relative aspect-[16/11] sm:aspect-[16/10] rounded-2xl overflow-hidden bg-[#1F1F1F] transition-shadow duration-200 hover:fazch-media-shadow"
                     >
                       <VideoBannerMedia
                         imageUrl={card.imageUrl}
@@ -695,7 +683,7 @@ export function HomePage() {
                       />
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15 z-10"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent z-10"
                       />
                       <Link
                         to={card.ctaUrl}
@@ -703,13 +691,13 @@ export function HomePage() {
                         aria-label={`${card.title} — ${card.ctaLabel}`}
                         className="absolute inset-0 z-10"
                       />
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-6 sm:p-8 flex flex-col justify-end gap-2.5 text-[#FAFAFA]">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/80">
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-6 sm:p-8 flex flex-col justify-end gap-2 text-[#FAFAFA]">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/80">
                             {card.eyebrow || 'Kampanye Editorial FAZCH'}
                           </span>
                           {cardBadge && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-semibold tracking-[0.06em] text-[#FAFAFA] tabular-nums">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-white/80 tabular-nums">
                               <Clock className="h-3 w-3" aria-hidden="true" />
                               <span>{cardBadge}</span>
                             </span>
@@ -721,7 +709,7 @@ export function HomePage() {
                         <p className="text-xs sm:text-sm text-white/85 line-clamp-2 max-w-md">
                           {card.subtitle}
                         </p>
-                        <div className="pt-1">
+                        <div className="pt-1.5">
                           <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FAFAFA] text-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.08em]">
                             <span>{card.ctaLabel}</span>
                             <ArrowRight
@@ -740,37 +728,35 @@ export function HomePage() {
         )}
       </section>
 
-      {/* Block 6 — Bundle Ayah & Anak / Paket Hemat */}
+      {/* Block 6 — Bundle Ayah & Anak / Paket Hemat (Athora editorial banner + modal configurator) */}
       <BundleSection />
 
       {/* Block 7 — Lookbook ("Shop the Look") */}
       <LookbookSection />
 
-      {/* Block 8A — Conditional Verified Reviews (D7: hidden when no verified reviews exist) */}
+      {/* Block 8A — Conditional Verified Reviews */}
       {verifiedReviews.length > 0 && (
         <section
           aria-labelledby="heading-reviews"
-          className="border-t border-[#E1E1E1] bg-white"
+          className="border-t border-[#EEEEEE] bg-white"
         >
           <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
-            <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
-                  Ulasan Pembeli Terverifikasi
-                </p>
-                <h2
-                  id="heading-reviews"
-                  className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
-                >
-                  Kata Keluarga FAZCH
-                </h2>
-              </div>
+            <div className="mb-10">
+              <h2
+                id="heading-reviews"
+                className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
+              >
+                Kata Keluarga FAZCH
+              </h2>
+              <p className="text-sm text-[#707070] mt-1.5">
+                Pengalaman nyata pembeli terverifikasi setelah menerima pesanan.
+              </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
               {verifiedReviews.map((rev) => (
                 <article
                   key={rev.id}
-                  className="rounded-2xl border border-[#E1E1E1] bg-[#FAFAFA] p-6 sm:p-7 flex flex-col justify-between space-y-5"
+                  className="rounded-2xl bg-[#F5F5F5] p-6 sm:p-7 flex flex-col justify-between space-y-5"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -785,7 +771,7 @@ export function HomePage() {
                           />
                         ))}
                       </div>
-                      <span className="text-[11px] font-medium text-[#2E7D5B]">Pembeli Terverifikasi</span>
+                      <span className="text-[11px] font-medium text-[#2E7D5B]">Terverifikasi</span>
                     </div>
                     <p className="text-sm text-[#1F1F1F] leading-relaxed">“{rev.body}”</p>
                   </div>
@@ -808,15 +794,12 @@ export function HomePage() {
         </section>
       )}
 
-      {/* Block 8B — Latest Stories (Blog 3 articles — R6.1) */}
+      {/* Block 8B — Latest Stories (Blog 3 articles) */}
       {latestPosts.length > 0 && (
-        <section aria-labelledby="heading-blog" className="bg-[#F5F5F5] border-t border-[#E1E1E1]">
+        <section aria-labelledby="heading-blog" className="bg-[#F5F5F5]">
           <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
             <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
               <div>
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
-                  Catatan Editorial
-                </p>
                 <h2
                   id="heading-blog"
                   className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
@@ -836,9 +819,9 @@ export function HomePage() {
               {latestPosts.map((post) => (
                 <article
                   key={post.id}
-                  className="group bg-white rounded-2xl overflow-hidden border border-[#E1E1E1] flex flex-col transition-shadow duration-200 hover:fazch-media-shadow"
+                  className="group bg-white rounded-2xl overflow-hidden flex flex-col transition-shadow duration-200 hover:fazch-media-shadow"
                 >
-                  <Link to={`/blog/${post.slug}`} className="block aspect-[4/3] bg-[#EAEAEA] overflow-hidden border-b border-[#E1E1E1]">
+                  <Link to={`/blog/${post.slug}`} className="block aspect-[4/3] bg-[#EAEAEA] overflow-hidden">
                     <SafeImage
                       src={post.coverUrl}
                       alt={post.title}
@@ -874,7 +857,7 @@ export function HomePage() {
         </section>
       )}
 
-      {/* Block 8C — Signature Monochrome Trust Band (R17.1) */}
+      {/* Block 8C — Signature Monochrome Trust Band */}
       <TrustBand />
     </div>
   );

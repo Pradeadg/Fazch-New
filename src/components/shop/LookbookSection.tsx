@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Eye, ShoppingBag, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Link, useRouter } from '../../context/RouterContext';
 import { useStore } from '../../context/StoreContext';
 import { formatRupiah } from '../../utils/format';
 import type { LookbookItem, Product, ProductVariant } from '../../types/fazch';
-import { Button, SafeImage, VideoBannerMedia } from '../ui/Primitives';
+import { Button, SafeImage, VideoBannerMedia, useFocusTrap } from '../ui/Primitives';
 
 function pickDefaultVariant(product: Product): ProductVariant | undefined {
   return product.variants.find((v) => v.stock - v.reserved > 0) ?? product.variants[0];
@@ -25,6 +26,9 @@ export function LookbookSection() {
 
   const [selectedLook, setSelectedLook] = useState<LookbookItem | null>(null);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+  const modalRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(Boolean(selectedLook), modalRef, () => setSelectedLook(null));
 
   useEffect(() => {
     if (!selectedLook) return;
@@ -38,15 +42,6 @@ export function LookbookSection() {
     }
     setSelectedVariants(initial);
   }, [selectedLook, products]);
-
-  useEffect(() => {
-    if (!selectedLook) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedLook(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedLook]);
 
   if (activeLooks.length === 0) return null;
 
@@ -79,9 +74,6 @@ export function LookbookSection() {
     <section id="lookbook" aria-labelledby="heading-lookbook" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
         <div>
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
-            Editorial &amp; Styling
-          </p>
           <h2
             id="heading-lookbook"
             className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
@@ -107,7 +99,7 @@ export function LookbookSection() {
           return (
             <div
               key={look.id}
-              className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1] text-left transition-shadow duration-200 hover:fazch-media-shadow"
+              className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA] text-left transition-shadow duration-200 hover:fazch-media-shadow"
             >
               <VideoBannerMedia
                 imageUrl={look.imageUrl}
@@ -119,7 +111,7 @@ export function LookbookSection() {
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/85 via-black/40 to-transparent z-10"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/55 via-black/15 to-transparent z-10"
               />
               <button
                 type="button"
@@ -132,7 +124,7 @@ export function LookbookSection() {
                 <span>Shop the Look</span>
               </span>
               <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-4 text-[#FAFAFA]">
-                <p className="text-[11px] uppercase tracking-wider text-white/75 tabular-nums">
+                <p className="text-[11px] uppercase tracking-wider text-white/80 tabular-nums">
                   {itemCount} Produk Terkait
                 </p>
                 <h3 className="font-display text-base sm:text-lg font-semibold leading-snug mt-0.5">
@@ -146,17 +138,30 @@ export function LookbookSection() {
       </div>
 
       {/* Monochrome "Shop the Look" Drawer / Modal */}
-      {selectedLook && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Shop the Look: ${selectedLook.title}`}
-          className="fixed inset-0 z-50 flex items-center justify-end sm:justify-center bg-black/50 sm:p-6"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelectedLook(null);
-          }}
-        >
-          <div className="w-full max-w-4xl h-full sm:h-auto sm:max-h-[90vh] bg-white sm:rounded-2xl border border-[#E1E1E1] fazch-popover flex flex-col overflow-hidden">
+      <AnimatePresence>
+        {selectedLook && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Shop the Look: ${selectedLook.title}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 flex items-center justify-end sm:justify-center bg-black/50 sm:p-6"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setSelectedLook(null);
+            }}
+          >
+            <motion.div
+              ref={modalRef}
+              tabIndex={-1}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              className="w-full max-w-4xl h-full sm:h-auto sm:max-h-[90vh] bg-white sm:rounded-2xl border border-[#E1E1E1] fazch-popover flex flex-col overflow-hidden focus:outline-none"
+            >
             {/* Header */}
             <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[#E1E1E1]">
               <div>
@@ -356,9 +361,10 @@ export function LookbookSection() {
                 <span>Tambah Semua ke Keranjang</span>
               </Button>
             </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }

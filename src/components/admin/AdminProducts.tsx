@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Edit3, Plus, Search, Trash2 } from 'lucide-react';
 import { formatRupiah } from '../../utils/format';
 import type { Category, Product } from '../../types/fazch';
-import { Button, SafeImage } from '../ui/Primitives';
+import { Button, ConfirmDialog, SafeImage } from '../ui/Primitives';
 import { AdminProductEditor, type ProductSavePayload } from './AdminProductEditor';
 
 interface AdminProductsProps {
@@ -41,6 +41,8 @@ export function AdminProducts({
   const [catFilter, setCatFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'draft' | 'low'>('all');
   const [stockDrafts, setStockDrafts] = useState<Record<string, number>>({});
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const filtered = useMemo(() => {
     let list = products;
@@ -189,13 +191,9 @@ export function AdminProducts({
                     </Button>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm(`Hapus produk "${p.name}"?`)) {
-                          void onDeleteProduct(p.id);
-                        }
-                      }}
+                      onClick={() => setDeleteTarget(p)}
                       aria-label={`Hapus ${p.name}`}
-                      className="h-9 w-9 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                      className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -271,6 +269,25 @@ export function AdminProducts({
           onSave={onSaveProduct}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Hapus Produk?"
+        description={`Produk "${deleteTarget?.name || ''}" beserta seluruh varian stoknya akan dihapus permanen dari katalog.`}
+        confirmLabel="Ya, Hapus Produk"
+        loading={deleting}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleting(true);
+          try {
+            await onDeleteProduct(deleteTarget.id);
+          } finally {
+            setDeleting(false);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }

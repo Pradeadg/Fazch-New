@@ -12,7 +12,7 @@ import { useStore } from '../context/StoreContext';
 import { formatDateIndo, formatRupiah } from '../utils/format';
 import { track } from '../utils/analytics';
 import type { Order, PaymentMethodId } from '../types/fazch';
-import { Button } from '../components/ui/Primitives';
+import { Button, PasswordInput } from '../components/ui/Primitives';
 
 const METHOD_LABELS: Record<PaymentMethodId, string> = {
   qris: 'QRIS (Semua Bank & E-Wallet)',
@@ -340,15 +340,15 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
                 aria-label="Email untuk simpan akun"
                 className="h-11 px-3.5 rounded-lg bg-white border border-[#E1E1E1] text-sm"
               />
-              <input
-                type="password"
+              <PasswordInput
                 required
                 minLength={8}
                 value={savePassword}
                 onChange={(e) => setSavePassword(e.target.value)}
                 placeholder="Kata sandi (min. 8 karakter)"
                 aria-label="Kata sandi untuk simpan akun"
-                className="h-11 px-3.5 rounded-lg bg-white border border-[#E1E1E1] text-sm"
+                toggleLabel="kata sandi simpan akun"
+                inputClassName="w-full h-11 pl-3.5 pr-12 rounded-lg bg-white border border-[#E1E1E1] text-sm"
               />
               <Button type="submit" variant="primary" size="sm">
                 Simpan Akun

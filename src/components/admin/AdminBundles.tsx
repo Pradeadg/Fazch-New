@@ -3,7 +3,7 @@ import { Edit3, Layers, Plus, Trash2, Upload } from 'lucide-react';
 import { computeBundlePricingSummary, formatRupiah } from '../../utils/format';
 import type { Bundle, BundleItem, Product } from '../../types/fazch';
 import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
-import { Button, SafeImage } from '../ui/Primitives';
+import { Button, ConfirmDialog, SafeImage } from '../ui/Primitives';
 
 interface AdminBundlesProps {
   bundles: Bundle[];
@@ -55,6 +55,8 @@ export function AdminBundles({
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Bundle | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const resetForm = () => {
     setEditingId(null);
@@ -496,13 +498,9 @@ export function AdminBundles({
                   </Button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm(`Hapus bundle "${b.title}"?`)) {
-                        void onDeleteBundle(b.id);
-                      }
-                    }}
+                    onClick={() => setDeleteTarget(b)}
                     aria-label={`Hapus ${b.title}`}
-                    className="h-9 w-9 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -512,6 +510,25 @@ export function AdminBundles({
           })}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Hapus Bundle?"
+        description={`Bundle "${deleteTarget?.title || ''}" akan dihapus dari storefront.`}
+        confirmLabel="Ya, Hapus Bundle"
+        loading={deleting}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleting(true);
+          try {
+            await onDeleteBundle(deleteTarget.id);
+          } finally {
+            setDeleting(false);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }

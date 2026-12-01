@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ArrowRight,
   BarChart2,
   MapPin,
   Package,
@@ -8,6 +7,18 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { formatRupiah } from '../../utils/format';
 import type { AnalyticsPeriod, FunnelMetrics } from '../../types/fazch';
 import { formatPeriodLabel } from './adminTypes';
@@ -21,6 +32,74 @@ interface AdminOverviewProps {
   onNavigateProducts: () => void;
 }
 
+function formatCompactRupiah(val: number): string {
+  if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace(/\.0$/, '')}jt`;
+  if (val >= 1_000) return `${Math.round(val / 1_000)}rb`;
+  return String(val);
+}
+
+interface TooltipPayloadEntry {
+  name?: string;
+  value?: number;
+  dataKey?: string;
+  payload?: {
+    label?: string;
+    orders?: number;
+    paidOrders?: number;
+    revenue?: number;
+    count?: number;
+    stepRatePct?: number;
+  };
+}
+
+function TrendTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: TooltipPayloadEntry[];
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const point = payload[0]?.payload;
+  if (!point) return null;
+  return (
+    <div className="rounded-xl border border-[#E1E1E1] bg-white px-3.5 py-2.5 text-xs fazch-popover space-y-1">
+      <p className="font-display font-semibold text-[#1F1F1F]">{point.label}</p>
+      <p className="text-[#4B4B4B] tabular-nums">
+        Pendapatan: <strong className="text-[#1F1F1F]">{formatRupiah(point.revenue ?? 0)}</strong>
+      </p>
+      <p className="text-[#707070] tabular-nums">
+        Pesanan: <strong className="text-[#1F1F1F]">{point.orders ?? 0}</strong> ({point.paidOrders ?? 0} terbayar)
+      </p>
+    </div>
+  );
+}
+
+function FunnelTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: TooltipPayloadEntry[];
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const step = payload[0]?.payload;
+  if (!step) return null;
+  return (
+    <div className="rounded-xl border border-[#E1E1E1] bg-white px-3.5 py-2.5 text-xs fazch-popover space-y-1">
+      <p className="font-display font-semibold text-[#1F1F1F]">{step.label}</p>
+      <p className="text-[#4B4B4B] tabular-nums">
+        Jumlah event: <strong className="text-[#1F1F1F]">{step.count ?? 0}</strong>
+      </p>
+      {typeof step.stepRatePct === 'number' && (
+        <p className="text-[#707070] tabular-nums">Konversi tahap: {step.stepRatePct}%</p>
+      )}
+    </div>
+  );
+}
+
+const FUNNEL_SHADES = ['#1F1F1F', '#403F3F', '#707070', '#8E8E8E'];
+
 export function AdminOverview({
   period,
   onChangePeriod,
@@ -28,9 +107,15 @@ export function AdminOverview({
   onNavigateOrders,
   onNavigateProducts,
 }: AdminOverviewProps) {
-  const maxTrendRev = Math.max(1, ...funnel.trend.map((t) => t.revenue));
-  const maxTrendOrd = Math.max(1, ...funnel.trend.map((t) => t.orders));
-  const maxFunnelCount = Math.max(1, funnel.funnelSteps[0]?.count ?? 1);
+  const funnelChartData = funnel.funnelSteps.map((s) => ({
+    ...s,
+    shortLabel: s.label,
+  }));
+
+  const trendChartData = funnel.trend.map((pt) => ({
+    ...pt,
+    shortLabel: pt.label.split(' ')[0],
+  }));
 
   return (
     <div className="space-y-6">
@@ -60,7 +145,7 @@ export function AdminOverview({
                 key={p}
                 type="button"
                 onClick={() => onChangePeriod(p)}
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+                className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                   active ? 'bg-white text-[#1F1F1F]' : 'text-white/75 hover:text-white'
                 }`}
               >
@@ -138,7 +223,7 @@ export function AdminOverview({
         </div>
       </div>
 
-      {/* Conversion Funnel (R21) */}
+      {/* Interactive Recharts Conversion Funnel (R21) */}
       <div className="rounded-2xl border border-[#E1E1E1] bg-white p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -146,7 +231,7 @@ export function AdminOverview({
               Conversion Funnel ({formatPeriodLabel(period)})
             </h2>
             <p className="text-xs text-[#707070]">
-              Alur nyatanya: Lihat Produk → Keranjang → Mulai Checkout → Pembayaran Sukses
+              Alur nyata: Lihat Produk → Keranjang → Mulai Checkout → Pembayaran Sukses
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F5] border border-[#E1E1E1] px-3 py-1 text-xs font-semibold text-[#1F1F1F] tabular-nums">
@@ -154,48 +239,56 @@ export function AdminOverview({
           </span>
         </div>
 
-        <div className="space-y-3">
-          {funnel.funnelSteps.map((step, idx) => {
-            const widthPct =
-              step.count > 0 ? Math.max(8, Math.round((step.count / maxFunnelCount) * 100)) : 4;
-            const opacities = [1, 0.82, 0.65, 0.5];
-            return (
-              <div key={step.event} className="space-y-1.5">
-                {idx > 0 && (
-                  <div className="flex items-center gap-1.5 pl-32 text-[11px] text-[#707070] tabular-nums">
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                    <span>{step.stepRatePct}% lanjut dari tahap sebelumnya</span>
-                  </div>
-                )}
-                <div className="flex items-center gap-3">
-                  <span className="w-28 sm:w-36 shrink-0 text-xs sm:text-sm font-medium text-[#403F3F]">
-                    {step.label}
-                  </span>
-                  <div className="flex-1 bg-[#F5F5F5] rounded-xl h-9 overflow-hidden">
-                    <div
-                      className="h-full rounded-xl bg-[#1F1F1F] flex items-center justify-end px-3 transition-all duration-200"
-                      style={{
-                        width: `${widthPct}%`,
-                        opacity: opacities[idx] ?? 0.6,
-                      }}
-                    >
-                      <span className="text-xs font-semibold text-white tabular-nums">
-                        {step.count}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+        <div className="h-60 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={funnelChartData}
+              layout="vertical"
+              margin={{ top: 4, right: 24, left: 12, bottom: 4 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke="#EEEEEE" horizontal={false} />
+              <XAxis
+                type="number"
+                tick={{ fontSize: 11, fill: '#707070' }}
+                axisLine={{ stroke: '#E1E1E1' }}
+                tickLine={false}
+                allowDecimals={false}
+              />
+              <YAxis
+                type="category"
+                dataKey="label"
+                width={140}
+                tick={{ fontSize: 12, fill: '#403F3F', fontWeight: 500 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <Tooltip content={<FunnelTooltip />} cursor={{ fill: '#F5F5F5' }} />
+              <Bar dataKey="count" radius={[0, 8, 8, 0]} maxBarSize={28}>
+                {funnelChartData.map((entry, idx) => (
+                  <Cell key={entry.event} fill={FUNNEL_SHADES[idx] ?? '#8E8E8E'} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+          {funnel.funnelSteps.map((step) => (
+            <div key={step.event} className="rounded-xl bg-[#F5F5F5] px-3.5 py-2.5">
+              <p className="text-[11px] text-[#707070] truncate">{step.label}</p>
+              <div className="flex items-baseline justify-between mt-0.5 tabular-nums">
+                <span className="text-sm font-semibold text-[#1F1F1F]">{step.count}</span>
+                <span className="text-[11px] font-medium text-[#4B4B4B]">{step.stepRatePct}%</span>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* Trend Chart + Top Products */}
+      {/* Interactive Recharts Trend Chart + Top Products */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* Revenue & Orders Trend */}
         <div className="xl:col-span-7 rounded-2xl border border-[#E1E1E1] bg-white p-6 space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
                 Tren Pesanan &amp; Pendapatan
@@ -204,43 +297,65 @@ export function AdminOverview({
                 Distribusi transaksi per interval dalam {formatPeriodLabel(period).toLowerCase()}
               </p>
             </div>
+            <div className="flex items-center gap-4 text-xs text-[#707070]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-[#1F1F1F]" /> Pendapatan
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#8E8E8E]" /> Pesanan
+              </span>
+            </div>
           </div>
 
-          <div className="grid grid-cols-7 sm:grid-cols-14 gap-2 items-end h-44 pt-4 border-b border-[#E1E1E1] pb-2">
-            {funnel.trend.map((pt) => {
-              const revHeight = pt.revenue > 0 ? Math.max(12, Math.round((pt.revenue / maxTrendRev) * 100)) : pt.orders > 0 ? Math.max(10, Math.round((pt.orders / maxTrendOrd) * 50)) : 4;
-              return (
-                <div
-                  key={pt.date}
-                  title={`${pt.label}: ${pt.orders} pesanan (${formatRupiah(pt.revenue)})`}
-                  className="flex flex-col items-center justify-end h-full gap-1.5 group"
-                >
-                  <div className="w-full flex-1 flex items-end justify-center">
-                    <div
-                      className={`w-full max-w-[22px] rounded-t-md transition-all duration-200 ${
-                        pt.revenue > 0
-                          ? 'bg-[#1F1F1F] group-hover:bg-black'
-                          : pt.orders > 0
-                            ? 'bg-[#8E8E8E]'
-                            : 'bg-[#EEEEEE]'
-                      }`}
-                      style={{ height: `${revHeight}%` }}
-                    />
-                  </div>
-                  <span className="text-[10px] text-[#707070] truncate max-w-full tabular-nums">
-                    {pt.label.split(' ')[0]}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs text-[#707070]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#1F1F1F]" /> Pendapatan settlement
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#8E8E8E]" /> Pesanan pending
-            </span>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                data={trendChartData}
+                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#EEEEEE" vertical={false} />
+                <XAxis
+                  dataKey="shortLabel"
+                  tick={{ fontSize: 11, fill: '#707070' }}
+                  axisLine={{ stroke: '#E1E1E1' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  yAxisId="rev"
+                  tickFormatter={formatCompactRupiah}
+                  tick={{ fontSize: 11, fill: '#707070' }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={44}
+                />
+                <YAxis
+                  yAxisId="ord"
+                  orientation="right"
+                  allowDecimals={false}
+                  tick={{ fontSize: 11, fill: '#8E8E8E' }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={28}
+                />
+                <Tooltip content={<TrendTooltip />} cursor={{ fill: '#F5F5F5' }} />
+                <Bar
+                  yAxisId="rev"
+                  dataKey="revenue"
+                  fill="#1F1F1F"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={28}
+                />
+                <Line
+                  yAxisId="ord"
+                  type="monotone"
+                  dataKey="orders"
+                  stroke="#707070"
+                  strokeWidth={2}
+                  dot={{ r: 3, fill: '#1F1F1F', stroke: '#FFFFFF', strokeWidth: 1.5 }}
+                  activeDot={{ r: 5, fill: '#1F1F1F' }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
           </div>
         </div>
 

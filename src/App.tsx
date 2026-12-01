@@ -1,4 +1,5 @@
 import React from 'react';
+import { MotionConfig, motion } from 'motion/react';
 import { RouterProvider, useRouter } from './context/RouterContext';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { Header } from './components/layout/Header';
@@ -22,31 +23,39 @@ function PageView() {
   const { pathname } = useRouter();
   const clean = pathname.replace(/\/+$/, '') || '/';
 
-  if (clean === '/') return <HomePage />;
-  if (clean === '/katalog') return <CatalogPage />;
-  if (clean.startsWith('/produk/')) {
+  let content: React.ReactNode;
+  if (clean === '/') content = <HomePage />;
+  else if (clean === '/katalog') content = <CatalogPage />;
+  else if (clean.startsWith('/produk/')) {
     const slug = decodeURIComponent(clean.slice('/produk/'.length));
-    return <ProductDetailPage slug={slug} />;
-  }
-  if (clean === '/checkout') return <CheckoutPage />;
-  if (clean.startsWith('/pembayaran/')) {
+    content = <ProductDetailPage slug={slug} />;
+  } else if (clean === '/checkout') content = <CheckoutPage />;
+  else if (clean.startsWith('/pembayaran/')) {
     const orderNo = decodeURIComponent(clean.slice('/pembayaran/'.length));
-    return <PaymentPage orderNo={orderNo} />;
-  }
-  if (clean === '/lacak') return <TrackOrderPage />;
-  if (clean === '/wishlist') return <WishlistPage />;
-  if (clean === '/akun') return <AccountPage />;
-  if (clean === '/blog') return <BlogListPage />;
-  if (clean.startsWith('/blog/')) {
+    content = <PaymentPage orderNo={orderNo} />;
+  } else if (clean === '/lacak') content = <TrackOrderPage />;
+  else if (clean === '/wishlist') content = <WishlistPage />;
+  else if (clean === '/akun') content = <AccountPage />;
+  else if (clean === '/blog') content = <BlogListPage />;
+  else if (clean.startsWith('/blog/')) {
     const slug = decodeURIComponent(clean.slice('/blog/'.length));
-    return <BlogDetailPage slug={slug} />;
-  }
-  if (clean === '/tentang') return <AboutPage />;
-  if (clean === '/kontak') return <ContactPage />;
-  if (clean === '/privasi') return <PrivacyPage />;
-  if (clean === '/admin') return <AdminPage />;
+    content = <BlogDetailPage slug={slug} />;
+  } else if (clean === '/tentang') content = <AboutPage />;
+  else if (clean === '/kontak') content = <ContactPage />;
+  else if (clean === '/privasi') content = <PrivacyPage />;
+  else if (clean === '/admin') content = <AdminPage />;
+  else content = <NotFoundPage />;
 
-  return <NotFoundPage />;
+  return (
+    <motion.div
+      key={clean}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.18, ease: 'easeOut' }}
+    >
+      {content}
+    </motion.div>
+  );
 }
 
 function StorefrontShell() {
@@ -82,10 +91,12 @@ function StorefrontShell() {
 
 export default function App() {
   return (
-    <RouterProvider>
-      <StoreProvider>
-        <StorefrontShell />
-      </StoreProvider>
-    </RouterProvider>
+    <MotionConfig reducedMotion="user">
+      <RouterProvider>
+        <StoreProvider>
+          <StorefrontShell />
+        </StoreProvider>
+      </RouterProvider>
+    </MotionConfig>
   );
 }

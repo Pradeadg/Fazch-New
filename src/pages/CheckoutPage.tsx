@@ -17,7 +17,7 @@ import { formatRupiah } from '../utils/format';
 import { track } from '../utils/analytics';
 import type { PaymentMethodId, ValidatedCartItem } from '../types/fazch';
 import { AreaSearchInput } from '../components/shop/AreaSearchInput';
-import { Button, EmptyState, SafeImage } from '../components/ui/Primitives';
+import { Button, ConfirmDialog, EmptyState, SafeImage } from '../components/ui/Primitives';
 
 const PAYMENT_OPTIONS: Array<{
   id: PaymentMethodId;
@@ -65,6 +65,7 @@ export function CheckoutPage() {
   const [stockIssues, setStockIssues] = useState<ValidatedCartItem[]>([]);
   const [serverError, setServerError] = useState<string | null>(null);
   const [showAllPayments, setShowAllPayments] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   // R10.12: Prefill from logged-in profile if form is still empty
   useEffect(() => {
@@ -220,8 +221,8 @@ export function CheckoutPage() {
 
         <button
           type="button"
-          onClick={clearSavedDeviceData}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#707070] hover:text-[#C62828] underline cursor-pointer"
+          onClick={() => setConfirmClearOpen(true)}
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs font-medium text-[#707070] hover:text-[#C62828] underline cursor-pointer"
         >
           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Hapus data tersimpan di perangkat ini</span>
@@ -279,9 +280,9 @@ export function CheckoutPage() {
 
       {/* Figma 2-Column Checkout: Left = Order Summary, Right = Detail Informasi + Pengiriman + Pembayaran */}
       <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-        {/* Left Column: Order Summary (matching Figma Checkout) */}
+        {/* Left Column: Ringkasan Pesanan */}
         <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
-          <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Order Summary</h1>
+          <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Ringkasan Pesanan</h1>
 
           <ul className="space-y-4">
             {resolvedCart.map((item) => (
@@ -654,6 +655,11 @@ export function CheckoutPage() {
                 />
               </button>
             </div>
+
+            <div className="p-3.5 rounded-xl bg-[#F5F5F5] text-xs text-[#4B4B4B] leading-relaxed">
+              <strong className="text-[#1F1F1F]">Alur Pembayaran Otomatis:</strong> Setelah menekan{' '}
+              <em>Pesan Sekarang</em>, Anda menerima kode QRIS / nomor Virtual Account / tautan e-wallet yang berlaku 15 menit. Pembayaran terverifikasi otomatis tanpa perlu unggah bukti transfer.
+            </div>
           </section>
 
           {serverError && (
@@ -663,10 +669,22 @@ export function CheckoutPage() {
           )}
 
           <Button type="submit" variant="primary" size="lg" fullWidth loading={submitting}>
-            Order Sekarang
+            Pesan Sekarang
           </Button>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirmClearOpen}
+        onClose={() => setConfirmClearOpen(false)}
+        title="Hapus Data Tersimpan?"
+        description="Keranjang, wishlist, dan draf alamat pengiriman di perangkat ini akan dihapus permanen."
+        confirmLabel="Ya, Hapus Semua"
+        onConfirm={() => {
+          clearSavedDeviceData();
+          setConfirmClearOpen(false);
+        }}
+      />
     </div>
   );
 }

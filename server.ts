@@ -27,6 +27,7 @@ import {
 } from './src/utils/schemas.js';
 import { shippingProvider } from './src/server/shipping.js';
 import {
+  AVATARS_DIR,
   db,
   hashPassword,
   signSessionToken,
@@ -37,6 +38,11 @@ import {
   verifySessionToken,
   type SessionPayload,
 } from './src/server/store.js';
+import {
+  deleteAvatarFromSupabaseStorage,
+  getSupabaseClient,
+  uploadAvatarToSupabaseStorage,
+} from './src/server/supabase.js';
 import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, ValidatedCartItem } from './src/types/fazch.js';
 
 interface AuthedRequest extends Request {
@@ -199,7 +205,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   const defaultJsonParser = express.json({ limit: '8mb' });
   const uploadJsonParser = express.json({ limit: '24mb' });
   app.use((req, res, next) => {
-    if (req.path === '/api/admin/upload') {
+    if (req.path === '/api/admin/upload' || req.path === '/api/auth/avatar') {
       uploadJsonParser(req, res, next);
       return;
     }
@@ -958,6 +964,122 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     }
     user.fullName = parsed.data.fullName;
     user.phone = parsed.data.phone;
+    await db.persist();
+    res.json({ profile: toPublicProfile(user) });
+  });
+
+  app.post('/api/auth/avatar', requireAuth, async (req: AuthedRequest, res) => {
+    const schema = z.object({
+      filename: z.string().trim().min(1).max(160),
+      mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+      dataBase64: z.string().min(10),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+
+    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    if (!user) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
+      return;
+    }
+
+    const cleanBase64 = parsed.data.dataBase64.replace(
+      /^data:image\/[a-zA-Z0-9+.-]+;base64,/,
+      ''
+    );
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    if (buffer.length === 0) {
+      res.status(400).json({ code: 'EMPTY_FILE', message: 'File gambar tidak boleh kosong.' });
+      return;
+    }
+    const detected = detectMediaExtension(buffer, parsed.data.mimeType);
+    if (!detected || detected.mediaType !== 'image') {
+      res.status(400).json({
+        code: 'INVALID_MEDIA_BYTES',
+        message: 'Format gambar harus JPEG, PNG, atau WebP yang valid.',
+      });
+      return;
+    }
+    if (buffer.length > detected.maxBytes) {
+      res.status(400).json({
+        code: 'FILE_TOO_LARGE',
+        message: 'Ukuran foto profil maksimal 5 MB.',
+      });
+      return;
+    }
+
+    const fileName = `avatar-${user.id}-${Date.now()}-${crypto.randomUUID().slice(0, 6)}.${detected.ext}`;
+    const prevAvatarUrl = user.avatarUrl;
+    const supabaseClient = getSupabaseClient();
+
+    try {
+      if (supabaseClient) {
+        const publicUrl = await uploadAvatarToSupabaseStorage(
+          supabaseClient,
+          user.id,
+          fileName,
+          buffer,
+          parsed.data.mimeType
+        );
+        if (prevAvatarUrl && prevAvatarUrl !== publicUrl) {
+          await deleteAvatarFromSupabaseStorage(supabaseClient, prevAvatarUrl);
+        }
+        user.avatarUrl = publicUrl;
+      } else if (process.env.VERCEL) {
+        res.status(501).json({
+          code: 'REMOTE_STORAGE_REQUIRED',
+          message: 'Supabase Storage belum dikonfigurasi untuk unggah foto profil di Vercel.',
+        });
+        return;
+      } else {
+        if (!fs.existsSync(AVATARS_DIR)) {
+          fs.mkdirSync(AVATARS_DIR, { recursive: true });
+        }
+        const dest = path.resolve(AVATARS_DIR, fileName);
+        if (!dest.startsWith(AVATARS_DIR + path.sep)) {
+          res.status(400).json({ code: 'INVALID_PATH', message: 'Lokasi file tidak valid.' });
+          return;
+        }
+        fs.writeFileSync(dest, buffer);
+        if (prevAvatarUrl && prevAvatarUrl.startsWith('/uploads/avatars/')) {
+          const prevFile = path.resolve(AVATARS_DIR, path.basename(prevAvatarUrl));
+          if (prevFile.startsWith(AVATARS_DIR + path.sep) && fs.existsSync(prevFile)) {
+            fs.unlinkSync(prevFile);
+          }
+        }
+        user.avatarUrl = `/uploads/avatars/${fileName}`;
+      }
+
+      await db.persist();
+      res.status(201).json({ profile: toPublicProfile(user) });
+    } catch (err) {
+      res.status(500).json({
+        code: 'AVATAR_UPLOAD_FAILED',
+        message: err instanceof Error ? err.message : 'Gagal menyimpan foto profil.',
+      });
+    }
+  });
+
+  app.delete('/api/auth/avatar', requireAuth, async (req: AuthedRequest, res) => {
+    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    if (!user) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
+      return;
+    }
+    const prevAvatarUrl = user.avatarUrl;
+    const supabaseClient = getSupabaseClient();
+    if (supabaseClient && prevAvatarUrl) {
+      await deleteAvatarFromSupabaseStorage(supabaseClient, prevAvatarUrl);
+    } else if (!process.env.VERCEL && prevAvatarUrl && prevAvatarUrl.startsWith('/uploads/avatars/')) {
+      const prevFile = path.resolve(AVATARS_DIR, path.basename(prevAvatarUrl));
+      if (prevFile.startsWith(AVATARS_DIR + path.sep) && fs.existsSync(prevFile)) {
+        fs.unlinkSync(prevFile);
+      }
+    }
+    user.avatarUrl = null;
     await db.persist();
     res.json({ profile: toPublicProfile(user) });
   });

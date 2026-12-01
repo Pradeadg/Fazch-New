@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Minus, Plus, ShoppingBag, Trash2, Truck, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from '../../context/RouterContext';
 import { useStore } from '../../context/StoreContext';
 import {
@@ -8,7 +9,7 @@ import {
   selectCartAddons,
 } from '../../utils/format';
 import { track } from '../../utils/analytics';
-import { Button, EmptyState, SafeImage } from '../ui/Primitives';
+import { Button, EmptyState, SafeImage, useFocusTrap } from '../ui/Primitives';
 import { AreaSearchInput } from './AreaSearchInput';
 
 export function CartPanel() {
@@ -33,14 +34,8 @@ export function CartPanel() {
     openVariantPicker,
   } = useStore();
 
-  useEffect(() => {
-    if (!cartOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCartOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [cartOpen, setCartOpen]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(cartOpen, panelRef, () => setCartOpen(false));
 
   const freeShipping = useMemo(
     () =>
@@ -64,8 +59,6 @@ export function CartPanel() {
     [products, resolvedCart, freeShipping.remaining]
   );
 
-  if (!cartOpen) return null;
-
   const handleCheckoutClick = () => {
     setCartOpen(false);
     track('begin_checkout', { itemCount: cartCount, subtotal: cartSubtotal });
@@ -73,17 +66,31 @@ export function CartPanel() {
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Keranjang Belanja"
-      className="fixed inset-0 z-50 flex justify-end bg-black/40"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) setCartOpen(false);
-      }}
-    >
-      {/* Desktop: floating right panel / Mobile: full-height slide-over drawer (R9.1) */}
-      <div className="w-full max-w-[440px] h-full md:h-auto md:max-h-[calc(100vh-2rem)] md:m-4 md:rounded-2xl bg-white border border-[#E1E1E1] fazch-popover flex flex-col overflow-hidden">
+    <AnimatePresence>
+      {cartOpen && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keranjang Belanja"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
+          className="fixed inset-0 z-50 flex justify-end bg-black/40"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setCartOpen(false);
+          }}
+        >
+          {/* Desktop: floating right panel / Mobile: full-height slide-over drawer (R9.1) */}
+          <motion.div
+            ref={panelRef}
+            tabIndex={-1}
+            initial={{ x: 24, opacity: 0.85 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: 24, opacity: 0 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className="w-full max-w-[440px] h-full md:h-auto md:max-h-[calc(100vh-2rem)] md:m-4 md:rounded-2xl bg-white border border-[#E1E1E1] fazch-popover flex flex-col overflow-hidden focus:outline-none"
+          >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E1E1E1]">
           <div>
@@ -331,7 +338,9 @@ export function CartPanel() {
             </Button>
           </div>
         )}
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

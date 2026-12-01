@@ -14,7 +14,7 @@ import {
 import { useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import { TrustBand } from '../components/layout/TrustBand';
-import { Accordion, Button, SafeImage } from '../components/ui/Primitives';
+import { Accordion, Button, ConfirmDialog, SafeImage } from '../components/ui/Primitives';
 
 const ABOUT_HERO_IMG = '/assets/images/cat_muslim_pria_1795944069844.jpg';
 const ABOUT_FAQ_IMG = '/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg';
@@ -274,6 +274,7 @@ export function ContactPage() {
 
 export function PrivacyPage() {
   const { clearSavedDeviceData } = useStore();
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   return (
     <div className="max-w-3xl mx-auto px-4 md:px-8 py-10 md:py-14 space-y-6">
@@ -311,11 +312,23 @@ export function PrivacyPage() {
         </section>
 
         <div className="pt-4 border-t border-[#E1E1E1]">
-          <Button variant="secondary" size="sm" onClick={clearSavedDeviceData}>
+          <Button variant="secondary" size="sm" onClick={() => setConfirmClearOpen(true)}>
             Hapus Semua Data Tersimpan di Perangkat Ini
           </Button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmClearOpen}
+        onClose={() => setConfirmClearOpen(false)}
+        title="Hapus Data Tersimpan?"
+        description="Keranjang, wishlist, dan draf alamat pengiriman di perangkat ini akan dihapus permanen."
+        confirmLabel="Ya, Hapus Semua"
+        onConfirm={() => {
+          clearSavedDeviceData();
+          setConfirmClearOpen(false);
+        }}
+      />
     </div>
   );
 }
@@ -333,13 +346,12 @@ export function NotFoundPage() {
   return (
     <div>
       <div className="max-w-xl mx-auto px-4 py-16 md:py-24 text-center space-y-6">
-        {/* Figma 404-Error 124px hero scale (design.md §2.2 & EC-6) */}
         <p className="font-display text-6xl sm:text-[96px] lg:text-[116px] leading-none font-semibold text-[#1F1F1F] tracking-tight tabular-nums">
-          404-Error
+          404
         </p>
         <div className="space-y-2">
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1F1F]">
-            Page not Found
+            Halaman Tidak Ditemukan
           </h1>
           <p className="text-sm text-[#707070]">
             Pencarian atau halaman yang Anda tuju tidak bisa ditemukan saat ini.
@@ -372,7 +384,7 @@ export function NotFoundPage() {
             onClick={() => navigate('/')}
             className="min-h-[44px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] transition-colors cursor-pointer"
           >
-            Back To Home
+            Kembali ke Beranda
           </button>
         </div>
       </div>

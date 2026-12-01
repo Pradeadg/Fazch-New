@@ -4,7 +4,7 @@ import { formatDateIndo } from '../../utils/format';
 import type { Banner, BannerSlot, BlogPost, Category } from '../../types/fazch';
 import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
 import { SafeMarkdown } from '../../pages/BlogPages';
-import { Button, SafeImage, VideoBannerMedia } from '../ui/Primitives';
+import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primitives';
 
 /* =========================================================
    1. CATEGORIES CRUD (R18.3)
@@ -41,6 +41,8 @@ export function AdminCategories({
   const [isActive, setIsActive] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const resetForm = () => {
     setEditingId(null);
@@ -246,13 +248,9 @@ export function AdminCategories({
                 </Button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (window.confirm(`Hapus kategori "${cat.name}"?`)) {
-                      void onDeleteCategory(cat.id);
-                    }
-                  }}
+                  onClick={() => setDeleteTarget(cat)}
                   aria-label={`Hapus ${cat.name}`}
-                  className="h-9 w-9 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                  className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -261,6 +259,25 @@ export function AdminCategories({
           ))}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Hapus Kategori?"
+        description={`Kategori "${deleteTarget?.name || ''}" akan dihapus.`}
+        confirmLabel="Ya, Hapus Kategori"
+        loading={deleting}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleting(true);
+          try {
+            await onDeleteCategory(deleteTarget.id);
+          } finally {
+            setDeleting(false);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -335,6 +352,8 @@ export function AdminBanners({
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Banner | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const slotBanners = useMemo(
     () =>
@@ -767,13 +786,9 @@ export function AdminBanners({
                   </Button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm(`Hapus banner "${b.title}"?`)) {
-                        void onDeleteBanner(b.id);
-                      }
-                    }}
+                    onClick={() => setDeleteTarget(b)}
                     aria-label={`Hapus ${b.title}`}
-                    className="h-9 w-9 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -783,6 +798,25 @@ export function AdminBanners({
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Hapus Banner?"
+        description={`Banner "${deleteTarget?.title || ''}" akan dihapus dari slot ${deleteTarget?.slot || ''}.`}
+        confirmLabel="Ya, Hapus Banner"
+        loading={deleting}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleting(true);
+          try {
+            await onDeleteBanner(deleteTarget.id);
+          } finally {
+            setDeleting(false);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -826,6 +860,8 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
   const [showPreview, setShowPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<BlogPost | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const resetForm = () => {
     setEditingId(null);
@@ -1103,13 +1139,9 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                 </Button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (window.confirm(`Hapus artikel "${post.title}"?`)) {
-                      void onDeletePost(post.id);
-                    }
-                  }}
+                  onClick={() => setDeleteTarget(post)}
                   aria-label={`Hapus ${post.title}`}
-                  className="h-9 w-9 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                  className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1118,6 +1150,25 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
           ))}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Hapus Artikel?"
+        description={`Artikel "${deleteTarget?.title || ''}" akan dihapus permanen.`}
+        confirmLabel="Ya, Hapus Artikel"
+        loading={deleting}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleting(true);
+          try {
+            await onDeletePost(deleteTarget.id);
+          } finally {
+            setDeleting(false);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }

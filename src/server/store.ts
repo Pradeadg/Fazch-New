@@ -42,6 +42,7 @@ export interface StoredUser {
   email: string;
   fullName: string;
   phone: string;
+  avatarUrl?: string | null;
   role: 'user' | 'admin';
   passwordHash: string;
   addresses: UserAddress[];
@@ -79,6 +80,7 @@ const BUNDLED_STORE_PATH = path.resolve(BUNDLED_DATA_DIR, 'fazch-store.json');
 const WRITABLE_DATA_DIR = process.env.VERCEL ? path.resolve('/tmp', 'fazch-data') : BUNDLED_DATA_DIR;
 const STORE_PATH = path.resolve(WRITABLE_DATA_DIR, 'fazch-store.json');
 export const UPLOADS_DIR = path.resolve(WRITABLE_DATA_DIR, 'uploads');
+export const AVATARS_DIR = path.resolve(UPLOADS_DIR, 'avatars');
 
 // Ephemeral fallback signing key when SESSION_SECRET env var is unset (never written to disk)
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -157,6 +159,7 @@ export function toPublicProfile(user: StoredUser): UserProfile {
     email: user.email,
     fullName: user.fullName,
     phone: user.phone,
+    avatarUrl: user.avatarUrl ?? null,
     role: user.role,
     addresses: user.addresses,
   };

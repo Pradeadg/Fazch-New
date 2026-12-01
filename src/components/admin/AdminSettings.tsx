@@ -3,7 +3,7 @@ import { Edit3, Shield, Trash2, Upload } from 'lucide-react';
 import { formatDateIndo } from '../../utils/format';
 import type { AdminUserSummary, FaqItem, SiteSettings } from '../../types/fazch';
 import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
-import { Button, SafeImage } from '../ui/Primitives';
+import { Button, ConfirmDialog, SafeImage } from '../ui/Primitives';
 
 interface AdminSettingsProps {
   settings: SiteSettings;
@@ -30,6 +30,8 @@ export function AdminSettings({
   onUpdateUserRole,
 }: AdminSettingsProps) {
   const [subTab, setSubTab] = useState<'store' | 'editorial' | 'faq' | 'users'>('store');
+  const [deleteFaqTarget, setDeleteFaqTarget] = useState<FaqItem | null>(null);
+  const [deletingFaq, setDeletingFaq] = useState(false);
 
   // Announcement & Material Craftsmanship state
   const [announcementText, setAnnouncementText] = useState(settings.announcementText || '');
@@ -617,9 +619,9 @@ export function AdminSettings({
                   </Button>
                   <button
                     type="button"
-                    onClick={() => void onDeleteFaq(f.id)}
+                    onClick={() => setDeleteFaqTarget(f)}
                     aria-label={`Hapus FAQ ${f.question}`}
-                    className="h-9 w-9 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -706,6 +708,25 @@ export function AdminSettings({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteFaqTarget)}
+        onClose={() => setDeleteFaqTarget(null)}
+        title="Hapus FAQ?"
+        description={`Pertanyaan "${deleteFaqTarget?.question || ''}" akan dihapus dari halaman Tentang Kami.`}
+        confirmLabel="Ya, Hapus FAQ"
+        loading={deletingFaq}
+        onConfirm={async () => {
+          if (!deleteFaqTarget) return;
+          setDeletingFaq(true);
+          try {
+            await onDeleteFaq(deleteFaqTarget.id);
+          } finally {
+            setDeletingFaq(false);
+            setDeleteFaqTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }

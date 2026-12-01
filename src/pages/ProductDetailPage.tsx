@@ -40,25 +40,43 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   const [exchangeModalOpen, setExchangeModalOpen] = useState(false);
   const [visibleReviewsCount, setVisibleReviewsCount] = useState(3);
 
-  // Record view to recent history & analytics (R5.2, R21)
-  useEffect(() => {
-    if (!product) return;
-    recordProductView(product.id);
-    track('view_item', { productId: product.id, category: product.categorySlug });
-    setActiveImageIdx(0);
-    const firstAvail = product.variants.find((v) => v.stock - v.reserved > 0) ?? product.variants[0];
-    setSelectedColor(firstAvail?.colorName ?? '');
-    setSelectedSize(product.variants.length === 1 ? firstAvail?.size ?? '' : '');
-    setQty(1);
-    setSelectionError(null);
-  }, [product, recordProductView]);
-
   const colors = useMemo(() => {
     if (!product) return [];
     return Array.from(new Map(product.variants.map((v) => [v.colorName, v.colorHex])).entries()).map(
       ([colorName, colorHex]) => ({ colorName, colorHex })
     );
   }, [product]);
+
+  const findImageIndexForColor = (colorName: string): number => {
+    if (!product || product.images.length === 0 || !colorName) return 0;
+    const needle = colorName.toLowerCase();
+    const byAlt = product.images.findIndex((img) => img.alt.toLowerCase().includes(needle));
+    if (byAlt !== -1) return byAlt;
+    const words = needle.split(/\s+/).filter((w) => w.length >= 4);
+    if (words.length > 0) {
+      const byWord = product.images.findIndex((img) =>
+        words.some((w) => img.alt.toLowerCase().includes(w))
+      );
+      if (byWord !== -1) return byWord;
+    }
+    const colorIdx = colors.findIndex((c) => c.colorName === colorName);
+    if (colorIdx >= 0 && colorIdx < product.images.length) return colorIdx;
+    return 0;
+  };
+
+  // Record view to recent history & analytics (R5.2, R21)
+  useEffect(() => {
+    if (!product) return;
+    recordProductView(product.id);
+    track('view_item', { productId: product.id, category: product.categorySlug });
+    const firstAvail = product.variants.find((v) => v.stock - v.reserved > 0) ?? product.variants[0];
+    const initialColor = firstAvail?.colorName ?? '';
+    setSelectedColor(initialColor);
+    setActiveImageIdx(0);
+    setSelectedSize(product.variants.length === 1 ? firstAvail?.size ?? '' : '');
+    setQty(1);
+    setSelectionError(null);
+  }, [product, recordProductView]);
 
   const variantsForColor = useMemo(() => {
     if (!product) return [];
@@ -165,7 +183,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="text-xs text-[#707070] mb-6 flex items-center gap-2">
           <Link to="/" className="hover:text-[#1F1F1F]">
-            Home
+            Beranda
           </Link>
           <span aria-hidden="true">/</span>
           <Link to={`/katalog?kategori=${product.categorySlug}`} className="hover:text-[#1F1F1F]">
@@ -292,7 +310,11 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                       aria-pressed={active}
                       onClick={() => {
                         setSelectedColor(c.colorName);
-                        setSelectedSize('');
+                        setActiveImageIdx(findImageIndexForColor(c.colorName));
+                        const matching = product.variants.filter(
+                          (v) => v.colorName === c.colorName && v.stock - v.reserved > 0
+                        );
+                        setSelectedSize(matching.length === 1 ? matching[0].size : '');
                         setSelectionError(null);
                       }}
                       className={`h-9 w-9 rounded-full cursor-pointer transition-transform ${
@@ -496,7 +518,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   id="heading-ulasan"
                   className="font-display text-xl font-semibold uppercase tracking-[0.08em] text-[#1F1F1F]"
                 >
-                  Review
+                  Ulasan Pembeli
                 </h2>
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-0.5" aria-label={`Rating ${avg} dari 5`}>

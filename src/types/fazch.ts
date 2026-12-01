@@ -343,6 +343,7 @@ export interface UserProfile {
   email: string;
   fullName: string;
   phone: string;
+  avatarUrl?: string | null;
   role: 'user' | 'admin';
   addresses: UserAddress[];
 }

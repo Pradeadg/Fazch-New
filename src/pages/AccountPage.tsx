@@ -1,12 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, LogOut, MapPin, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Camera, Copy, LogOut, MapPin, RefreshCw, Trash2 } from 'lucide-react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import { formatDateIndo, formatRupiah } from '../utils/format';
-import { changePasswordSchema, loginSchema, registerSchema } from '../utils/schemas';
+import { changePasswordSchema, IMAGE_UPLOAD_MAX_BYTES, loginSchema, registerSchema } from '../utils/schemas';
 import type { Order, ShippingArea } from '../types/fazch';
 import { AreaSearchInput } from '../components/shop/AreaSearchInput';
-import { Button, EmptyState } from '../components/ui/Primitives';
+import { Button, ConfirmDialog, EmptyState, PasswordInput, Skeleton } from '../components/ui/Primitives';
 
 type AccountTab = 'profile' | 'password' | 'orders';
 
@@ -36,30 +36,31 @@ export function AccountPage() {
   const [authErr, setAuthErr] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
 
-  // Profile edit
+  // Profile edit + Avatar
   const [editName, setEditName] = useState(userProfile?.fullName || '');
   const [editPhone, setEditPhone] = useState(userProfile?.phone || '');
   const [savingProfile, setSavingProfile] = useState(false);
+  const [avatarLoading, setAvatarLoading] = useState(false);
 
-  // Address form
+  // Address form + Delete confirmation
   const [addrLabel, setAddrLabel] = useState('Rumah');
   const [addrArea, setAddrArea] = useState<ShippingArea | null>(null);
   const [addrStreet, setAddrStreet] = useState('');
   const [addingAddr, setAddingAddr] = useState(false);
+  const [confirmDeleteAddrId, setConfirmDeleteAddrId] = useState<string | null>(null);
+  const [deletingAddr, setDeletingAddr] = useState(false);
 
-  // Password change + Figma eye visibility toggles
+  // Password change
   const [curPass, setCurPass] = useState('');
   const [newPass, setNewPass] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
-  const [showCur, setShowCur] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [showConf, setShowConf] = useState(false);
   const [passErrors, setPassErrors] = useState<Record<string, string>>({});
   const [changingPass, setChangingPass] = useState(false);
 
   // Orders list
   const [myOrders, setMyOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
 
   useEffect(() => {
     const qTab = searchParams.get('tab') as AccountTab | null;
@@ -75,17 +76,32 @@ export function AccountPage() {
     }
   }, [userProfile]);
 
-  useEffect(() => {
-    if (!authToken || tab !== 'orders') return;
+  const fetchOrders = useCallback(async () => {
+    if (!authToken) return;
     setLoadingOrders(true);
-    fetch('/api/auth/orders', {
-      headers: { Authorization: `Bearer ${authToken}` },
-    })
-      .then((r) => r.json())
-      .then((data) => setMyOrders(data.orders || []))
-      .catch(() => {})
-      .finally(() => setLoadingOrders(false));
-  }, [authToken, tab]);
+    setOrdersError(null);
+    try {
+      const res = await fetch('/api/auth/orders', {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOrdersError(data.message || 'Gagal memuat riwayat pesanan.');
+        return;
+      }
+      setMyOrders(data.orders || []);
+    } catch {
+      setOrdersError('Koneksi bermasalah saat memuat riwayat pesanan.');
+    } finally {
+      setLoadingOrders(false);
+    }
+  }, [authToken]);
+
+  useEffect(() => {
+    if (authToken && tab === 'orders') {
+      void fetchOrders();
+    }
+  }, [authToken, tab, fetchOrders]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,6 +126,76 @@ export function AccountPage() {
       const res = await registerUser(parsed.data);
       setAuthLoading(false);
       if (!res.ok) setAuthErr(res.error || 'Gagal mendaftar.');
+    }
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !authToken) return;
+
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      showToast('Format foto profil harus JPEG, PNG, atau WebP.', 'error');
+      return;
+    }
+    if (file.size > IMAGE_UPLOAD_MAX_BYTES) {
+      showToast('Ukuran foto profil maksimal 5 MB.', 'error');
+      return;
+    }
+
+    setAvatarLoading(true);
+    try {
+      const dataBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+        reader.readAsDataURL(file);
+      });
+
+      const res = await fetch('/api/auth/avatar', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          filename: file.name,
+          mimeType: file.type,
+          dataBase64,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.message || 'Gagal mengunggah foto profil.', 'error');
+        return;
+      }
+      setUserProfile(data.profile);
+      showToast('Foto profil berhasil diperbarui.', 'success');
+    } catch {
+      showToast('Gagal mengunggah foto profil.', 'error');
+    } finally {
+      setAvatarLoading(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!authToken) return;
+    setAvatarLoading(true);
+    try {
+      const res = await fetch('/api/auth/avatar', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.message || 'Gagal menghapus foto profil.', 'error');
+        return;
+      }
+      setUserProfile(data.profile);
+      showToast('Foto profil dihapus.', 'info');
+    } finally {
+      setAvatarLoading(false);
     }
   };
 
@@ -179,16 +265,24 @@ export function AccountPage() {
     }
   };
 
-  const handleDeleteAddress = async (id: string) => {
-    if (!authToken) return;
-    const res = await fetch(`/api/auth/addresses/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    const data = await res.json();
-    if (res.ok && data.profile) {
-      setUserProfile(data.profile);
-      showToast('Alamat dihapus.', 'info');
+  const handleConfirmDeleteAddress = async () => {
+    if (!authToken || !confirmDeleteAddrId) return;
+    setDeletingAddr(true);
+    try {
+      const res = await fetch(`/api/auth/addresses/${confirmDeleteAddrId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const data = await res.json();
+      if (res.ok && data.profile) {
+        setUserProfile(data.profile);
+        showToast('Alamat dihapus.', 'info');
+      } else {
+        showToast(data.message || 'Gagal menghapus alamat.', 'error');
+      }
+    } finally {
+      setDeletingAddr(false);
+      setConfirmDeleteAddrId(null);
     }
   };
 
@@ -231,6 +325,15 @@ export function AccountPage() {
     }
   };
 
+  const handleCopyResi = async (resi: string) => {
+    try {
+      await navigator.clipboard.writeText(resi);
+      showToast('Nomor resi berhasil disalin.', 'success');
+    } catch {
+      showToast(`Nomor resi: ${resi}`, 'info');
+    }
+  };
+
   // Unauthenticated view (R14.1 — optional, never blocks guest checkout)
   if (!userProfile) {
     return (
@@ -251,7 +354,7 @@ export function AccountPage() {
               setAuthMode('login');
               setAuthErr(null);
             }}
-            className={`min-h-[40px] px-5 rounded-full text-sm font-medium cursor-pointer ${
+            className={`min-h-[44px] px-5 rounded-full text-sm font-medium cursor-pointer ${
               authMode === 'login' ? 'bg-[#1F1F1F] text-[#FAFAFA]' : 'text-[#4B4B4B]'
             }`}
           >
@@ -263,7 +366,7 @@ export function AccountPage() {
               setAuthMode('register');
               setAuthErr(null);
             }}
-            className={`min-h-[40px] px-5 rounded-full text-sm font-medium cursor-pointer ${
+            className={`min-h-[44px] px-5 rounded-full text-sm font-medium cursor-pointer ${
               authMode === 'register' ? 'bg-[#1F1F1F] text-[#FAFAFA]' : 'text-[#4B4B4B]'
             }`}
           >
@@ -318,13 +421,12 @@ export function AccountPage() {
             <label htmlFor="acc-password" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
               Kata Sandi
             </label>
-            <input
+            <PasswordInput
               id="acc-password"
-              type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Minimal 8 karakter"
-              className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
+              toggleLabel="kata sandi"
             />
           </div>
 
@@ -338,22 +440,22 @@ export function AccountPage() {
             {authMode === 'login' ? 'Masuk' : 'Buat Akun'}
           </Button>
         </form>
-
-        <div className="text-center text-xs text-[#707070]">
-          Ingin mengecek pesanan tamu tanpa akun?{' '}
-          <Link to="/lacak" className="underline text-[#1F1F1F] font-medium">
-            Track Order di sini
-          </Link>
-        </div>
       </div>
     );
   }
 
-  // Authenticated view matching Figma grouped sidebar (Pengaturan / Order) + pill-rounded inputs
+  const initials = userProfile.fullName
+    .split(' ')
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
+  // Authenticated view (Profil, Ubah Kata Sandi, Pesanan Saya, Wishlist Saya, Keluar)
   return (
     <div className="max-w-6xl mx-auto px-4 md:px-8 lg:px-12 py-10 md:py-14">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-        {/* Figma Minimal Grouped Left Sidebar (R14.2) */}
+        {/* Minimal Grouped Left Sidebar */}
         <aside className="lg:col-span-3 space-y-6">
           <div>
             <p className="text-xs font-semibold text-[#707070] px-3 mb-2">Pengaturan</p>
@@ -361,7 +463,7 @@ export function AccountPage() {
               <button
                 type="button"
                 onClick={() => setTab('profile')}
-                className={`w-full min-h-[40px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
+                className={`w-full min-h-[44px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
                   tab === 'profile'
                     ? 'bg-[#F5F5F5] text-[#1F1F1F] font-semibold'
                     : 'text-[#4B4B4B] hover:bg-[#FAFAFA]'
@@ -372,7 +474,7 @@ export function AccountPage() {
               <button
                 type="button"
                 onClick={() => setTab('password')}
-                className={`w-full min-h-[40px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
+                className={`w-full min-h-[44px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
                   tab === 'password'
                     ? 'bg-[#F5F5F5] text-[#1F1F1F] font-semibold'
                     : 'text-[#4B4B4B] hover:bg-[#FAFAFA]'
@@ -384,12 +486,12 @@ export function AccountPage() {
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-[#707070] px-3 mb-2">Order</p>
+            <p className="text-xs font-semibold text-[#707070] px-3 mb-2">Belanja</p>
             <div className="space-y-1">
               <button
                 type="button"
                 onClick={() => setTab('orders')}
-                className={`w-full min-h-[40px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
+                className={`w-full min-h-[44px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
                   tab === 'orders'
                     ? 'bg-[#F5F5F5] text-[#1F1F1F] font-semibold'
                     : 'text-[#4B4B4B] hover:bg-[#FAFAFA]'
@@ -399,15 +501,9 @@ export function AccountPage() {
               </button>
               <Link
                 to="/wishlist"
-                className="flex items-center min-h-[40px] px-3.5 rounded-full text-sm text-[#4B4B4B] hover:bg-[#FAFAFA]"
+                className="flex items-center min-h-[44px] px-3.5 rounded-full text-sm text-[#4B4B4B] hover:bg-[#FAFAFA]"
               >
-                Wishlist
-              </Link>
-              <Link
-                to="/lacak"
-                className="flex items-center min-h-[40px] px-3.5 rounded-full text-sm text-[#4B4B4B] hover:bg-[#FAFAFA]"
-              >
-                Track Order
+                Wishlist Saya
               </Link>
             </div>
           </div>
@@ -416,7 +512,7 @@ export function AccountPage() {
             <button
               type="button"
               onClick={logoutUser}
-              className="w-full min-h-[40px] px-3.5 rounded-full flex items-center gap-2 text-sm font-medium text-[#C62828] hover:bg-[#FDECEC]/60 cursor-pointer"
+              className="w-full min-h-[44px] px-3.5 rounded-full flex items-center gap-2 text-sm font-medium text-[#C62828] hover:bg-[#FDECEC]/60 cursor-pointer"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               <span>Keluar</span>
@@ -428,57 +524,115 @@ export function AccountPage() {
         <div className="lg:col-span-9 space-y-10">
           {tab === 'profile' && (
             <>
-              <form onSubmit={handleSaveProfile} className="space-y-5 max-w-2xl">
+              <div className="space-y-6 max-w-2xl">
                 <div>
-                  <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Profile Kamu</h1>
+                  <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Profil Kamu</h1>
                   <p className="text-xs text-[#707070] mt-1">
-                    Update profil dan informasi kontak kamu di sini.
+                    Perbarui foto profil, informasi kontak, dan alamat pengiriman kamu di sini.
                   </p>
                 </div>
 
-                <div className="space-y-4">
-                  <div>
-                    <label htmlFor="prof-name" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-                      Nama
-                    </label>
-                    <input
-                      id="prof-name"
-                      type="text"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
-                    />
+                {/* Avatar Upload / Remove (<= 5 MB, JPEG/PNG/WebP) */}
+                <div className="flex flex-wrap items-center gap-5 p-5 rounded-2xl bg-[#F5F5F5]">
+                  <div className="h-20 w-20 rounded-full overflow-hidden bg-[#1F1F1F] text-[#FAFAFA] flex items-center justify-center shrink-0 border border-[#E1E1E1]">
+                    {userProfile.avatarUrl ? (
+                      <img
+                        src={userProfile.avatarUrl}
+                        alt={`Foto profil ${userProfile.fullName}`}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="font-display text-xl font-semibold">{initials || 'FZ'}</span>
+                    )}
                   </div>
-                  <div>
-                    <label htmlFor="prof-email" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-                      Email
-                    </label>
-                    <input
-                      id="prof-email"
-                      type="email"
-                      value={userProfile.email}
-                      disabled
-                      className="w-full h-11 px-4 rounded-full bg-[#F5F5F5] border border-[#E1E1E1] text-sm text-[#707070]"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="prof-phone" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-                      No. Telp / WhatsApp
-                    </label>
-                    <input
-                      id="prof-phone"
-                      type="tel"
-                      value={editPhone}
-                      onChange={(e) => setEditPhone(e.target.value)}
-                      className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm tabular-nums"
-                    />
+
+                  <div className="space-y-2 flex-1 min-w-[200px]">
+                    <p className="text-sm font-semibold text-[#1F1F1F]">Foto Profil</p>
+                    <p className="text-xs text-[#707070]">
+                      Format JPEG, PNG, atau WebP dengan ukuran maksimal 5 MB.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <label
+                        className={`min-h-[44px] px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-2 hover:bg-black transition-colors ${
+                          avatarLoading ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+                        }`}
+                      >
+                        <Camera className="h-4 w-4" aria-hidden="true" />
+                        <span>
+                          {avatarLoading
+                            ? 'Mengunggah…'
+                            : userProfile.avatarUrl
+                              ? 'Ubah Foto'
+                              : 'Unggah Foto'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={avatarLoading}
+                          onChange={(e) => void handleAvatarUpload(e)}
+                          className="sr-only"
+                        />
+                      </label>
+
+                      {userProfile.avatarUrl && (
+                        <button
+                          type="button"
+                          disabled={avatarLoading}
+                          onClick={() => void handleRemoveAvatar()}
+                          className="min-h-[44px] px-4 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#C62828] hover:border-[#C62828] disabled:opacity-50 cursor-pointer"
+                        >
+                          Hapus Foto
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                <Button type="submit" variant="primary" size="sm" loading={savingProfile}>
-                  Save
-                </Button>
-              </form>
+                <form onSubmit={handleSaveProfile} className="space-y-5">
+                  <div className="space-y-4">
+                    <div>
+                      <label htmlFor="prof-name" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
+                        Nama Lengkap
+                      </label>
+                      <input
+                        id="prof-name"
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="prof-email" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
+                        Email
+                      </label>
+                      <input
+                        id="prof-email"
+                        type="email"
+                        value={userProfile.email}
+                        disabled
+                        className="w-full h-11 px-4 rounded-full bg-[#F5F5F5] border border-[#E1E1E1] text-sm text-[#707070]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="prof-phone" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
+                        No. Telp / WhatsApp
+                      </label>
+                      <input
+                        id="prof-phone"
+                        type="tel"
+                        value={editPhone}
+                        onChange={(e) => setEditPhone(e.target.value)}
+                        className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  <Button type="submit" variant="primary" size="sm" loading={savingProfile}>
+                    Simpan
+                  </Button>
+                </form>
+              </div>
 
               {/* Saved Addresses CRUD (R14.3) */}
               <div className="pt-8 border-t border-[#EEEEEE] space-y-5 max-w-2xl">
@@ -491,7 +645,7 @@ export function AccountPage() {
                     {userProfile.addresses.map((addr) => (
                       <div
                         key={addr.id}
-                        className="p-4 rounded-2xl bg-[#F5F5F5] border border-[#E1E1E1] flex flex-col justify-between gap-3"
+                        className="p-4 rounded-2xl bg-[#F5F5F5] flex flex-col justify-between gap-3"
                       >
                         <div className="space-y-1">
                           <div className="flex items-center justify-between">
@@ -508,8 +662,8 @@ export function AccountPage() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => void handleDeleteAddress(addr.id)}
-                          className="self-start inline-flex items-center gap-1 text-xs text-[#C62828] hover:underline cursor-pointer"
+                          onClick={() => setConfirmDeleteAddrId(addr.id)}
+                          className="self-start min-h-[44px] inline-flex items-center gap-1.5 text-xs text-[#C62828] hover:underline cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Hapus Alamat</span>
@@ -532,7 +686,7 @@ export function AccountPage() {
                         value={addrLabel}
                         onChange={(e) => setAddrLabel(e.target.value)}
                         placeholder="Rumah / Kantor"
-                        className="w-full h-10 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
+                        className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
                       />
                     </div>
                     <div className="sm:col-span-2">
@@ -570,34 +724,23 @@ export function AccountPage() {
             <form onSubmit={handleChangePassword} noValidate className="space-y-5 max-w-xl">
               <div>
                 <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
-                  Update kata sandi
+                  Ubah Kata Sandi
                 </h1>
                 <p className="text-xs text-[#707070] mt-1">
-                  Pastikan password kamu panjang dan unik sehingga akun kamu jadi lebih aman.
+                  Pastikan kata sandi kamu panjang dan unik sehingga akun tetap aman.
                 </p>
               </div>
 
               <div>
                 <label htmlFor="cur-pass" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-                  Password Lama
+                  Kata Sandi Lama
                 </label>
-                <div className="relative">
-                  <input
-                    id="cur-pass"
-                    type={showCur ? 'text' : 'password'}
-                    value={curPass}
-                    onChange={(e) => setCurPass(e.target.value)}
-                    className="w-full h-11 pl-4 pr-11 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showCur ? 'Sembunyikan password lama' : 'Tampilkan password lama'}
-                    onClick={() => setShowCur((v) => !v)}
-                    className="h-9 w-9 rounded-full inline-flex items-center justify-center text-[#707070] hover:text-[#1F1F1F] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
-                  >
-                    {showCur ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="cur-pass"
+                  value={curPass}
+                  onChange={(e) => setCurPass(e.target.value)}
+                  toggleLabel="kata sandi lama"
+                />
                 {passErrors.currentPassword && (
                   <p role="alert" className="mt-1 text-xs text-[#C62828]">
                     {passErrors.currentPassword}
@@ -607,25 +750,14 @@ export function AccountPage() {
 
               <div>
                 <label htmlFor="new-pass" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-                  Password Baru
+                  Kata Sandi Baru
                 </label>
-                <div className="relative">
-                  <input
-                    id="new-pass"
-                    type={showNew ? 'text' : 'password'}
-                    value={newPass}
-                    onChange={(e) => setNewPass(e.target.value)}
-                    className="w-full h-11 pl-4 pr-11 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showNew ? 'Sembunyikan password baru' : 'Tampilkan password baru'}
-                    onClick={() => setShowNew((v) => !v)}
-                    className="h-9 w-9 rounded-full inline-flex items-center justify-center text-[#707070] hover:text-[#1F1F1F] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
-                  >
-                    {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="new-pass"
+                  value={newPass}
+                  onChange={(e) => setNewPass(e.target.value)}
+                  toggleLabel="kata sandi baru"
+                />
                 {passErrors.newPassword && (
                   <p role="alert" className="mt-1 text-xs text-[#C62828]">
                     {passErrors.newPassword}
@@ -635,25 +767,14 @@ export function AccountPage() {
 
               <div>
                 <label htmlFor="conf-pass" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-                  Konfirmasi Password
+                  Konfirmasi Kata Sandi
                 </label>
-                <div className="relative">
-                  <input
-                    id="conf-pass"
-                    type={showConf ? 'text' : 'password'}
-                    value={confirmPass}
-                    onChange={(e) => setConfirmPass(e.target.value)}
-                    className="w-full h-11 pl-4 pr-11 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showConf ? 'Sembunyikan konfirmasi password' : 'Tampilkan konfirmasi password'}
-                    onClick={() => setShowConf((v) => !v)}
-                    className="h-9 w-9 rounded-full inline-flex items-center justify-center text-[#707070] hover:text-[#1F1F1F] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
-                  >
-                    {showConf ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="conf-pass"
+                  value={confirmPass}
+                  onChange={(e) => setConfirmPass(e.target.value)}
+                  toggleLabel="konfirmasi kata sandi"
+                />
                 {passErrors.confirmPassword && (
                   <p role="alert" className="mt-1 text-xs text-[#C62828]">
                     {passErrors.confirmPassword}
@@ -662,7 +783,7 @@ export function AccountPage() {
               </div>
 
               <Button type="submit" variant="primary" size="sm" loading={changingPass}>
-                Save
+                Simpan
               </Button>
             </form>
           )}
@@ -674,7 +795,18 @@ export function AccountPage() {
                 <p className="text-xs text-[#707070] mt-1">Riwayat transaksi yang terhubung dengan akun Anda.</p>
               </div>
               {loadingOrders ? (
-                <p className="text-sm text-[#707070]">Memuat riwayat pesanan…</p>
+                <div className="space-y-3" aria-busy="true" aria-label="Memuat riwayat pesanan">
+                  <Skeleton className="h-24 w-full" />
+                  <Skeleton className="h-24 w-full" />
+                </div>
+              ) : ordersError ? (
+                <div role="alert" className="p-5 rounded-2xl bg-[#FDECEC] border border-[#F5C6C6] flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-[#C62828] font-medium">{ordersError}</p>
+                  <Button variant="secondary" size="sm" onClick={() => void fetchOrders()}>
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Coba Lagi</span>
+                  </Button>
+                </div>
               ) : myOrders.length === 0 ? (
                 <EmptyState
                   title="Belum Ada Pesanan"
@@ -689,30 +821,39 @@ export function AccountPage() {
                       key={o.id}
                       className="p-5 rounded-2xl border border-[#E1E1E1] bg-white flex flex-wrap items-center justify-between gap-4"
                     >
-                      <div>
+                      <div className="space-y-1">
                         <p className="font-semibold text-sm text-[#1F1F1F] tabular-nums">
                           {o.orderNo}
                         </p>
-                        <p className="text-xs text-[#707070] mt-0.5">
+                        <p className="text-xs text-[#707070]">
                           {formatDateIndo(o.createdAt)} · {o.items.length} item · Status:{' '}
                           <strong className="text-[#1F1F1F]">{o.status}</strong>
                         </p>
+                        <p className="text-xs text-[#4B4B4B]">
+                          {o.courier} {o.service}
+                          {o.trackingNo ? (
+                            <>
+                              {' · Resi: '}
+                              <span className="font-mono">{o.trackingNo}</span>
+                            </>
+                          ) : null}
+                        </p>
                       </div>
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-3">
                         <span className="font-semibold text-sm tabular-nums">
                           {formatRupiah(o.total)}
                         </span>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            navigate(
-                              `/lacak?orderNo=${encodeURIComponent(o.orderNo)}&phone=${encodeURIComponent(o.customerPhone)}`
-                            )
-                          }
-                        >
-                          Track Order
-                        </Button>
+                        {o.trackingNo && (
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyResi(o.trackingNo!)}
+                            aria-label={`Salin resi ${o.trackingNo}`}
+                            className="min-h-[44px] px-3.5 rounded-full border border-[#E1E1E1] text-xs font-medium text-[#1F1F1F] inline-flex items-center gap-1.5 hover:border-[#1F1F1F] cursor-pointer"
+                          >
+                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Salin Resi</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -722,6 +863,16 @@ export function AccountPage() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteAddrId)}
+        onClose={() => setConfirmDeleteAddrId(null)}
+        title="Hapus Alamat Tersimpan?"
+        description="Alamat yang dihapus tidak dapat dipulihkan dan harus dimasukkan ulang saat checkout berikutnya."
+        confirmLabel="Ya, Hapus Alamat"
+        loading={deletingAddr}
+        onConfirm={handleConfirmDeleteAddress}
+      />
     </div>
   );
 }
