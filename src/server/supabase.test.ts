@@ -4,7 +4,7 @@ import http from 'node:http';
 import { getSupabaseConfig } from './supabase.js';
 import { hydrateDatabaseState } from './store.js';
 import { createApp } from '../../server.js';
-import handler from '../../api/index.js';
+import handler from './vercelHandler.js';
 
 test('getSupabaseConfig returns null when unconfigured and prefers service role key when set', () => {
   const prevUrl = process.env.SUPABASE_URL;
