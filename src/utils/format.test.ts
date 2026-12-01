@@ -16,15 +16,15 @@ import {
   calculateBundleDiscounts,
   filterProductsByOccasion,
   resolveAnnouncementText,
-} from './format';
-import { hydrateDatabaseState } from '../server/store';
+} from './format.js';
+import { hydrateDatabaseState } from '../server/store.js';
 import {
   detectMediaExtension,
   isValidVideoUrl,
   optionalVideoUrlSchema,
   VIDEO_UPLOAD_MAX_BYTES,
-} from './schemas';
-import type { Banner, Bundle, LookbookItem, Product, SiteSettings } from '../types/fazch';
+} from './schemas.js';
+import type { Banner, Bundle, LookbookItem, Product, SiteSettings } from '../types/fazch.js';
 
 function makeProduct(overrides: Partial<Product> & { id: string }): Product {
   return {

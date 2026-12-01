@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isValidWhatsapp, normalizeWhatsapp } from './format';
+import { isValidWhatsapp, normalizeWhatsapp } from './format.js';
 
 export const whatsappSchema = z
   .string()

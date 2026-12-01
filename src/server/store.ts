@@ -20,8 +20,8 @@ import type {
   SizeChart,
   UserAddress,
   UserProfile,
-} from '../types/fazch';
-import { aggregateCustomers, computeAdminOverviewMetrics } from '../utils/adminMetrics';
+} from '../types/fazch.js';
+import { aggregateCustomers, computeAdminOverviewMetrics } from '../utils/adminMetrics.js';
 import {
   createSeedBanners,
   createSeedBundles,
@@ -34,8 +34,8 @@ import {
   createSeedSettings,
   createSeedSizeCharts,
   DEFAULT_MATERIAL_HIGHLIGHT,
-} from './seedData';
-import { getSupabaseClient, loadStateFromSupabase, syncStateToSupabase } from './supabase';
+} from './seedData.js';
+import { getSupabaseClient, loadStateFromSupabase, syncStateToSupabase } from './supabase.js';
 
 export interface StoredUser {
   id: string;
@@ -74,9 +74,11 @@ export interface DatabaseState {
   processedWebhookKeys: string[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const STORE_PATH = path.resolve(DATA_DIR, 'fazch-store.json');
-export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
+const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
+const BUNDLED_STORE_PATH = path.resolve(BUNDLED_DATA_DIR, 'fazch-store.json');
+const WRITABLE_DATA_DIR = process.env.VERCEL ? path.resolve('/tmp', 'fazch-data') : BUNDLED_DATA_DIR;
+const STORE_PATH = path.resolve(WRITABLE_DATA_DIR, 'fazch-store.json');
+export const UPLOADS_DIR = path.resolve(WRITABLE_DATA_DIR, 'uploads');
 
 // Ephemeral fallback signing key when SESSION_SECRET env var is unset (never written to disk)
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -186,10 +188,11 @@ export function createFreshSeedState(): DatabaseState {
   };
 }
 
-function normalizePublicAssetUrl(url: string): string {
-  return url.startsWith('/src/assets/images/')
-    ? url.replace('/src/assets/images/', '/assets/images/')
-    : url;
+function normalizePublicAssetUrl(url: string | null | undefined): string {
+  const value = (url || '').trim();
+  return value.startsWith('/src/assets/images/')
+    ? value.replace('/src/assets/images/', '/assets/images/')
+    : value;
 }
 
 function normalizeBanners(rawBanners: Banner[], fallbackBanners: Banner[]): Banner[] {
@@ -237,14 +240,19 @@ export function hydrateDatabaseState(parsed: Partial<DatabaseState>): DatabaseSt
     fresh.products.map((p) => [p.id, p.occasions ?? ['harian']])
   );
 
-  const categories = (parsed.categories ?? fresh.categories).map((c) => ({
+  const categories = (Array.isArray(parsed.categories) ? parsed.categories : fresh.categories).map((c) => ({
     ...c,
     imageUrl: normalizePublicAssetUrl(c.imageUrl),
   }));
 
-  const products: Product[] = (parsed.products ?? fresh.products).map((p) => ({
+  const products: Product[] = (Array.isArray(parsed.products) ? parsed.products : fresh.products).map((p) => ({
     ...p,
-    images: (p.images ?? []).map((img) => ({ ...img, url: normalizePublicAssetUrl(img.url) })),
+    images: (Array.isArray(p.images) ? p.images : []).map((img) => ({
+      ...img,
+      url: normalizePublicAssetUrl(img.url),
+    })),
+    variants: Array.isArray(p.variants) ? p.variants : [],
+    reviews: Array.isArray(p.reviews) ? p.reviews : [],
     occasions:
       Array.isArray(p.occasions) && p.occasions.length > 0
         ? p.occasions
@@ -255,7 +263,7 @@ export function hydrateDatabaseState(parsed: Partial<DatabaseState>): DatabaseSt
     ...b,
     imageUrl: normalizePublicAssetUrl(b.imageUrl),
   }));
-  const posts = (parsed.posts ?? fresh.posts).map((p) => ({
+  const posts = (Array.isArray(parsed.posts) ? parsed.posts : fresh.posts).map((p) => ({
     ...p,
     coverUrl: normalizePublicAssetUrl(p.coverUrl),
   }));
@@ -279,7 +287,7 @@ export function hydrateDatabaseState(parsed: Partial<DatabaseState>): DatabaseSt
     bundles,
     lookbooks,
     posts,
-    banners: normalizeBanners(parsed.banners ?? fresh.banners, fresh.banners),
+    banners: normalizeBanners(Array.isArray(parsed.banners) ? parsed.banners : fresh.banners, fresh.banners),
     settings: {
       ...fresh.settings,
       ...parsedSettings,
@@ -299,7 +307,7 @@ class FazchStore {
 
   constructor() {
     this.state = this.loadInitialState();
-    this.sweepExpiredOrders();
+    this.sweepExpiredOrders(false);
   }
 
   public isUsingSupabase(): boolean {
@@ -314,11 +322,11 @@ class FazchStore {
   }
 
   public async refresh(force = false): Promise<void> {
-    const client = getSupabaseClient();
-    if (!client) return;
     if (!force && Date.now() - this.lastRefreshAt < 2000) return;
 
     try {
+      const client = getSupabaseClient();
+      if (!client) return;
       const remote = await loadStateFromSupabase(client);
       this.lastRefreshAt = Date.now();
       if (remote) {
@@ -332,23 +340,31 @@ class FazchStore {
   }
 
   private loadInitialState(): DatabaseState {
-    try {
-      if (STORE_PATH.startsWith(DATA_DIR + path.sep) && fs.existsSync(STORE_PATH)) {
-        const raw = fs.readFileSync(STORE_PATH, 'utf8');
-        const parsed = JSON.parse(raw) as Partial<DatabaseState>;
-        return hydrateDatabaseState(parsed);
+    const candidates: Array<{ dir: string; filePath: string }> = [
+      { dir: WRITABLE_DATA_DIR, filePath: STORE_PATH },
+    ];
+    if (BUNDLED_STORE_PATH !== STORE_PATH) {
+      candidates.push({ dir: BUNDLED_DATA_DIR, filePath: BUNDLED_STORE_PATH });
+    }
+    for (const candidate of candidates) {
+      try {
+        if (candidate.filePath.startsWith(candidate.dir + path.sep) && fs.existsSync(candidate.filePath)) {
+          const raw = fs.readFileSync(candidate.filePath, 'utf8');
+          const parsed = JSON.parse(raw) as Partial<DatabaseState>;
+          return hydrateDatabaseState(parsed);
+        }
+      } catch {
+        // Fall back to next candidate or fresh seed state if file unreadable
       }
-    } catch {
-      // Fall back to fresh seed state if file unreadable
     }
     return createFreshSeedState();
   }
 
   public persist(): Promise<void> {
     try {
-      if (STORE_PATH.startsWith(DATA_DIR + path.sep)) {
-        if (!fs.existsSync(DATA_DIR)) {
-          fs.mkdirSync(DATA_DIR, { recursive: true });
+      if (STORE_PATH.startsWith(WRITABLE_DATA_DIR + path.sep)) {
+        if (!fs.existsSync(WRITABLE_DATA_DIR)) {
+          fs.mkdirSync(WRITABLE_DATA_DIR, { recursive: true });
         }
         fs.writeFileSync(STORE_PATH, JSON.stringify(this.state, null, 2), 'utf8');
       }
@@ -356,19 +372,24 @@ class FazchStore {
       // Keep running in memory if filesystem is read-only (e.g. Vercel Serverless)
     }
 
-    const client = getSupabaseClient();
-    if (!client) return Promise.resolve();
+    try {
+      const client = getSupabaseClient();
+      if (!client) return Promise.resolve();
 
-    const prevSnapshot = this.lastSyncedState ?? createFreshSeedState();
-    const nextSnapshot = structuredClone(this.state);
-    this.lastSyncedState = nextSnapshot;
+      const prevSnapshot = this.lastSyncedState ?? createFreshSeedState();
+      const nextSnapshot = structuredClone(this.state);
+      this.lastSyncedState = nextSnapshot;
 
-    this.persistQueue = this.persistQueue
-      .then(() => syncStateToSupabase(client, prevSnapshot, nextSnapshot))
-      .catch((err) => {
-        console.warn('[FAZCH][Supabase] sync failed:', err);
-      });
-    return this.persistQueue;
+      this.persistQueue = this.persistQueue
+        .then(() => syncStateToSupabase(client, prevSnapshot, nextSnapshot))
+        .catch((err) => {
+          console.warn('[FAZCH][Supabase] sync failed:', err);
+        });
+      return this.persistQueue;
+    } catch (err) {
+      console.warn('[FAZCH][Supabase] persist skipped:', err);
+      return Promise.resolve();
+    }
   }
 
   public getState(): DatabaseState {
@@ -393,7 +414,7 @@ class FazchStore {
   /**
    * Releases reserved stock for expired pending_payment orders (R12.6).
    */
-  public sweepExpiredOrders(): void {
+  public sweepExpiredOrders(persistChanges = true): void {
     const now = Date.now();
     let changed = false;
     for (const order of this.state.orders) {
@@ -411,7 +432,7 @@ class FazchStore {
         changed = true;
       }
     }
-    if (changed) this.persist();
+    if (changed && persistChanges) this.persist();
   }
 
   public reserveVariantStock(variantId: string, qty: number): boolean {

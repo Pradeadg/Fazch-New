@@ -10,7 +10,7 @@ import type {
   Product,
   SiteSettings,
   SizeChart,
-} from '../types/fazch';
+} from '../types/fazch.js';
 
 export const IMG = {
   hero: '/assets/images/hero_fazch_editorial_1795944070562.jpg',
