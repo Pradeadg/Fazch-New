@@ -205,20 +205,24 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               />
             </div>
 
-            {/* Minimalist dot indicators matching Figma */}
+            {/* Minimalist dot indicators (>= 44px hit targets) */}
             {product.images.length > 1 && (
               <>
-                <div className="flex items-center justify-center gap-1.5">
+                <div className="flex items-center justify-center gap-0.5">
                   {product.images.map((img, idx) => (
                     <button
                       key={img.id}
                       type="button"
                       onClick={() => setActiveImageIdx(idx)}
                       aria-label={`Foto ${idx + 1}`}
-                      className={`h-2 rounded-full transition-all cursor-pointer ${
-                        idx === activeImageIdx ? 'w-5 bg-[#1F1F1F]' : 'w-2 bg-[#CACACA]'
-                      }`}
-                    />
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <span
+                        className={`h-2 rounded-full transition-[width,background-color] ${
+                          idx === activeImageIdx ? 'w-5 bg-[#1F1F1F]' : 'w-2 bg-[#CACACA]'
+                        }`}
+                      />
+                    </button>
                   ))}
                 </div>
                 <div className="flex items-center gap-3 overflow-x-auto pb-1">
@@ -370,7 +374,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                         setSelectionError(null);
                       }}
                       aria-pressed={active}
-                      className={`min-w-[60px] min-h-[42px] px-4 rounded-full border text-xs font-semibold transition-colors ${
+                      className={`min-w-[60px] min-h-[44px] px-4 rounded-full border text-xs font-semibold transition-colors ${
                         out
                           ? 'border-[#E1E1E1] bg-[#F5F5F5] text-[#CACACA] line-through cursor-not-allowed'
                           : active
@@ -394,7 +398,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
               {/* Conditional Exchange Policy Badge (R8.6, D2) */}
               {settings.exchangePolicyEnabled && (
-                <div className="mt-4 flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F5F5F5] border border-[#E1E1E1]">
+                <div className="mt-4 flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F5F5F5]">
                   <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#1F1F1F]">
                     <ShieldCheck className="h-4 w-4 shrink-0 text-[#403F3F]" aria-hidden="true" />
                     <span className="font-medium">{settings.exchangePolicySummary}</span>
@@ -402,7 +406,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   <button
                     type="button"
                     onClick={() => setExchangeModalOpen(true)}
-                    className="text-xs font-semibold text-[#1F1F1F] underline whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] px-2 text-xs font-semibold text-[#1F1F1F] underline whitespace-nowrap cursor-pointer"
                   >
                     Syarat Klaim
                   </button>
@@ -410,7 +414,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               )}
             </div>
 
-            {/* Qty + Dominant Primary CTA "Beli Langsung" & Secondary Outline "Keranjang" (R8.2) */}
+            {/* Qty + Dominant Primary CTA "Beli Langsung" & Secondary Outline "Tambah ke Keranjang" (R8.2) */}
             <div className="space-y-3.5 pt-1">
               <div className="flex items-center gap-3">
                 <span className="text-xs font-medium text-[#707070]">Jumlah</span>
@@ -419,7 +423,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                     type="button"
                     onClick={() => setQty((q) => Math.max(1, q - 1))}
                     aria-label="Kurangi jumlah"
-                    className="h-10 w-10 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] rounded-l-full cursor-pointer"
+                    className="h-11 w-11 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] rounded-l-full cursor-pointer"
                   >
                     <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -429,7 +433,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                     disabled={qty >= Math.max(1, availableStock)}
                     onClick={() => setQty((q) => Math.min(Math.max(1, availableStock), q + 1))}
                     aria-label="Tambah jumlah"
-                    className="h-10 w-10 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] disabled:text-[#CACACA] rounded-r-full cursor-pointer"
+                    className="h-11 w-11 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] disabled:text-[#CACACA] rounded-r-full cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -453,7 +457,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   disabled={availableStock <= 0}
                   onClick={handleAddToCart}
                 >
-                  Keranjang
+                  Tambah ke Keranjang
                 </Button>
                 <button
                   type="button"
@@ -491,12 +495,12 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           </div>
         </div>
 
-        {/* TERLARIS DISINI / Produk Terkait matching Figma (R5.4 & R8.10) */}
+        {/* Produk Terkait (R5.4 & R8.10) */}
         {relatedProducts.length > 0 && (
           <section aria-labelledby="heading-terkait" className="mt-16 pt-12 border-t border-[#EEEEEE]">
             <h2
               id="heading-terkait"
-              className="font-display text-xl sm:text-2xl font-semibold uppercase tracking-[0.06em] text-[#1F1F1F] mb-8"
+              className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1F1F] mb-8"
             >
               Terlaris Di Sini
             </h2>
@@ -508,15 +512,15 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           </section>
         )}
 
-        {/* REVIEW Section matching Figma (yellow progress bars + avatar review list; hidden when 0 reviews per D7) */}
+        {/* Ulasan Pembeli (hidden when 0 reviews per D7) */}
         {count > 0 && (
           <section aria-labelledby="heading-ulasan" className="mt-16 pt-12 border-t border-[#EEEEEE]">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-              {/* Left: Rating Breakdown with #DDC018 bars matching Figma */}
+              {/* Left: Rating Breakdown with #DDC018 bars */}
               <div className="lg:col-span-4 space-y-4">
                 <h2
                   id="heading-ulasan"
-                  className="font-display text-xl font-semibold uppercase tracking-[0.08em] text-[#1F1F1F]"
+                  className="font-display text-2xl font-semibold text-[#1F1F1F]"
                 >
                   Ulasan Pembeli
                 </h2>

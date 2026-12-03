@@ -68,6 +68,8 @@ export function useFocusTrap(
   }, [active, containerRef]);
 }
 
+const EASE_DECEL: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
@@ -85,14 +87,15 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
+  const isDisabled = Boolean(disabled || loading);
   const base =
-    'inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-150 ease-out whitespace-nowrap cursor-pointer disabled:cursor-not-allowed';
+    'inline-flex items-center justify-center gap-2 rounded-full font-medium transition-[color,background-color,border-color,transform] duration-150 ease-out whitespace-nowrap cursor-pointer disabled:cursor-not-allowed';
 
   const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
     primary:
-      'bg-[#1F1F1F] text-[#FAFAFA] hover:bg-black active:scale-[0.99] disabled:bg-[#EEEEEE] disabled:text-[#CACACA]',
+      'bg-[#1F1F1F] text-[#FAFAFA] hover:bg-black disabled:bg-[#EEEEEE] disabled:text-[#CACACA]',
     secondary:
-      'bg-white text-[#1F1F1F] border-[1.5px] border-[#1F1F1F] hover:bg-[#F5F5F5] active:scale-[0.99] disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:bg-[#FAFAFA]',
+      'bg-white text-[#1F1F1F] border-[1.5px] border-[#1F1F1F] hover:bg-[#F5F5F5] disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:bg-[#FAFAFA]',
     ghost:
       'bg-transparent text-[#1F1F1F] hover:bg-[#F5F5F5] disabled:text-[#CACACA]',
     danger:
@@ -106,12 +109,14 @@ export function Button({
   };
 
   return (
-    <button
-      disabled={disabled || loading}
+    <motion.button
+      disabled={isDisabled}
+      whileTap={isDisabled ? undefined : { scale: 0.98 }}
+      transition={{ duration: 0.1, ease: EASE_DECEL }}
       className={`${base} ${variants[variant]} ${sizes[size]} ${
         fullWidth ? 'w-full min-w-0' : 'shrink-0'
       } ${className}`}
-      {...rest}
+      {...(rest as React.ComponentPropsWithoutRef<typeof motion.button>)}
     >
       {loading ? (
         <>
@@ -121,7 +126,7 @@ export function Button({
       ) : (
         children
       )}
-    </button>
+    </motion.button>
   );
 }
 
@@ -133,6 +138,8 @@ export function SafeImage({
   style,
   loading = 'lazy',
   fetchPriority,
+  width = 800,
+  height = 1000,
 }: {
   src?: string;
   alt: string;
@@ -141,6 +148,8 @@ export function SafeImage({
   style?: React.CSSProperties;
   loading?: 'lazy' | 'eager';
   fetchPriority?: 'high' | 'low' | 'auto';
+  width?: number;
+  height?: number;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -167,6 +176,8 @@ export function SafeImage({
     <img
       src={src}
       alt={alt}
+      width={width}
+      height={height}
       style={style}
       referrerPolicy="no-referrer"
       loading={loading}
@@ -391,21 +402,41 @@ export function Accordion({
               type="button"
               aria-expanded={isOpen}
               onClick={() => setOpenIndex(isOpen ? null : idx)}
-              className="w-full min-h-[56px] py-4 px-2 flex items-center justify-between gap-4 text-left text-[#1F1F1F] hover:bg-[#F5F5F5] transition-colors cursor-pointer"
+              className="w-full min-h-[56px] py-4 px-2 flex items-center justify-between gap-4 text-left text-[#1F1F1F] hover:bg-[#F5F5F5]/70 transition-colors cursor-pointer"
             >
-              <span className="font-medium text-base text-[#1F1F1F]">{item.title}</span>
+              <span className="font-display font-semibold text-base sm:text-[17px] text-[#1F1F1F]">
+                {item.title}
+              </span>
               <ChevronDown
-                className={`h-5 w-5 shrink-0 text-[#403F3F] transition-transform duration-150 ${
+                className={`h-5 w-5 shrink-0 text-[#403F3F] transition-transform duration-200 ${
                   isOpen ? 'rotate-180' : ''
                 }`}
                 aria-hidden="true"
               />
             </button>
-            {isOpen && (
-              <div className="px-2 pb-5 pt-1 text-[15px] leading-relaxed text-[#4B4B4B]">
-                {item.content}
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {isOpen && (
+                <motion.div
+                  key="content"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{
+                    height: 'auto',
+                    opacity: 1,
+                    transition: { duration: 0.2, ease: EASE_DECEL },
+                  }}
+                  exit={{
+                    height: 0,
+                    opacity: 0,
+                    transition: { duration: 0.14, ease: 'easeOut' },
+                  }}
+                  className="overflow-hidden"
+                >
+                  <div className="px-2 pb-5 pt-1 text-[15px] leading-relaxed text-[#4B4B4B] max-w-[65ch]">
+                    {item.content}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         );
       })}
@@ -449,10 +480,19 @@ export function Modal({
             ref={panelRef}
             tabIndex={-1}
             initial={{ opacity: 0, scale: 0.98, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98, y: 8 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-            className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto bg-white rounded-2xl fazch-popover border border-[#E1E1E1] focus:outline-none`}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              y: 0,
+              transition: { duration: 0.18, ease: EASE_DECEL },
+            }}
+            exit={{
+              opacity: 0,
+              scale: 0.98,
+              y: 6,
+              transition: { duration: 0.12, ease: 'easeOut' },
+            }}
+            className={`w-full ${maxWidthClass} max-h-[90dvh] overflow-y-auto overscroll-contain bg-white rounded-2xl fazch-popover border border-[#E1E1E1] focus:outline-none`}
           >
             <div className="sticky top-0 z-10 flex items-center justify-between gap-4 px-6 py-4 bg-white border-b border-[#E1E1E1]">
               <h2 className="font-display text-xl font-semibold text-[#1F1F1F]">{title}</h2>
@@ -526,6 +566,7 @@ export function PasswordInput({
   toggleLabel = 'kata sandi',
   inputClassName = 'w-full h-11 pl-4 pr-12 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm text-[#1F1F1F]',
   className = '',
+  spellCheck = false,
   ...rest
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
@@ -534,6 +575,7 @@ export function PasswordInput({
     <div className={`relative ${className}`}>
       <input
         type={visible ? 'text' : 'password'}
+        spellCheck={spellCheck}
         className={inputClassName}
         {...rest}
       />
@@ -587,15 +629,17 @@ export function OfflineBanner({
 export function ToastViewport({
   toasts,
   onDismiss,
+  bottomOffsetClass = 'bottom-5',
 }: {
   toasts: ToastMessage[];
   onDismiss: (id: string) => void;
+  bottomOffsetClass?: string;
 }) {
   return (
     <div
       aria-live="polite"
       aria-atomic="true"
-      className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"
+      className={`fixed ${bottomOffsetClass} right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none`}
     >
       <AnimatePresence initial={false}>
         {toasts.map((t) => {

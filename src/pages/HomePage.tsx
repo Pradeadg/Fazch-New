@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Star } from 'lucide-react';
-import { Link, useRouter } from '../context/RouterContext';
+import { ArrowRight, ChevronLeft, ChevronRight, Clock, Pause, Play, Star } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Link } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import {
   filterProductsByOccasion,
@@ -13,7 +14,7 @@ import { ProductCard } from '../components/shop/ProductCard';
 import { BundleSection } from '../components/shop/BundleSection';
 import { LookbookSection } from '../components/shop/LookbookSection';
 import { TrustBand } from '../components/layout/TrustBand';
-import { Button, SafeImage, Skeleton, VideoBannerMedia } from '../components/ui/Primitives';
+import { SafeImage, Skeleton, VideoBannerMedia } from '../components/ui/Primitives';
 
 function formatPromoEndBadge(endsAt: string | undefined, nowMs: number): string | null {
   if (!endsAt) return null;
@@ -64,7 +65,6 @@ const OCCASION_TABS: Array<{ id: OccasionTag; label: string }> = [
 ];
 
 export function HomePage() {
-  const { navigate } = useRouter();
   const {
     loading,
     categories,
@@ -73,13 +73,14 @@ export function HomePage() {
     heroBanners,
     categoryTileBanners,
     posts,
-    settings,
   } = useStore();
 
   const [heroIdx, setHeroIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
+  const [heroAutoPaused, setHeroAutoPaused] = useState(false);
   const [bannerIdx, setBannerIdx] = useState(0);
   const [bannerPaused, setBannerPaused] = useState(false);
+  const [bannerAutoPaused, setBannerAutoPaused] = useState(false);
   const [activeOccasion, setActiveOccasion] = useState<OccasionTag>('harian');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -141,20 +142,20 @@ export function HomePage() {
   }, [categories, categoryTileBanners]);
 
   useEffect(() => {
-    if (heroPaused || heroSlides.length <= 1) return;
+    if (heroPaused || heroAutoPaused || heroSlides.length <= 1) return;
     const id = window.setInterval(() => {
       setHeroIdx((prev) => (prev + 1) % heroSlides.length);
     }, 7000);
     return () => window.clearInterval(id);
-  }, [heroPaused, heroSlides.length]);
+  }, [heroPaused, heroAutoPaused, heroSlides.length]);
 
   useEffect(() => {
-    if (banners.length <= 1 || bannerPaused) return;
+    if (banners.length <= 1 || bannerPaused || bannerAutoPaused) return;
     const id = window.setInterval(() => {
       setBannerIdx((prev) => (prev + 1) % banners.length);
     }, 6000);
     return () => window.clearInterval(id);
-  }, [banners.length, bannerPaused]);
+  }, [banners.length, bannerPaused, bannerAutoPaused]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 60000);
@@ -213,7 +214,7 @@ export function HomePage() {
     if (banners.length === 2) return banners.slice(0, 2);
     return [];
   }, [banners]);
-  const material = settings.materialHighlight;
+  const featureCampaignBanner = banners[0] ?? null;
 
   return (
     <div>
@@ -268,31 +269,27 @@ export function HomePage() {
         {/* Clean Editorial Copy & Single High-Contrast Primary CTA */}
         <div className="relative z-10 w-full max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 sm:py-16 lg:py-20">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-            <div className="max-w-2xl">
-              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-white/85 mb-3">
-                {activeHero.eyebrow}
-              </p>
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-[58px] lg:leading-[64px] font-semibold text-[#FAFAFA] text-balance">
+            <div className="max-w-xl">
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-[56px] lg:leading-[62px] tracking-[-0.02em] font-semibold text-[#FAFAFA] text-balance">
                 {activeHero.title}
               </h1>
-              <p className="mt-4 text-sm sm:text-base lg:text-[17px] text-white/85 leading-relaxed max-w-xl">
+              <p className="mt-4 text-sm sm:text-base lg:text-[17px] text-white/85 leading-relaxed max-w-lg text-pretty">
                 {activeHero.subtitle}
               </p>
 
               <div className="mt-8">
-                <button
-                  type="button"
-                  onClick={() => navigate(activeHero.ctaUrl)}
-                  className="min-h-[48px] px-8 rounded-full bg-[#FAFAFA] text-[#1F1F1F] hover:bg-white shadow-lg text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2.5 transition-all duration-150 ease-out cursor-pointer"
+                <Link
+                  to={activeHero.ctaUrl}
+                  className="group min-h-[48px] px-8 rounded-full bg-[#FAFAFA] text-[#1F1F1F] hover:bg-white active:scale-[0.98] shadow-lg text-xs font-semibold tracking-[0.04em] inline-flex items-center gap-2.5 transition-[color,background-color,transform] duration-150 ease-out"
                 >
                   <span>{activeHero.ctaLabel}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
+                  <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                </Link>
               </div>
             </div>
 
             {heroSlides.length > 1 && (
-              <div className="flex items-center justify-between lg:justify-end gap-4 pt-2 lg:pt-0">
+              <div className="flex items-center justify-between lg:justify-end gap-3 pt-2 lg:pt-0">
                 <div className="flex items-center gap-1.5" role="tablist" aria-label="Pilih sorotan utama">
                   {heroSlides.map((s, idx) => {
                     const selected = idx === activeHeroIdx;
@@ -307,7 +304,7 @@ export function HomePage() {
                         className="min-h-[44px] min-w-[44px] px-1 inline-flex items-center justify-center cursor-pointer"
                       >
                         <span
-                          className={`h-1.5 rounded-full transition-all duration-200 ${
+                          className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ${
                             selected ? 'w-8 bg-[#FAFAFA]' : 'w-2.5 bg-white/45 hover:bg-white/75'
                           }`}
                         />
@@ -316,7 +313,7 @@ export function HomePage() {
                   })}
                 </div>
 
-                {heroPaused && (
+                {(heroPaused || heroAutoPaused) && (
                   <span className="sr-only" aria-live="polite">
                     Carousel sorotan dijeda
                   </span>
@@ -325,11 +322,24 @@ export function HomePage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    aria-pressed={heroAutoPaused}
+                    aria-label={heroAutoPaused ? 'Putar otomatis sorotan' : 'Jeda otomatis sorotan'}
+                    onClick={() => setHeroAutoPaused((p) => !p)}
+                    className="h-11 w-11 rounded-full border border-white/30 bg-black/25 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
+                  >
+                    {heroAutoPaused ? (
+                      <Play className="h-4 w-4 translate-x-[1px]" aria-hidden="true" />
+                    ) : (
+                      <Pause className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     aria-label="Sorotan sebelumnya"
                     onClick={() =>
                       setHeroIdx((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)
                     }
-                    className="h-11 w-11 rounded-full border border-white/30 bg-black/20 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
+                    className="h-11 w-11 rounded-full border border-white/30 bg-black/25 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
                   >
                     <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -337,7 +347,7 @@ export function HomePage() {
                     type="button"
                     aria-label="Sorotan berikutnya"
                     onClick={() => setHeroIdx((prev) => (prev + 1) % heroSlides.length)}
-                    className="h-11 w-11 rounded-full border border-white/30 bg-black/20 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
+                    className="h-11 w-11 rounded-full border border-white/30 bg-black/25 backdrop-blur-sm inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/15 hover:border-white/60 transition-colors duration-150 cursor-pointer"
                   >
                     <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -404,27 +414,26 @@ export function HomePage() {
       </section>
 
       {/* Block 3 — Produk Terbaru */}
-      <section aria-labelledby="heading-terbaru" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+      <section aria-labelledby="heading-terbaru" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-24">
         <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
           <div>
             <h2
               id="heading-terbaru"
-              className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
+              className="font-display text-3xl md:text-[38px] md:leading-[44px] tracking-[-0.02em] font-semibold text-[#1F1F1F]"
             >
               Produk Terbaru
             </h2>
-            <p className="text-sm text-[#707070] mt-1.5">
+            <p className="text-sm text-[#707070] mt-2">
               Rilis terbaru busana muslim pria dan anak dengan siluet monokrom bersih.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate('/katalog?urut=terbaru')}
-            className="min-h-[44px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors duration-150 cursor-pointer"
+          <Link
+            to="/katalog?urut=terbaru"
+            className="group min-h-[44px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] active:scale-[0.98] inline-flex items-center gap-2 transition-[color,background-color,transform] duration-150"
           >
             <span>Lihat Semua</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+            <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-8 md:gap-y-12">
@@ -439,94 +448,86 @@ export function HomePage() {
             : latestProducts.map((product) => <ProductCard key={product.id} product={product} />)}
         </div>
 
-        <div className="mt-12 flex justify-center">
-          <button
-            type="button"
-            onClick={() => navigate('/katalog')}
-            className="min-h-[46px] px-9 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.12em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] transition-colors duration-150 cursor-pointer"
+        <div className="mt-14 flex justify-center">
+          <Link
+            to="/katalog"
+            className="min-h-[46px] px-9 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] active:scale-[0.98] inline-flex items-center justify-center transition-[color,background-color,transform] duration-150"
           >
             Jelajahi Semua Koleksi
-          </button>
+          </Link>
         </div>
       </section>
 
-      {/* Block 4 — Value & Material Craftsmanship Split */}
-      {material && (
-        <section
-          aria-labelledby="heading-material"
-          className="bg-[#F5F5F5]"
-        >
-          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-24">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
-              <div className="lg:col-span-6">
-                <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-[#EAEAEA]">
-                  <SafeImage
-                    src={material.imageUrl}
-                    alt={material.title}
-                    className="h-full w-full object-cover object-top"
-                  />
-                </div>
-              </div>
-              <div className="lg:col-span-6 space-y-5">
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070]">
-                  {material.eyebrow}
-                </p>
-                <h2
-                  id="heading-material"
-                  className="font-display text-3xl sm:text-4xl md:text-[38px] md:leading-[46px] font-semibold text-[#1F1F1F] text-balance"
-                >
-                  {material.title}
-                </h2>
-                <p className="text-sm sm:text-base text-[#1F1F1F] font-medium leading-relaxed">
-                  {material.subtitle}
-                </p>
-                <p className="text-sm text-[#4B4B4B] leading-relaxed">{material.body}</p>
+      {/* Block 4 — True 16:9 (1920x1080) Clean Campaign Video Showcase (zero text/CTA overlays over video) */}
+      <section aria-labelledby="heading-kampanye" className="bg-[#F5F5F5] border-y border-[#EEEEEE]">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-24">
+          <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-[#1F1F1F]">
+            <VideoBannerMedia
+              imageUrl={
+                featureCampaignBanner?.imageUrl ||
+                heroSlides[0]?.imageUrl ||
+                '/assets/images/hero_fazch_editorial_1795944070562.jpg'
+              }
+              videoUrl={featureCampaignBanner?.videoUrl || heroSlides[0]?.videoUrl}
+              alt={featureCampaignBanner?.title || 'Kampanye Editorial FAZCH'}
+              imageClassName="h-full w-full object-cover object-[center_22%]"
+              videoClassName="h-full w-full object-cover"
+              showVideoBadge={false}
+              controlPositionClass="bottom-4 right-4 z-20"
+            />
+          </div>
 
-                {material.highlights.length > 0 && (
-                  <ul className="space-y-3 pt-1">
-                    {material.highlights.map((item) => (
-                      <li key={item} className="flex items-start gap-3 text-sm text-[#1F1F1F]">
-                        <span className="h-5 w-5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] inline-flex items-center justify-center shrink-0 mt-0.5">
-                          <Check className="h-3 w-3" aria-hidden="true" />
-                        </span>
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                <div className="pt-3">
-                  <Link
-                    to={material.ctaUrl}
-                    className="inline-flex items-center gap-2 min-h-[46px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] bg-white text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] transition-colors duration-150"
-                  >
-                    <span>{material.ctaLabel}</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
-                </div>
-              </div>
+          <div className="mt-8 lg:mt-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-2xl space-y-2.5">
+              <h2
+                id="heading-kampanye"
+                className="font-display text-3xl sm:text-4xl lg:text-[40px] lg:leading-[46px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance"
+              >
+                {featureCampaignBanner?.title || 'Koleksi Harmoni Keluarga FAZCH'}
+              </h2>
+              <p className="text-sm sm:text-base text-[#4B4B4B] leading-relaxed max-w-[58ch] text-pretty">
+                {featureCampaignBanner?.subtitle ||
+                  'Siluet monokrom bersih dengan material sejuk untuk ibadah, kajian, dan momen kebersamaan keluarga.'}
+              </p>
+            </div>
+            <div className="shrink-0">
+              <Link
+                to={featureCampaignBanner?.ctaUrl || '/katalog'}
+                onClick={() => {
+                  if (featureCampaignBanner) {
+                    track('promo_banner_click', { bannerId: featureCampaignBanner.id });
+                  }
+                }}
+                className="group min-h-[48px] px-8 rounded-full bg-[#1F1F1F] text-[#FAFAFA] hover:bg-black active:scale-[0.98] text-xs font-semibold tracking-[0.02em] inline-flex items-center gap-2.5 transition-[background-color,transform] duration-150"
+              >
+                <span>{featureCampaignBanner?.ctaLabel || 'Jelajahi Kampanye'}</span>
+                <ArrowRight
+                  className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
             </div>
           </div>
-        </section>
-      )}
+        </div>
+      </section>
 
-      {/* Block 5 — Koleksi per Momen (Occasion Tabs) + Editorial Promo Banners */}
-      <section aria-labelledby="heading-momen" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+      {/* Block 5 — Koleksi per Momen (Occasion Tabs + Sliding Pill + Tactile CTA) + Editorial Promo Banners */}
+      <section aria-labelledby="heading-momen" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-24">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-10">
           <div>
             <h2
               id="heading-momen"
-              className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
+              className="font-display text-3xl md:text-[38px] md:leading-[44px] tracking-[-0.02em] font-semibold text-[#1F1F1F]"
             >
               Koleksi per Momen
             </h2>
-            <p className="text-sm text-[#707070] mt-1.5">
-              Pilih aktivitas untuk menyaring busana yang paling sesuai.
+            <p className="text-sm text-[#707070] mt-2">
+              Saring busana sesuai aktivitas ibadah, acara formal, atau kebersamaan keluarga.
             </p>
           </div>
 
           <div
-            className="flex flex-wrap gap-2"
+            className="flex items-center gap-2 flex-nowrap overflow-x-auto snap-x snap-mandatory pb-1 -mx-4 px-4 md:mx-0 md:px-0"
             role="tablist"
             aria-label="Filter koleksi berdasarkan momen"
           >
@@ -539,13 +540,20 @@ export function HomePage() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveOccasion(tab.id)}
-                  className={`min-h-[44px] px-5 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+                  className={`relative shrink-0 snap-start whitespace-nowrap min-h-[44px] px-5 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                     selected
-                      ? 'bg-[#1F1F1F] text-[#FAFAFA]'
+                      ? 'text-[#FAFAFA]'
                       : 'bg-[#F5F5F5] text-[#4B4B4B] hover:text-[#1F1F1F]'
                   }`}
                 >
-                  {tab.label}
+                  {selected && (
+                    <motion.span
+                      layoutId="home-occasion-pill"
+                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                      className="absolute inset-0 rounded-full bg-[#1F1F1F]"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
                 </button>
               );
             })}
@@ -566,13 +574,16 @@ export function HomePage() {
           </div>
         )}
 
-        <div className="mt-10 flex justify-end">
+        <div className="mt-12 flex justify-center sm:justify-end">
           <Link
             to={`/katalog?momen=${activeOccasion}`}
-            className="min-h-[44px] inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:underline"
+            className="group min-h-[46px] px-7 rounded-full bg-[#1F1F1F] text-[#FAFAFA] hover:bg-black active:scale-[0.98] inline-flex items-center gap-2.5 text-xs font-semibold tracking-[0.02em] transition-[background-color,transform] duration-150"
           >
             <span>Lihat Semua Koleksi {OCCASION_LABELS[activeOccasion]}</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowRight
+              className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
           </Link>
         </div>
 
@@ -589,17 +600,14 @@ export function HomePage() {
             <div className="group relative rounded-2xl overflow-hidden bg-[#1F1F1F] text-[#FAFAFA] grid grid-cols-1 lg:grid-cols-12 items-stretch">
               <div className="lg:col-span-7 p-8 sm:p-10 lg:p-14 flex flex-col justify-between gap-6">
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-xs font-medium uppercase tracking-[0.14em] text-white/75">
-                      {activeBanner.eyebrow || 'Penawaran Koleksi FAZCH'}
-                    </span>
-                    {promoCountdownBadge && (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/80 tabular-nums">
+                  {promoCountdownBadge && (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white/80 tabular-nums">
                         <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{promoCountdownBadge}</span>
                       </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
                   <h3 className="font-display text-3xl sm:text-4xl lg:text-[42px] lg:leading-[48px] font-semibold text-[#FAFAFA] text-balance">
                     {activeBanner.title}
                   </h3>
@@ -612,7 +620,7 @@ export function HomePage() {
                   <Link
                     to={activeBanner.ctaUrl}
                     onClick={() => track('promo_banner_click', { bannerId: activeBanner.id })}
-                    className="inline-flex items-center gap-2.5 min-h-[48px] px-7 rounded-full bg-[#FAFAFA] text-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.12em] hover:bg-white transition-colors duration-150"
+                    className="inline-flex items-center gap-2.5 min-h-[48px] px-7 rounded-full bg-[#FAFAFA] text-[#1F1F1F] text-xs font-semibold hover:bg-white transition-colors duration-150"
                   >
                     <span>{activeBanner.ctaLabel}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -620,6 +628,19 @@ export function HomePage() {
 
                   {banners.length > 1 && (
                     <div className="flex items-center gap-2 ml-auto">
+                      <button
+                        type="button"
+                        aria-pressed={bannerAutoPaused}
+                        aria-label={bannerAutoPaused ? 'Putar otomatis promo' : 'Jeda otomatis promo'}
+                        onClick={() => setBannerAutoPaused((p) => !p)}
+                        className="h-11 w-11 rounded-full border border-white/25 inline-flex items-center justify-center text-[#FAFAFA] hover:bg-white/10 transition-colors duration-150 cursor-pointer"
+                      >
+                        {bannerAutoPaused ? (
+                          <Play className="h-4 w-4 translate-x-[1px]" aria-hidden="true" />
+                        ) : (
+                          <Pause className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </button>
                       <button
                         type="button"
                         aria-label="Banner sebelumnya"
@@ -654,7 +675,6 @@ export function HomePage() {
                   alt={activeBanner.title}
                   imageClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
                   videoClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
-                  showVideoBadge={Boolean(activeBanner.videoUrl)}
                   badgePositionClass="top-4 left-4 z-20"
                   controlPositionClass="bottom-4 right-4 z-20"
                 />
@@ -669,7 +689,7 @@ export function HomePage() {
                   return (
                     <div
                       key={card.id}
-                      className="group relative aspect-[16/11] sm:aspect-[16/10] rounded-2xl overflow-hidden bg-[#1F1F1F] transition-shadow duration-200 hover:fazch-media-shadow"
+                      className="group relative aspect-[16/11] sm:aspect-[16/10] rounded-xl overflow-hidden bg-[#1F1F1F] transition-shadow duration-200 hover:fazch-media-shadow"
                     >
                       <VideoBannerMedia
                         imageUrl={card.imageUrl}
@@ -677,7 +697,6 @@ export function HomePage() {
                         alt={card.title}
                         imageClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
                         videoClassName="h-full w-full object-cover object-top transition-transform duration-200 ease-out group-hover:scale-[1.03]"
-                        showVideoBadge={Boolean(card.videoUrl)}
                         badgePositionClass="top-4 left-4 z-20"
                         controlPositionClass="top-4 right-4 z-20"
                       />
@@ -692,17 +711,12 @@ export function HomePage() {
                         className="absolute inset-0 z-10"
                       />
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-6 sm:p-8 flex flex-col justify-end gap-2 text-[#FAFAFA]">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/80">
-                            {card.eyebrow || 'Kampanye Editorial FAZCH'}
+                        {cardBadge && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-white/85 tabular-nums">
+                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            <span>{cardBadge}</span>
                           </span>
-                          {cardBadge && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-white/80 tabular-nums">
-                              <Clock className="h-3 w-3" aria-hidden="true" />
-                              <span>{cardBadge}</span>
-                            </span>
-                          )}
-                        </div>
+                        )}
                         <h4 className="font-display text-2xl sm:text-[26px] sm:leading-[32px] font-semibold text-[#FAFAFA] text-balance">
                           {card.title}
                         </h4>
@@ -710,7 +724,7 @@ export function HomePage() {
                           {card.subtitle}
                         </p>
                         <div className="pt-1.5">
-                          <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FAFAFA] text-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.08em]">
+                          <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FAFAFA] text-[#1F1F1F] text-xs font-semibold">
                             <span>{card.ctaLabel}</span>
                             <ArrowRight
                               className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-1"
@@ -796,26 +810,30 @@ export function HomePage() {
 
       {/* Block 8B — Latest Stories (Blog 3 articles) */}
       {latestPosts.length > 0 && (
-        <section aria-labelledby="heading-blog" className="bg-[#F5F5F5]">
-          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+        <section aria-labelledby="heading-blog" className="bg-[#F5F5F5] border-t border-[#EEEEEE]">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-24">
             <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
               <div>
                 <h2
                   id="heading-blog"
-                  className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
+                  className="font-display text-3xl md:text-[38px] md:leading-[44px] tracking-[-0.02em] font-semibold text-[#1F1F1F]"
                 >
                   Jurnal &amp; Panduan
                 </h2>
-                <p className="text-sm text-[#707070] mt-1.5">
+                <p className="text-sm text-[#707070] mt-2">
                   Tips bahan, panduan ukuran, dan cara merawat busana muslim agar tahan lama.
                 </p>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => navigate('/blog')}>
-                Semua Artikel
-              </Button>
+              <Link
+                to="/blog"
+                className="group min-h-[44px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] active:scale-[0.98] inline-flex items-center gap-2 transition-[color,background-color,transform] duration-150"
+              >
+                <span>Semua Artikel</span>
+                <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+              </Link>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-7 lg:gap-8">
               {latestPosts.map((post) => (
                 <article
                   key={post.id}
@@ -829,13 +847,12 @@ export function HomePage() {
                     />
                   </Link>
                   <div className="p-6 flex flex-col flex-1">
-                    <div className="flex items-center gap-2 text-xs text-[#707070] mb-2.5">
-                      <span>{post.category}</span>
-                      <span aria-hidden="true">·</span>
+                    <div className="flex items-center justify-between gap-2 text-xs text-[#707070] mb-2.5">
+                      <span className="font-semibold text-[#1F1F1F]">{post.category}</span>
                       <time dateTime={post.publishedAt}>{formatDateIndo(post.publishedAt)}</time>
                     </div>
-                    <h3 className="font-display text-lg font-semibold text-[#1F1F1F] leading-snug mb-2">
-                      <Link to={`/blog/${post.slug}`} className="hover:underline">
+                    <h3 className="font-display text-xl font-semibold text-[#1F1F1F] leading-snug mb-2">
+                      <Link to={`/blog/${post.slug}`} className="hover:underline underline-offset-4">
                         {post.title}
                       </Link>
                     </h3>
@@ -844,10 +861,10 @@ export function HomePage() {
                     </p>
                     <Link
                       to={`/blog/${post.slug}`}
-                      className="mt-auto inline-flex items-center gap-1.5 text-sm font-semibold text-[#1F1F1F] hover:underline"
+                      className="mt-auto inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] hover:underline"
                     >
                       <span>Baca Selengkapnya</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
                     </Link>
                   </div>
                 </article>

@@ -86,10 +86,17 @@ export function CartPanel() {
             ref={panelRef}
             tabIndex={-1}
             initial={{ x: 24, opacity: 0.85 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 24, opacity: 0 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-            className="w-full max-w-[440px] h-full md:h-auto md:max-h-[calc(100vh-2rem)] md:m-4 md:rounded-2xl bg-white border border-[#E1E1E1] fazch-popover flex flex-col overflow-hidden focus:outline-none"
+            animate={{
+              x: 0,
+              opacity: 1,
+              transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] },
+            }}
+            exit={{
+              x: 24,
+              opacity: 0,
+              transition: { duration: 0.12, ease: 'easeOut' },
+            }}
+            className="w-full max-w-[440px] h-dvh max-h-dvh md:h-auto md:max-h-[calc(100dvh-2rem)] md:m-4 md:rounded-2xl bg-white border border-[#E1E1E1] fazch-popover flex flex-col overflow-hidden overscroll-contain focus:outline-none"
           >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E1E1E1]">
@@ -146,7 +153,7 @@ export function CartPanel() {
         )}
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-5">
           {resolvedCart.length === 0 ? (
             <EmptyState
               icon={<ShoppingBag className="h-9 w-9 stroke-[1.5]" aria-hidden="true" />}
@@ -178,13 +185,13 @@ export function CartPanel() {
                           type="button"
                           onClick={() => removeFromCart(item.variantId)}
                           aria-label={`Hapus ${item.product.name} ukuran ${item.variant.size}`}
-                          className="h-9 w-9 -mr-1.5 -mt-1 rounded-full inline-flex items-center justify-center text-[#707070] hover:text-[#C62828] hover:bg-[#F5F5F5] cursor-pointer shrink-0"
+                          className="h-11 w-11 -mr-2 -mt-2 rounded-full inline-flex items-center justify-center text-[#707070] hover:text-[#C62828] hover:bg-[#F5F5F5] cursor-pointer shrink-0"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
                       <p className="text-xs text-[#707070] mt-0.5">
-                        {item.variant.colorName} · Ukuran {item.variant.size}
+                        {item.variant.colorName}, Ukuran {item.variant.size}
                       </p>
 
                       <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -193,7 +200,7 @@ export function CartPanel() {
                             type="button"
                             onClick={() => updateCartQty(item.variantId, item.qty - 1)}
                             aria-label={`Kurangi jumlah ${item.product.name}`}
-                            className="h-9 w-9 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] rounded-l-full cursor-pointer"
+                            className="h-11 w-11 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] rounded-l-full cursor-pointer"
                           >
                             <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -205,7 +212,7 @@ export function CartPanel() {
                             disabled={item.qty >= item.availableStock}
                             onClick={() => updateCartQty(item.variantId, item.qty + 1)}
                             aria-label={`Tambah jumlah ${item.product.name}`}
-                            className="h-9 w-9 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] disabled:text-[#CACACA] rounded-r-full cursor-pointer"
+                            className="h-11 w-11 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] disabled:text-[#CACACA] rounded-r-full cursor-pointer"
                           >
                             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -259,7 +266,7 @@ export function CartPanel() {
                               }
                             }
                           }}
-                          className="min-h-[36px] px-3 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium hover:bg-black cursor-pointer shrink-0"
+                          className="min-h-[44px] px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium hover:bg-black cursor-pointer shrink-0"
                         >
                           + Tambah
                         </button>

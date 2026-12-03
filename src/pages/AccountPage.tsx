@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Camera, Copy, LogOut, MapPin, RefreshCw, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Camera, Copy, Heart, LogOut, MapPin, RefreshCw, Trash2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
@@ -8,12 +8,14 @@ import { changePasswordSchema, IMAGE_UPLOAD_MAX_BYTES, loginSchema, registerSche
 import type { Order, ShippingArea } from '../types/fazch';
 import { FazchLogo } from '../components/layout/TrustBand';
 import { AreaSearchInput } from '../components/shop/AreaSearchInput';
+import { ProductCard } from '../components/shop/ProductCard';
 import { Button, ConfirmDialog, EmptyState, PasswordInput, Skeleton } from '../components/ui/Primitives';
 
-type AccountTab = 'profile' | 'password' | 'orders';
+type AccountTab = 'profile' | 'password' | 'orders' | 'wishlist';
+const VALID_TABS: AccountTab[] = ['profile', 'password', 'orders', 'wishlist'];
 
 export function AccountPage() {
-  const { navigate, searchParams } = useRouter();
+  const { navigate, searchParams, setQueryParams } = useRouter();
   const {
     authToken,
     userProfile,
@@ -21,13 +23,15 @@ export function AccountPage() {
     loginUser,
     registerUser,
     logoutUser,
+    wishlist,
+    products,
     showToast,
   } = useStore();
 
   const initialTab = (searchParams.get('tab') as AccountTab) || 'profile';
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [tab, setTab] = useState<AccountTab>(
-    ['profile', 'password', 'orders'].includes(initialTab) ? initialTab : 'profile'
+    VALID_TABS.includes(initialTab) ? initialTab : 'profile'
   );
 
   // Login / Register state
@@ -67,10 +71,23 @@ export function AccountPage() {
 
   useEffect(() => {
     const qTab = searchParams.get('tab') as AccountTab | null;
-    if (qTab && ['profile', 'password', 'orders'].includes(qTab)) {
+    if (qTab && VALID_TABS.includes(qTab)) {
       setTab(qTab);
     }
   }, [searchParams]);
+
+  const selectTab = (next: AccountTab) => {
+    setTab(next);
+    setQueryParams({ tab: next }, false);
+  };
+
+  const savedWishlistProducts = useMemo(
+    () =>
+      wishlist
+        .map((id) => products.find((p) => p.id === id))
+        .filter((p): p is NonNullable<typeof p> => Boolean(p)),
+    [wishlist, products]
+  );
 
   useEffect(() => {
     if (userProfile) {
@@ -446,6 +463,7 @@ export function AccountPage() {
                     </label>
                     <input
                       id="acc-name"
+                      name="fullName"
                       type="text"
                       autoComplete="name"
                       value={fullName}
@@ -453,7 +471,7 @@ export function AccountPage() {
                         setFullName(e.target.value);
                         clearAuthFieldError('fullName');
                       }}
-                      placeholder="Masukkan nama lengkap"
+                      placeholder="Masukkan nama lengkap…"
                       aria-invalid={Boolean(authFieldErrors.fullName)}
                       aria-describedby={authFieldErrors.fullName ? 'acc-name-err' : undefined}
                       className={minimalInputClass(Boolean(authFieldErrors.fullName))}
@@ -471,8 +489,11 @@ export function AccountPage() {
                     </label>
                     <input
                       id="acc-phone"
+                      name="phone"
                       type="tel"
+                      inputMode="tel"
                       autoComplete="tel"
+                      spellCheck={false}
                       value={phone}
                       onChange={(e) => {
                         setPhone(e.target.value);
@@ -499,8 +520,10 @@ export function AccountPage() {
               </label>
               <input
                 id="acc-email"
+                name="email"
                 type="email"
                 autoComplete="email"
+                spellCheck={false}
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
@@ -524,13 +547,14 @@ export function AccountPage() {
               </label>
               <PasswordInput
                 id="acc-password"
+                name="password"
                 autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
                   clearAuthFieldError('password');
                 }}
-                placeholder={authMode === 'login' ? 'Masukkan kata sandi' : 'Minimal 8 karakter'}
+                placeholder={authMode === 'login' ? 'Masukkan kata sandi…' : 'Minimal 8 karakter…'}
                 toggleLabel="kata sandi"
                 aria-invalid={Boolean(authFieldErrors.password)}
                 aria-describedby={authFieldErrors.password ? 'acc-password-err' : undefined}
@@ -583,35 +607,98 @@ export function AccountPage() {
     .toUpperCase();
 
   // Authenticated view (Profil, Ubah Kata Sandi, Pesanan Saya, Wishlist Saya, Keluar)
+  const mobileTabItems: Array<{ id: AccountTab; label: string }> = [
+    { id: 'profile', label: 'Profil' },
+    { id: 'orders', label: 'Pesanan Saya' },
+    { id: 'wishlist', label: `Wishlist (${savedWishlistProducts.length})` },
+    { id: 'password', label: 'Kata Sandi' },
+  ];
+
   return (
     <div className="max-w-6xl mx-auto px-4 md:px-8 lg:px-12 py-10 md:py-14">
+      {/* Mobile Horizontal Scroll Tab Bar (< lg) */}
+      <div
+        role="tablist"
+        aria-label="Navigasi akun"
+        className="lg:hidden flex items-center gap-2 flex-nowrap overflow-x-auto snap-x snap-mandatory pb-4 mb-6 border-b border-[#EEEEEE] -mx-4 px-4"
+      >
+        {mobileTabItems.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => selectTab(item.id)}
+              className={`relative shrink-0 snap-start whitespace-nowrap min-h-[44px] px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                active
+                  ? 'text-[#FAFAFA]'
+                  : 'bg-[#F5F5F5] text-[#4B4B4B] hover:text-[#1F1F1F]'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="account-mobile-tab"
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute inset-0 rounded-full bg-[#1F1F1F]"
+                />
+              )}
+              <span className="relative z-10">{item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={logoutUser}
+          className="shrink-0 snap-start whitespace-nowrap min-h-[44px] px-4 rounded-full border border-[#C62828]/30 text-xs font-semibold text-[#C62828] hover:bg-[#FDECEC]/60 inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Keluar</span>
+        </button>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-        {/* Minimal Grouped Left Sidebar */}
-        <aside className="lg:col-span-3 space-y-6">
+        {/* Desktop Grouped Left Sidebar (>= lg) */}
+        <aside className="hidden lg:block lg:col-span-3 space-y-6">
           <div>
             <p className="text-xs font-semibold text-[#707070] px-3 mb-2">Pengaturan</p>
             <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => setTab('profile')}
-                className={`w-full min-h-[44px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
+                onClick={() => selectTab('profile')}
+                className={`relative w-full min-h-[44px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
                   tab === 'profile'
-                    ? 'bg-[#F5F5F5] text-[#1F1F1F] font-semibold'
+                    ? 'text-[#1F1F1F] font-semibold'
                     : 'text-[#4B4B4B] hover:bg-[#FAFAFA]'
                 }`}
               >
-                Profil
+                {tab === 'profile' && (
+                  <motion.span
+                    layoutId="account-desktop-tab"
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute inset-0 rounded-full bg-[#F5F5F5]"
+                  />
+                )}
+                <span className="relative z-10">Profil</span>
               </button>
               <button
                 type="button"
-                onClick={() => setTab('password')}
-                className={`w-full min-h-[44px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
+                onClick={() => selectTab('password')}
+                className={`relative w-full min-h-[44px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
                   tab === 'password'
-                    ? 'bg-[#F5F5F5] text-[#1F1F1F] font-semibold'
+                    ? 'text-[#1F1F1F] font-semibold'
                     : 'text-[#4B4B4B] hover:bg-[#FAFAFA]'
                 }`}
               >
-                Ubah Kata Sandi
+                {tab === 'password' && (
+                  <motion.span
+                    layoutId="account-desktop-tab"
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute inset-0 rounded-full bg-[#F5F5F5]"
+                  />
+                )}
+                <span className="relative z-10">Ubah Kata Sandi</span>
               </button>
             </div>
           </div>
@@ -621,21 +708,45 @@ export function AccountPage() {
             <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => setTab('orders')}
-                className={`w-full min-h-[44px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
+                onClick={() => selectTab('orders')}
+                className={`relative w-full min-h-[44px] px-3.5 rounded-full text-left text-sm cursor-pointer transition-colors ${
                   tab === 'orders'
-                    ? 'bg-[#F5F5F5] text-[#1F1F1F] font-semibold'
+                    ? 'text-[#1F1F1F] font-semibold'
                     : 'text-[#4B4B4B] hover:bg-[#FAFAFA]'
                 }`}
               >
-                Pesanan Saya
+                {tab === 'orders' && (
+                  <motion.span
+                    layoutId="account-desktop-tab"
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute inset-0 rounded-full bg-[#F5F5F5]"
+                  />
+                )}
+                <span className="relative z-10">Pesanan Saya</span>
               </button>
-              <Link
-                to="/wishlist"
-                className="flex items-center min-h-[44px] px-3.5 rounded-full text-sm text-[#4B4B4B] hover:bg-[#FAFAFA]"
+              <button
+                type="button"
+                onClick={() => selectTab('wishlist')}
+                className={`relative w-full min-h-[44px] px-3.5 rounded-full text-left text-sm flex items-center justify-between cursor-pointer transition-colors ${
+                  tab === 'wishlist'
+                    ? 'text-[#1F1F1F] font-semibold'
+                    : 'text-[#4B4B4B] hover:bg-[#FAFAFA]'
+                }`}
               >
-                Wishlist Saya
-              </Link>
+                {tab === 'wishlist' && (
+                  <motion.span
+                    layoutId="account-desktop-tab"
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute inset-0 rounded-full bg-[#F5F5F5]"
+                  />
+                )}
+                <span className="relative z-10">Wishlist Saya</span>
+                {savedWishlistProducts.length > 0 && (
+                  <span className="relative z-10 text-xs text-[#707070] tabular-nums">
+                    {savedWishlistProducts.length}
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
@@ -652,7 +763,7 @@ export function AccountPage() {
         </aside>
 
         {/* Main Content Area */}
-        <div className="lg:col-span-9 space-y-10">
+        <div className="lg:col-span-9 space-y-10 min-w-0">
           {tab === 'profile' && (
             <>
               <div className="space-y-6 max-w-2xl">
@@ -670,6 +781,8 @@ export function AccountPage() {
                       <img
                         src={userProfile.avatarUrl}
                         alt={`Foto profil ${userProfile.fullName}`}
+                        width={80}
+                        height={80}
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -727,7 +840,9 @@ export function AccountPage() {
                       </label>
                       <input
                         id="prof-name"
+                        name="fullName"
                         type="text"
+                        autoComplete="name"
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
                         className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
@@ -739,7 +854,10 @@ export function AccountPage() {
                       </label>
                       <input
                         id="prof-email"
+                        name="email"
                         type="email"
+                        autoComplete="email"
+                        spellCheck={false}
                         value={userProfile.email}
                         disabled
                         className="w-full h-11 px-4 rounded-full bg-[#F5F5F5] border border-[#E1E1E1] text-sm text-[#707070]"
@@ -751,7 +869,11 @@ export function AccountPage() {
                       </label>
                       <input
                         id="prof-phone"
+                        name="phone"
                         type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        spellCheck={false}
                         value={editPhone}
                         onChange={(e) => setEditPhone(e.target.value)}
                         className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm tabular-nums"
@@ -813,10 +935,12 @@ export function AccountPage() {
                       </label>
                       <input
                         id="addr-label"
+                        name="addrLabel"
                         type="text"
+                        autoComplete="off"
                         value={addrLabel}
                         onChange={(e) => setAddrLabel(e.target.value)}
-                        placeholder="Rumah / Kantor"
+                        placeholder="Rumah / Kantor…"
                         className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
                       />
                     </div>
@@ -836,10 +960,12 @@ export function AccountPage() {
                     </label>
                     <textarea
                       id="addr-street"
+                      name="streetAddress"
                       rows={2}
+                      autoComplete="street-address"
                       value={addrStreet}
                       onChange={(e) => setAddrStreet(e.target.value)}
-                      placeholder="Nama jalan, nomor rumah, RT/RW"
+                      placeholder="Nama jalan, nomor rumah, RT/RW…"
                       className="w-full p-3.5 rounded-2xl bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
                     />
                   </div>
@@ -868,12 +994,16 @@ export function AccountPage() {
                 </label>
                 <PasswordInput
                   id="cur-pass"
+                  name="currentPassword"
+                  autoComplete="current-password"
                   value={curPass}
                   onChange={(e) => setCurPass(e.target.value)}
                   toggleLabel="kata sandi lama"
+                  aria-invalid={Boolean(passErrors.currentPassword)}
+                  aria-describedby={passErrors.currentPassword ? 'cur-pass-err' : undefined}
                 />
                 {passErrors.currentPassword && (
-                  <p role="alert" className="mt-1 text-xs text-[#C62828]">
+                  <p id="cur-pass-err" role="alert" className="mt-1 text-xs text-[#C62828]">
                     {passErrors.currentPassword}
                   </p>
                 )}
@@ -885,12 +1015,16 @@ export function AccountPage() {
                 </label>
                 <PasswordInput
                   id="new-pass"
+                  name="newPassword"
+                  autoComplete="new-password"
                   value={newPass}
                   onChange={(e) => setNewPass(e.target.value)}
                   toggleLabel="kata sandi baru"
+                  aria-invalid={Boolean(passErrors.newPassword)}
+                  aria-describedby={passErrors.newPassword ? 'new-pass-err' : undefined}
                 />
                 {passErrors.newPassword && (
-                  <p role="alert" className="mt-1 text-xs text-[#C62828]">
+                  <p id="new-pass-err" role="alert" className="mt-1 text-xs text-[#C62828]">
                     {passErrors.newPassword}
                   </p>
                 )}
@@ -902,12 +1036,16 @@ export function AccountPage() {
                 </label>
                 <PasswordInput
                   id="conf-pass"
+                  name="confirmPassword"
+                  autoComplete="new-password"
                   value={confirmPass}
                   onChange={(e) => setConfirmPass(e.target.value)}
                   toggleLabel="konfirmasi kata sandi"
+                  aria-invalid={Boolean(passErrors.confirmPassword)}
+                  aria-describedby={passErrors.confirmPassword ? 'conf-pass-err' : undefined}
                 />
                 {passErrors.confirmPassword && (
-                  <p role="alert" className="mt-1 text-xs text-[#C62828]">
+                  <p id="conf-pass-err" role="alert" className="mt-1 text-xs text-[#C62828]">
                     {passErrors.confirmPassword}
                   </p>
                 )}
@@ -970,10 +1108,18 @@ export function AccountPage() {
                           ) : null}
                         </p>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <span className="font-semibold text-sm tabular-nums">
                           {formatRupiah(o.total)}
                         </span>
+                        <Link
+                          to={`/lacak?orderNo=${encodeURIComponent(o.orderNo)}&phone=${encodeURIComponent(
+                            o.customerPhone || userProfile.phone
+                          )}`}
+                          className="min-h-[44px] px-3.5 rounded-full border border-[#E1E1E1] text-xs font-medium text-[#1F1F1F] hover:border-[#1F1F1F] inline-flex items-center"
+                        >
+                          Lacak
+                        </Link>
                         {o.trackingNo && (
                           <button
                             type="button"
@@ -987,6 +1133,34 @@ export function AccountPage() {
                         )}
                       </div>
                     </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'wishlist' && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Wishlist Saya</h1>
+                <p className="text-xs text-[#707070] mt-1">
+                  {savedWishlistProducts.length > 0
+                    ? `Daftar busana pilihanmu (${savedWishlistProducts.length} produk tersimpan).`
+                    : 'Simpan busana favorit Anda untuk dibeli kapan saja.'}
+                </p>
+              </div>
+              {savedWishlistProducts.length === 0 ? (
+                <EmptyState
+                  icon={<Heart className="h-9 w-9 stroke-[1.5]" aria-hidden="true" />}
+                  title="Wishlist Masih Kosong"
+                  description="Ketuk ikon hati pada produk yang Anda sukai agar mudah ditemukan kembali nanti."
+                  actionLabel="Jelajahi Koleksi"
+                  onAction={() => navigate('/katalog')}
+                />
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7">
+                  {savedWishlistProducts.map((product) => (
+                    <ProductCard key={product.id} product={product} />
                   ))}
                 </div>
               )}

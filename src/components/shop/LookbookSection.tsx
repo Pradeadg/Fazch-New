@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Eye, ShoppingBag, X } from 'lucide-react';
+import { ArrowRight, ShoppingBag, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Link, useRouter } from '../../context/RouterContext';
 import { useStore } from '../../context/StoreContext';
@@ -71,14 +71,14 @@ export function LookbookSection() {
   };
 
   return (
-    <section id="lookbook" aria-labelledby="heading-lookbook" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
+    <section id="lookbook" aria-labelledby="heading-lookbook" className="scroll-mt-28 max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-20">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
         <div>
           <h2
             id="heading-lookbook"
             className="font-display text-3xl md:text-[36px] md:leading-[44px] font-semibold text-[#1F1F1F]"
           >
-            Lookbook — Shop the Look
+            Inspirasi Gaya
           </h2>
           <p className="text-sm text-[#707070] mt-1.5">
             Klik foto untuk memilih varian busana yang dikenakan dan langsung masukkan ke keranjang.
@@ -86,7 +86,7 @@ export function LookbookSection() {
         </div>
         <Link
           to="/katalog"
-          className="min-h-[44px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors duration-150"
+          className="min-h-[44px] px-5 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors duration-150"
         >
           <span>Semua Produk</span>
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -99,7 +99,7 @@ export function LookbookSection() {
           return (
             <div
               key={look.id}
-              className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA] text-left transition-shadow duration-200 hover:fazch-media-shadow"
+              className="group relative aspect-[3/4] rounded-xl overflow-hidden bg-[#EAEAEA] text-left transition-shadow duration-200 hover:fazch-media-shadow"
             >
               <VideoBannerMedia
                 imageUrl={look.imageUrl}
@@ -111,44 +111,40 @@ export function LookbookSection() {
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/55 via-black/15 to-transparent z-10"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/60 via-black/20 to-transparent z-10"
               />
               <button
                 type="button"
                 onClick={() => setSelectedLook(look)}
-                aria-label={`Buka Shop the Look: ${look.title}`}
+                aria-label={`Lihat produk dalam ${look.title}`}
                 className="absolute inset-0 z-10 cursor-pointer"
               />
-              <span className="pointer-events-none absolute top-3 right-3 z-10 h-9 px-3 rounded-full bg-white/95 text-[#1F1F1F] text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-sm">
-                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Shop the Look</span>
-              </span>
               <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-4 text-[#FAFAFA]">
-                <p className="text-[11px] uppercase tracking-wider text-white/80 tabular-nums">
-                  {itemCount} Produk Terkait
-                </p>
-                <h3 className="font-display text-base sm:text-lg font-semibold leading-snug mt-0.5">
+                <h3 className="font-display text-base sm:text-lg font-semibold leading-snug">
                   {look.title}
                 </h3>
-                <p className="text-xs text-white/80 line-clamp-1 mt-0.5">{look.caption}</p>
+                <p className="text-xs text-white/85 line-clamp-1 mt-0.5">{look.caption}</p>
+                <p className="text-[11px] text-white/75 tabular-nums mt-1">
+                  {itemCount} item pilihan
+                </p>
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Monochrome "Shop the Look" Drawer / Modal */}
+      {/* Monochrome Inspirasi Gaya Drawer / Modal */}
       <AnimatePresence>
         {selectedLook && (
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label={`Shop the Look: ${selectedLook.title}`}
+            aria-label={`Inspirasi Gaya: ${selectedLook.title}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
-            className="fixed inset-0 z-50 flex items-center justify-end sm:justify-center bg-black/50 sm:p-6"
+            className="fixed inset-0 z-50 flex items-center justify-end sm:justify-center bg-black/50 sm:p-6 overscroll-contain"
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setSelectedLook(null);
             }}
@@ -157,17 +153,21 @@ export function LookbookSection() {
               ref={modalRef}
               tabIndex={-1}
               initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 10 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="w-full max-w-4xl h-full sm:h-auto sm:max-h-[90vh] bg-white sm:rounded-2xl border border-[#E1E1E1] fazch-popover flex flex-col overflow-hidden focus:outline-none"
+              animate={{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] },
+              }}
+              exit={{
+                opacity: 0,
+                y: 8,
+                transition: { duration: 0.12, ease: 'easeOut' },
+              }}
+              className="w-full max-w-4xl h-dvh max-h-dvh sm:h-auto sm:max-h-[90dvh] bg-white sm:rounded-2xl border border-[#E1E1E1] fazch-popover flex flex-col overflow-hidden overscroll-contain focus:outline-none"
             >
             {/* Header */}
             <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[#E1E1E1]">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-[#707070]">
-                  Shop the Look
-                </p>
                 <h3 className="font-display text-lg sm:text-xl font-semibold text-[#1F1F1F]">
                   {selectedLook.title}
                 </h3>
@@ -175,7 +175,7 @@ export function LookbookSection() {
               <button
                 type="button"
                 onClick={() => setSelectedLook(null)}
-                aria-label="Tutup Lookbook"
+                aria-label="Tutup Inspirasi Gaya"
                 className="h-11 w-11 -mr-2 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -183,7 +183,7 @@ export function LookbookSection() {
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-12">
+            <div className="flex-1 overflow-y-auto overscroll-contain grid grid-cols-1 md:grid-cols-12">
               <div className="md:col-span-5 bg-[#F5F5F5] border-b md:border-b-0 md:border-r border-[#E1E1E1] p-5 flex flex-col justify-between">
                 <div className="aspect-[3/4] rounded-xl overflow-hidden bg-[#EAEAEA] border border-[#E1E1E1]">
                   <VideoBannerMedia
@@ -192,7 +192,6 @@ export function LookbookSection() {
                     alt={selectedLook.title}
                     imageClassName="h-full w-full object-cover object-top"
                     videoClassName="h-full w-full object-cover object-top"
-                    showVideoBadge={Boolean(selectedLook.videoUrl)}
                     badgePositionClass="top-3 left-3 z-20"
                     controlPositionClass="bottom-3 right-3 z-20"
                   />
@@ -203,8 +202,8 @@ export function LookbookSection() {
               </div>
 
               <div className="md:col-span-7 p-5 sm:p-6 space-y-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#707070]">
-                  Produk dalam Tampilan Ini ({taggedProducts.length})
+                <p className="text-xs font-semibold text-[#403F3F]">
+                  Produk dalam tampilan ini ({taggedProducts.length})
                 </p>
 
                 <div className="divide-y divide-[#EEEEEE]">
@@ -232,11 +231,13 @@ export function LookbookSection() {
                             <SafeImage
                               src={prod.images[0]?.url}
                               alt={prod.name}
+                              width={128}
+                              height={160}
                               className="h-full w-full object-cover object-top"
                             />
                           </Link>
                           <div className="flex-1 min-w-0">
-                            <p className="text-[11px] uppercase tracking-wider text-[#707070]">
+                            <p className="text-xs text-[#707070]">
                               {prod.collectionLabel}
                             </p>
                             <Link
@@ -252,8 +253,8 @@ export function LookbookSection() {
                           </div>
                         </div>
 
-                        {/* Swatches */}
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        {/* Swatches (>= 44px touch targets) */}
+                        <div className="flex flex-wrap items-center gap-2">
                           {colors.map((c) => {
                             const active = c.colorName === activeColor;
                             return (
@@ -269,7 +270,7 @@ export function LookbookSection() {
                                     setSelectedVariants((prev) => ({ ...prev, [prod.id]: match.id }));
                                   }
                                 }}
-                                className={`min-h-[30px] px-2.5 rounded-full border text-xs inline-flex items-center gap-1.5 cursor-pointer ${
+                                className={`min-h-[44px] px-3.5 rounded-full border text-xs inline-flex items-center gap-1.5 cursor-pointer ${
                                   active
                                     ? 'border-[#1F1F1F] bg-[#F5F5F5] font-semibold text-[#1F1F1F]'
                                     : 'border-[#E1E1E1] bg-white text-[#4B4B4B]'
@@ -285,9 +286,9 @@ export function LookbookSection() {
                           })}
                         </div>
 
-                        {/* Sizes + Direct Actions */}
+                        {/* Sizes + Direct Actions (>= 44px touch targets) */}
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex flex-wrap gap-2">
                             {variantsForColor.map((v) => {
                               const avail = v.stock - v.reserved;
                               const out = avail <= 0;
@@ -300,7 +301,7 @@ export function LookbookSection() {
                                   onClick={() =>
                                     setSelectedVariants((prev) => ({ ...prev, [prod.id]: v.id }))
                                   }
-                                  className={`min-w-[38px] min-h-[32px] px-2.5 rounded-full border text-xs font-medium ${
+                                  className={`min-w-[44px] min-h-[44px] px-3.5 rounded-full border text-xs font-medium ${
                                     out
                                       ? 'border-[#E1E1E1] bg-[#F5F5F5] text-[#CACACA] line-through cursor-not-allowed'
                                       : active
@@ -323,7 +324,7 @@ export function LookbookSection() {
                                 addToCart(chosen.id, 1, { openCart: true });
                                 setSelectedLook(null);
                               }}
-                              className="min-h-[36px] px-3.5 rounded-full border border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] hover:bg-[#F5F5F5] disabled:opacity-40 cursor-pointer"
+                              className="min-h-[44px] px-4 rounded-full border border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] hover:bg-[#F5F5F5] disabled:opacity-40 cursor-pointer"
                             >
                               + Keranjang
                             </button>
@@ -338,7 +339,7 @@ export function LookbookSection() {
                                   navigate('/checkout');
                                 }
                               }}
-                              className="min-h-[36px] px-3.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black disabled:opacity-40 cursor-pointer"
+                              className="min-h-[44px] px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black disabled:opacity-40 cursor-pointer"
                             >
                               Beli Langsung
                             </button>

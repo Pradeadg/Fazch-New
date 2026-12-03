@@ -226,9 +226,12 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
         <p className="text-sm text-[#707070]">
           Buka halaman Lacak Pesanan untuk melihat status pesanan Anda dengan nomor pesanan dan WhatsApp.
         </p>
-        <Button variant="primary" onClick={() => navigate('/lacak')}>
+        <Link
+          to="/lacak"
+          className="min-h-[44px] px-6 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-sm font-medium inline-flex items-center justify-center hover:bg-black transition-colors"
+        >
           Buka Lacak Pesanan
-        </Button>
+        </Link>
       </div>
     );
   }
@@ -256,9 +259,9 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
               type="button"
               onClick={() => void handleCopy(order.orderNo, 'Nomor pesanan')}
               aria-label="Salin nomor pesanan"
-              className="p-1 rounded-full hover:bg-[#F5F5F5] cursor-pointer"
+              className="h-11 w-11 -mr-2 rounded-full inline-flex items-center justify-center hover:bg-[#F5F5F5] cursor-pointer"
             >
-              <Copy className="h-3.5 w-3.5 text-[#403F3F]" aria-hidden="true" />
+              <Copy className="h-4 w-4 text-[#403F3F]" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -314,9 +317,12 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
           >
             Hubungi CS WhatsApp
           </a>
-          <Button variant="ghost" onClick={() => navigate('/katalog')}>
+          <Link
+            to="/katalog"
+            className="min-h-[44px] px-6 rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] inline-flex items-center justify-center text-sm font-medium transition-colors"
+          >
             Lanjut Belanja
-          </Button>
+          </Link>
         </div>
 
         {/* Optional Non-Blocking Save Account Offer (R14.6) */}
@@ -330,31 +336,46 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
                 Buat kata sandi satu kali untuk mengakses seluruh riwayat pesanan dan alamat dari perangkat mana pun. Anda boleh melewati langkah ini.
               </p>
             </div>
-            <form onSubmit={handleQuickSaveAccount} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input
-                type="email"
-                required
-                value={saveEmail}
-                onChange={(e) => setSaveEmail(e.target.value)}
-                placeholder="Email Anda"
-                aria-label="Email untuk simpan akun"
-                className="h-11 px-3.5 rounded-lg bg-white border border-[#E1E1E1] text-sm"
-              />
-              <PasswordInput
-                required
-                minLength={8}
-                value={savePassword}
-                onChange={(e) => setSavePassword(e.target.value)}
-                placeholder="Kata sandi (min. 8 karakter)"
-                aria-label="Kata sandi untuk simpan akun"
-                toggleLabel="kata sandi simpan akun"
-                inputClassName="w-full h-11 pl-3.5 pr-12 rounded-lg bg-white border border-[#E1E1E1] text-sm"
-              />
+            <form onSubmit={handleQuickSaveAccount} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label htmlFor="quick-save-email" className="block text-xs font-medium text-[#4B4B4B] mb-1">
+                  Email
+                </label>
+                <input
+                  id="quick-save-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  spellCheck={false}
+                  required
+                  value={saveEmail}
+                  onChange={(e) => setSaveEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  className="w-full h-11 px-3.5 rounded-lg bg-white border border-[#E1E1E1] text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="quick-save-password" className="block text-xs font-medium text-[#4B4B4B] mb-1">
+                  Kata Sandi
+                </label>
+                <PasswordInput
+                  id="quick-save-password"
+                  name="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  value={savePassword}
+                  onChange={(e) => setSavePassword(e.target.value)}
+                  placeholder="Minimal 8 karakter…"
+                  toggleLabel="kata sandi simpan akun"
+                  inputClassName="w-full h-11 pl-3.5 pr-12 rounded-lg bg-white border border-[#E1E1E1] text-sm"
+                />
+              </div>
               <Button type="submit" variant="primary" size="sm">
                 Simpan Akun
               </Button>
             </form>
-            {saveErr && <p className="text-xs text-[#C62828]">{saveErr}</p>}
+            {saveErr && <p role="alert" className="text-xs text-[#C62828]">{saveErr}</p>}
           </div>
         )}
       </div>
@@ -408,12 +429,13 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
               <div className="flex flex-col sm:flex-row gap-2">
                 <select
                   id="switch-pay-method"
+                  name="paymentMethod"
                   value={switchMethod}
                   onChange={(e) => setSwitchMethod(e.target.value as PaymentMethodId)}
                   className="flex-1 h-11 px-3.5 rounded-full bg-[#EEEEEE] text-sm font-medium text-[#1F1F1F]"
                 >
                   {Object.entries(METHOD_LABELS).map(([k, v]) => (
-                    <option key={k} value={k}>
+                    <option key={k} value={k} className="bg-white text-[#1F1F1F]">
                       {v}
                     </option>
                   ))}
@@ -471,7 +493,7 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
             <button
               type="button"
               onClick={() => void handleCopy(String(order.total), 'Nominal tagihan')}
-              className="min-h-[40px] px-3.5 rounded-full bg-white border border-[#E1E1E1] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#EEEEEE] cursor-pointer"
+              className="min-h-[44px] px-4 rounded-full bg-white border border-[#E1E1E1] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#EEEEEE] cursor-pointer"
             >
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Salin Nominal</span>
@@ -495,7 +517,7 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
                 <button
                   type="button"
                   onClick={() => void handleCopy(order.paymentCode, 'Kode pembayaran')}
-                  className="min-h-[40px] px-3.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-black cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-black cursor-pointer"
                 >
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Salin Kode</span>
@@ -564,7 +586,7 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
           <button
             type="button"
             onClick={() => void fetchOrderStatus()}
-            className="w-full min-h-[40px] rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 hover:bg-[#EEEEEE] cursor-pointer"
+            className="w-full min-h-[44px] rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 hover:bg-[#EEEEEE] cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Periksa Status Pembayaran</span>

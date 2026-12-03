@@ -5,6 +5,8 @@ import { useStore } from '../../context/StoreContext';
 import { newsletterSchema } from '../../utils/schemas';
 import { FazchLogo } from './TrustBand';
 
+const COPYRIGHT_YEAR = new Date().getFullYear();
+
 export function Footer() {
   const { settings, showToast } = useStore();
   const [email, setEmail] = useState('');
@@ -155,47 +157,52 @@ export function Footer() {
               <div className="flex items-center border-b border-[#1F1F1F] pb-1.5 gap-2">
                 <input
                   id="footer-newsletter-email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
+                  spellCheck={false}
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
                     if (error) setError(null);
                   }}
-                  placeholder="Email Kamu"
-                  className="flex-1 min-w-0 bg-transparent py-1.5 text-sm text-[#1F1F1F] placeholder:text-[#707070] focus:outline-none"
+                  placeholder="Email Kamu…"
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? 'footer-newsletter-err' : undefined}
+                  className="flex-1 min-w-0 h-11 bg-transparent py-1.5 text-sm text-[#1F1F1F] placeholder:text-[#707070] focus:outline-none focus-visible:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={submitting}
                   aria-label="Daftar newsletter"
-                  className="h-9 px-3 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium inline-flex items-center gap-1 hover:bg-black disabled:bg-[#CACACA] cursor-pointer shrink-0"
+                  className="min-h-[44px] px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium inline-flex items-center gap-1 hover:bg-black disabled:bg-[#CACACA] cursor-pointer shrink-0"
                 >
                   <span>{subscribed ? 'Terdaftar' : 'Daftar'}</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
               {error && (
-                <p role="alert" className="mt-1.5 text-xs text-[#C62828]">
+                <p id="footer-newsletter-err" role="alert" className="mt-1.5 text-xs text-[#C62828]">
                   {error}
                 </p>
               )}
             </form>
 
-            {/* Minimalist monochrome social badges matching Figma */}
+            {/* Minimalist monochrome social badges */}
             <div className="pt-2 flex items-center gap-2.5">
               <a
                 href={`https://wa.me/${settings.contactWhatsapp}`}
                 target="_blank"
                 rel="noreferrer"
                 aria-label="WhatsApp FAZCH"
-                className="h-9 w-9 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold inline-flex items-center justify-center hover:bg-black transition-colors"
+                className="h-11 w-11 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold inline-flex items-center justify-center hover:bg-black transition-colors"
               >
                 WA
               </a>
               <a
                 href={`mailto:${settings.contactEmail}`}
                 aria-label="Email FAZCH"
-                className="h-9 w-9 rounded-full bg-[#1F1F1F] text-[#FAFAFA] inline-flex items-center justify-center hover:bg-black transition-colors"
+                className="h-11 w-11 rounded-full bg-[#1F1F1F] text-[#FAFAFA] inline-flex items-center justify-center hover:bg-black transition-colors"
               >
                 <Mail className="h-4 w-4" aria-hidden="true" />
               </a>
@@ -203,10 +210,10 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Centered copyright row matching Figma */}
+        {/* Centered copyright row */}
         <div className="relative pt-6 flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-[#707070]">
           <p className="font-medium text-[#4B4B4B]">
-            © {new Date().getFullYear()} FAZCH All Rights Reserved.
+            © {COPYRIGHT_YEAR} FAZCH All Rights Reserved.
           </p>
           <div className="sm:absolute sm:right-0 flex items-center gap-4">
             <Link to="/admin" className="hover:text-[#1F1F1F]">

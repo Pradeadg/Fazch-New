@@ -35,7 +35,7 @@ export function SizeGuideModal({
           <button
             type="button"
             onClick={() => setTab('table')}
-            className={`min-h-[40px] px-4 rounded-full text-sm font-medium transition-colors cursor-pointer ${
+            className={`min-h-[44px] px-4 rounded-full text-sm font-medium transition-colors cursor-pointer ${
               tab === 'table'
                 ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                 : 'text-[#4B4B4B] hover:text-[#1F1F1F]'
@@ -46,7 +46,7 @@ export function SizeGuideModal({
           <button
             type="button"
             onClick={() => setTab('fit')}
-            className={`min-h-[40px] px-4 rounded-full text-sm font-medium transition-colors cursor-pointer ${
+            className={`min-h-[44px] px-4 rounded-full text-sm font-medium transition-colors cursor-pointer ${
               tab === 'fit'
                 ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                 : 'text-[#4B4B4B] hover:text-[#1F1F1F]'
@@ -98,7 +98,9 @@ export function SizeGuideModal({
                 </label>
                 <input
                   id="fit-height"
+                  name="heightCm"
                   type="number"
+                  inputMode="numeric"
                   min={80}
                   max={210}
                   value={heightCm}
@@ -112,7 +114,9 @@ export function SizeGuideModal({
                 </label>
                 <input
                   id="fit-weight"
+                  name="weightKg"
                   type="number"
+                  inputMode="numeric"
                   min={10}
                   max={140}
                   value={weightKg}

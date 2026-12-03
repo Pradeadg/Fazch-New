@@ -74,22 +74,27 @@ export function AreaSearchInput({
         />
         <input
           id={id}
+          name={id}
           type="text"
+          autoComplete="off"
+          spellCheck={false}
           value={query}
           role="combobox"
           aria-expanded={open}
+          aria-controls={`${id}-listbox`}
           aria-autocomplete="list"
           aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : undefined}
           onFocus={() => setOpen(true)}
           onChange={(e) => {
             setQuery(e.target.value);
             setOpen(true);
             if (!e.target.value.trim()) onSelect(null);
           }}
-          placeholder="Ketik kecamatan, kota, atau kode pos (mis. Kebayoran, Bandung, 40114)"
+          placeholder="Ketik kecamatan, kota, atau kode pos (mis. Kebayoran, Bandung, 40114)…"
           className={`w-full ${
-            compact ? 'h-10 text-xs sm:text-sm' : 'h-11 text-sm'
-          } pl-10 pr-10 rounded-full bg-white text-[#1F1F1F] placeholder:text-[#707070] border transition-colors ${
+            compact ? 'h-11 text-xs sm:text-sm' : 'h-11 text-sm'
+          } pl-10 pr-12 rounded-full bg-white text-[#1F1F1F] placeholder:text-[#707070] border transition-colors ${
             error
               ? 'border-[#C62828]'
               : 'border-[#E1E1E1] focus:border-[#1F1F1F]'
@@ -109,7 +114,7 @@ export function AreaSearchInput({
               onSelect(null);
               setOpen(true);
             }}
-            className="h-8 w-8 rounded-full inline-flex items-center justify-center text-[#707070] hover:bg-black/5 absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+            className="h-11 w-11 rounded-full inline-flex items-center justify-center text-[#707070] hover:bg-black/5 absolute right-0 top-1/2 -translate-y-1/2 cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -117,15 +122,16 @@ export function AreaSearchInput({
       </div>
 
       {error && (
-        <p role="alert" className="mt-1.5 text-xs text-[#C62828]">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs text-[#C62828]">
           {error}
         </p>
       )}
 
       {open && (
         <div
+          id={`${id}-listbox`}
           role="listbox"
-          className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-[#E1E1E1] rounded-xl fazch-popover max-h-64 overflow-y-auto divide-y divide-[#E1E1E1]"
+          className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-[#E1E1E1] rounded-xl fazch-popover max-h-64 overflow-y-auto overscroll-contain divide-y divide-[#E1E1E1]"
         >
           {fetchErr ? (
             <p className="p-3.5 text-xs text-[#C62828]">{fetchErr}</p>
