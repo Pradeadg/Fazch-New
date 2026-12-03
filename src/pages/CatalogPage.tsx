@@ -298,11 +298,8 @@ export function CatalogPage() {
         {/* Nike-Style Top Control Bar: Category title + count on left, Filter Toggle + Sort on right */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-7 border-b border-[#E1E1E1] mb-8 md:mb-10">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
-              Kategori
-            </p>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h1 className="font-display text-3xl md:text-[40px] md:leading-[48px] font-semibold text-[#1F1F1F]">
+              <h1 className="font-display text-3xl md:text-[40px] md:leading-[48px] tracking-[-0.02em] font-semibold text-[#1F1F1F]">
                 {searchQuery
                   ? `Hasil Pencarian "${searchQuery}"`
                   : activeCategoryObj
@@ -357,14 +354,15 @@ export function CatalogPage() {
               </label>
               <select
                 id="catalog-sort"
+                name="urut"
                 value={sortBy}
                 onChange={(e) => setQueryParams({ urut: e.target.value, hal: null })}
                 className="appearance-none h-11 pl-5 pr-10 rounded-full bg-white border-[1.5px] border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] cursor-pointer"
               >
-                <option value="populer">Urutkan: Paling Populer</option>
-                <option value="terbaru">Urutkan: Terbaru</option>
-                <option value="termurah">Urutkan: Paling Murah</option>
-                <option value="termahal">Urutkan: Paling Mahal</option>
+                <option value="populer" className="bg-white text-[#1F1F1F]">Urutkan: Paling Populer</option>
+                <option value="terbaru" className="bg-white text-[#1F1F1F]">Urutkan: Terbaru</option>
+                <option value="termurah" className="bg-white text-[#1F1F1F]">Urutkan: Paling Murah</option>
+                <option value="termahal" className="bg-white text-[#1F1F1F]">Urutkan: Paling Mahal</option>
               </select>
               <ChevronDown
                 className="h-4 w-4 text-[#1F1F1F] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
@@ -382,9 +380,18 @@ export function CatalogPage() {
                 id="desktop-catalog-filters"
                 aria-label="Filter katalog"
                 initial={{ opacity: 0, width: 0, marginRight: 0 }}
-                animate={{ opacity: 1, width: 264, marginRight: 40 }}
-                exit={{ opacity: 0, width: 0, marginRight: 0 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
+                animate={{
+                  opacity: 1,
+                  width: 264,
+                  marginRight: 40,
+                  transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] },
+                }}
+                exit={{
+                  opacity: 0,
+                  width: 0,
+                  marginRight: 0,
+                  transition: { duration: 0.14, ease: 'easeOut' },
+                }}
                 className="hidden lg:block shrink-0 overflow-hidden"
               >
                 <div className="w-[264px] pr-2 pb-4">
@@ -430,17 +437,17 @@ export function CatalogPage() {
                 {totalPages > 1 && (
                   <nav
                     aria-label="Navigasi halaman katalog"
-                    className="mt-12 pt-6 flex items-center justify-center gap-3"
+                    className="mt-12 pt-6 flex flex-wrap items-center justify-center gap-3"
                   >
                     <button
                       type="button"
                       disabled={safePage <= 1}
                       onClick={() => setQueryParams({ hal: String(safePage - 1) }, false)}
-                      className="min-h-[44px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      className="min-h-[44px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
                     >
                       Kembali
                     </button>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center justify-center gap-1">
                       {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
                         <button
                           key={pageNum}
@@ -461,7 +468,7 @@ export function CatalogPage() {
                       type="button"
                       disabled={safePage >= totalPages}
                       onClick={() => setQueryParams({ hal: String(safePage + 1) }, false)}
-                      className="min-h-[44px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold uppercase tracking-wider text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      className="min-h-[44px] px-5 rounded-full border border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-white disabled:border-[#E1E1E1] disabled:text-[#CACACA] disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition-colors"
                     >
                       Selanjutnya
                     </button>
@@ -483,7 +490,7 @@ export function CatalogPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16, ease: 'easeOut' }}
-              className="fixed inset-0 z-50 bg-black/45 flex justify-end lg:hidden"
+              className="fixed inset-0 z-50 bg-black/45 flex justify-end lg:hidden overscroll-contain"
               onMouseDown={(e) => {
                 if (e.target === e.currentTarget) setMobileFilterOpen(false);
               }}
@@ -492,10 +499,17 @@ export function CatalogPage() {
                 ref={mobileFilterRef}
                 tabIndex={-1}
                 initial={{ x: 28, opacity: 0.9 }}
-                animate={{ x: 0, opacity: 1 }}
-                exit={{ x: 28, opacity: 0 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                className="w-full max-w-sm bg-white h-full overflow-y-auto p-6 focus:outline-none"
+                animate={{
+                  x: 0,
+                  opacity: 1,
+                  transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] },
+                }}
+                exit={{
+                  x: 28,
+                  opacity: 0,
+                  transition: { duration: 0.12, ease: 'easeOut' },
+                }}
+                className="w-full max-w-sm bg-white h-dvh max-h-dvh overflow-y-auto overscroll-contain p-6 focus:outline-none"
               >
                 <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#E1E1E1]">
                   <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">Filter Produk</h2>

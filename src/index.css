@@ -56,6 +56,11 @@
     outline-offset: 2px;
   }
 
+  /* Eliminate 300ms mobile tap delay on interactive controls */
+  a, button, input, select, textarea, summary, [role="button"] {
+    touch-action: manipulation;
+  }
+
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
@@ -63,11 +68,13 @@
 
 /* Motion preferences (R20 / design.md §11) */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  html {
+    scroll-behavior: auto !important;
+  }
+  .animate-pulse,
+  .animate-spin {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }
 

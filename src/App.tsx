@@ -1,5 +1,5 @@
 import React from 'react';
-import { MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { RouterProvider, useRouter } from './context/RouterContext';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { Header } from './components/layout/Header';
@@ -47,14 +47,23 @@ function PageView() {
   else content = <NotFoundPage />;
 
   return (
-    <motion.div
-      key={clean}
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18, ease: 'easeOut' }}
-    >
-      {content}
-    </motion.div>
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={clean}
+        initial={{ opacity: 0, y: 7 }}
+        animate={{
+          opacity: 1,
+          y: 0,
+          transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] },
+        }}
+        exit={{
+          opacity: 0,
+          transition: { duration: 0.11, ease: 'easeOut' },
+        }}
+      >
+        {content}
+      </motion.div>
+    </AnimatePresence>
   );
 }
 
@@ -63,6 +72,7 @@ function StorefrontShell() {
   const { offline, refreshBootstrap, toasts, dismissToast } = useStore();
   const clean = pathname.replace(/\/+$/, '') || '/';
   const isAdminRoute = clean === '/admin';
+  const hasMobileStickyBar = clean.startsWith('/produk/');
 
   if (isAdminRoute) {
     return (
@@ -76,15 +86,25 @@ function StorefrontShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#1F1F1F]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2.5 focus:rounded-full focus:bg-[#1F1F1F] focus:text-[#FAFAFA] focus:text-sm focus:font-semibold"
+      >
+        Langsung ke konten utama
+      </a>
       <OfflineBanner offline={offline} onRetry={() => void refreshBootstrap()} />
       <Header />
-      <main className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         <PageView />
       </main>
       <Footer />
       <CartPanel />
       <VariantPickerModal />
-      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
+      <ToastViewport
+        toasts={toasts}
+        onDismiss={dismissToast}
+        bottomOffsetClass={hasMobileStickyBar ? 'bottom-24 md:bottom-5' : 'bottom-5'}
+      />
     </div>
   );
 }

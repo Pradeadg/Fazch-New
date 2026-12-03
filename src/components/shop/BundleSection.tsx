@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Ruler, ShoppingBag, SlidersHorizontal } from 'lucide-react';
+import { motion } from 'motion/react';
 import { Link, useRouter } from '../../context/RouterContext';
 import { useStore } from '../../context/StoreContext';
 import { computeBundlePricingSummary, formatRupiah } from '../../utils/format';
@@ -94,10 +95,10 @@ export function BundleSection() {
     <section
       id="paket-hemat"
       aria-labelledby="heading-bundle"
-      className="bg-white"
+      className="scroll-mt-28 bg-white"
     >
       <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-24">
-        {/* Centered Editorial Title (Athora Product Bundle rhythm) */}
+        {/* Centered Editorial Title */}
         <div className="max-w-2xl mx-auto text-center space-y-3 mb-10">
           <h2
             id="heading-bundle"
@@ -111,7 +112,7 @@ export function BundleSection() {
 
           {activeBundles.length > 1 && (
             <div
-              className="pt-3 flex flex-wrap items-center justify-center gap-2"
+              className="pt-3 flex items-center justify-start sm:justify-center gap-2 flex-nowrap overflow-x-auto snap-x snap-mandatory pb-1 -mx-4 px-4 sm:mx-0 sm:px-0"
               role="tablist"
               aria-label="Pilih paket bundle"
             >
@@ -124,13 +125,20 @@ export function BundleSection() {
                     role="tab"
                     aria-selected={selected}
                     onClick={() => setSelectedBundleId(b.id)}
-                    className={`min-h-[44px] px-5 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+                    className={`relative shrink-0 snap-start whitespace-nowrap min-h-[44px] px-5 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                       selected
-                        ? 'bg-[#1F1F1F] text-[#FAFAFA]'
+                        ? 'text-[#FAFAFA]'
                         : 'bg-[#F5F5F5] text-[#4B4B4B] hover:text-[#1F1F1F]'
                     }`}
                   >
-                    {b.title}
+                    {selected && (
+                      <motion.span
+                        layoutId="bundle-tab-pill"
+                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                        className="absolute inset-0 rounded-full bg-[#1F1F1F]"
+                      />
+                    )}
+                    <span className="relative z-10">{b.title}</span>
                   </button>
                 );
               })}
@@ -138,7 +146,7 @@ export function BundleSection() {
           )}
         </div>
 
-        {/* Full-Width Athora-Style Editorial Showcase Banner */}
+        {/* Full-Width Editorial Showcase Banner */}
         <div className="relative rounded-2xl overflow-hidden bg-[#1F1F1F] min-h-[380px] lg:min-h-[440px] flex items-end">
           <SafeImage
             src={activeBundle.imageUrl}
@@ -154,8 +162,8 @@ export function BundleSection() {
           <div className="relative z-10 w-full p-7 sm:p-10 lg:p-14 flex flex-col lg:flex-row lg:items-end justify-between gap-8 text-[#FAFAFA]">
             <div className="max-w-xl space-y-3">
               {pricing.savings > 0 && (
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/85 tabular-nums">
-                  Hemat {pricing.discountPct}% · Potongan {formatRupiah(pricing.savings)}
+                <p className="text-xs font-semibold text-white/90 tabular-nums">
+                  Hemat {pricing.discountPct}% ({formatRupiah(pricing.savings)})
                 </p>
               )}
               <h3 className="font-display text-3xl sm:text-4xl lg:text-[42px] lg:leading-[48px] font-semibold text-white text-balance">
@@ -187,14 +195,16 @@ export function BundleSection() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.98 }}
+                  transition={{ duration: 0.1, ease: [0.16, 1, 0.3, 1] }}
                   onClick={() => setConfigOpen(true)}
-                  className="min-h-[48px] px-7 rounded-full bg-[#FAFAFA] text-[#1F1F1F] hover:bg-white text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-2 transition-colors duration-150 cursor-pointer"
+                  className="min-h-[48px] px-7 rounded-full bg-[#FAFAFA] text-[#1F1F1F] hover:bg-white text-xs font-semibold inline-flex items-center gap-2 transition-colors duration-150 cursor-pointer"
                 >
                   <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
                   <span>Pilih Warna &amp; Ukuran</span>
-                </button>
+                </motion.button>
               </div>
             </div>
           </div>
@@ -244,8 +254,8 @@ export function BundleSection() {
                   <div className="flex-1 min-w-0 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <p className="text-[11px] font-medium uppercase tracking-wider text-[#707070]">
-                          {product.collectionLabel} {qty > 1 ? `· ${qty} pcs` : ''}
+                        <p className="text-xs text-[#707070]">
+                          {product.collectionLabel}{qty > 1 ? ` (${qty} pcs)` : ''}
                         </p>
                         <Link
                           to={`/produk/${product.slug}`}

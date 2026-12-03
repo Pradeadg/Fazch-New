@@ -278,10 +278,10 @@ export function CheckoutPage() {
         </div>
       )}
 
-      {/* Figma 2-Column Checkout: Left = Order Summary, Right = Detail Informasi + Pengiriman + Pembayaran */}
+      {/* 2-Column Checkout: Mobile puts Detail Informasi before Ringkasan Pesanan */}
       <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-        {/* Left Column: Ringkasan Pesanan */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
+        {/* Ringkasan Pesanan (order-2 on mobile, order-1 left sticky on desktop) */}
+        <aside className="order-2 lg:order-1 lg:col-span-5 lg:sticky lg:top-24 space-y-6">
           <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Ringkasan Pesanan</h1>
 
           <ul className="space-y-4">
@@ -290,23 +290,25 @@ export function CheckoutPage() {
                 <SafeImage
                   src={item.product.images[0]?.url}
                   alt={item.product.name}
+                  width={112}
+                  height={128}
                   className="h-16 w-14 rounded-xl object-cover object-top bg-[#EAEAEA] shrink-0"
                 />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-[#1F1F1F] truncate">{item.product.name}</p>
                   <p className="text-xs text-[#707070] mb-1.5">
-                    {item.variant.colorName} · {item.variant.size}
+                    {item.variant.colorName}, {item.variant.size}
                   </p>
                   <div className="inline-flex items-center border border-[#E1E1E1] rounded-full bg-white">
                     <button
                       type="button"
                       onClick={() => updateCartQty(item.variantId, item.qty - 1)}
                       aria-label={`Kurangi jumlah ${item.product.name}`}
-                      className="h-7 w-7 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] rounded-l-full cursor-pointer"
+                      className="h-11 w-11 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] rounded-l-full cursor-pointer"
                     >
-                      <Minus className="h-3 w-3" aria-hidden="true" />
+                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
-                    <span className="w-7 text-center text-xs font-semibold tabular-nums">
+                    <span className="w-8 text-center text-xs font-semibold tabular-nums">
                       {item.qty}
                     </span>
                     <button
@@ -314,9 +316,9 @@ export function CheckoutPage() {
                       disabled={item.qty >= item.availableStock}
                       onClick={() => updateCartQty(item.variantId, item.qty + 1)}
                       aria-label={`Tambah jumlah ${item.product.name}`}
-                      className="h-7 w-7 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] disabled:text-[#CACACA] rounded-r-full cursor-pointer"
+                      className="h-11 w-11 inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] disabled:text-[#CACACA] rounded-r-full cursor-pointer"
                     >
-                      <Plus className="h-3 w-3" aria-hidden="true" />
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -381,8 +383,8 @@ export function CheckoutPage() {
           </div>
         </aside>
 
-        {/* Right Column: Detail Informasi, Metode Pengiriman, Metode Pembayaran, Order Sekarang */}
-        <div className="lg:col-span-7 space-y-8">
+        {/* Form Column: Detail Informasi, Metode Pengiriman, Metode Pembayaran, Order Sekarang */}
+        <div className="order-1 lg:order-2 lg:col-span-7 space-y-8">
           {/* 1. Detail Informasi (<= 4 main inputs: Name, WA, 1-field Area, Street Address — R10.3) */}
           <section aria-labelledby="sec-info" className="space-y-4">
             <div>
@@ -401,15 +403,18 @@ export function CheckoutPage() {
                 </label>
                 <input
                   id="checkout-name"
+                  name="name"
                   type="text"
                   autoComplete="name"
+                  spellCheck={false}
                   value={checkoutDraft.name}
                   onChange={(e) => {
                     updateCheckoutDraft({ name: e.target.value });
                     if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
                   }}
                   aria-invalid={Boolean(errors.name)}
-                  placeholder="Contoh: Ahmad Fauzi"
+                  aria-describedby={errors.name ? 'checkout-name-err' : undefined}
+                  placeholder="Contoh: Ahmad Fauzi…"
                   className={`w-full h-11 px-4 rounded-full bg-white text-sm text-[#1F1F1F] border transition-colors ${
                     errors.name
                       ? 'border-[#C62828]'
@@ -417,7 +422,7 @@ export function CheckoutPage() {
                   }`}
                 />
                 {errors.name && (
-                  <p role="alert" className="mt-1.5 text-xs text-[#C62828]">
+                  <p id="checkout-name-err" role="alert" className="mt-1.5 text-xs text-[#C62828]">
                     {errors.name}
                   </p>
                 )}
@@ -429,14 +434,18 @@ export function CheckoutPage() {
                 </label>
                 <input
                   id="checkout-phone"
+                  name="phone"
                   type="tel"
+                  inputMode="tel"
                   autoComplete="tel"
+                  spellCheck={false}
                   value={checkoutDraft.phone}
                   onChange={(e) => {
                     updateCheckoutDraft({ phone: e.target.value });
                     if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
                   }}
                   aria-invalid={Boolean(errors.phone)}
+                  aria-describedby={errors.phone ? 'checkout-phone-err checkout-phone-hint' : 'checkout-phone-hint'}
                   placeholder="081234567890"
                   className={`w-full h-11 px-4 rounded-full bg-white text-sm text-[#1F1F1F] border transition-colors tabular-nums ${
                     errors.phone
@@ -444,11 +453,11 @@ export function CheckoutPage() {
                       : 'border-[#E1E1E1] focus:border-[#1F1F1F]'
                   }`}
                 />
-                <p className="mt-1 text-[11px] text-[#707070]">
+                <p id="checkout-phone-hint" className="mt-1 text-[11px] text-[#707070]">
                   Hanya untuk update pesanan &amp; resi. Tanpa pesan promosi.
                 </p>
                 {errors.phone && (
-                  <p role="alert" className="mt-1 text-xs text-[#C62828]">
+                  <p id="checkout-phone-err" role="alert" className="mt-1 text-xs text-[#C62828]">
                     {errors.phone}
                   </p>
                 )}
@@ -489,6 +498,7 @@ export function CheckoutPage() {
               </label>
               <textarea
                 id="checkout-address"
+                name="streetAddress"
                 rows={3}
                 autoComplete="street-address"
                 value={checkoutDraft.streetAddress}
@@ -497,7 +507,8 @@ export function CheckoutPage() {
                   if (errors.streetAddress) setErrors((prev) => ({ ...prev, streetAddress: '' }));
                 }}
                 aria-invalid={Boolean(errors.streetAddress)}
-                placeholder="Nama jalan, nomor rumah, RT/RW, blok, atau patokan rumah"
+                aria-describedby={errors.streetAddress ? 'checkout-address-err' : undefined}
+                placeholder="Nama jalan, nomor rumah, RT/RW, blok, atau patokan rumah…"
                 className={`w-full p-4 rounded-2xl bg-white text-sm text-[#1F1F1F] border transition-colors ${
                   errors.streetAddress
                     ? 'border-[#C62828]'
@@ -505,7 +516,7 @@ export function CheckoutPage() {
                 }`}
               />
               {errors.streetAddress && (
-                <p role="alert" className="mt-1.5 text-xs text-[#C62828]">
+                <p id="checkout-address-err" role="alert" className="mt-1.5 text-xs text-[#C62828]">
                   {errors.streetAddress}
                 </p>
               )}

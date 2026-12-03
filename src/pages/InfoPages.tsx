@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   Award,
+  Check,
   Clock,
   Mail,
   MapPin,
@@ -11,68 +12,75 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
-import { useRouter } from '../context/RouterContext';
+import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import { TrustBand } from '../components/layout/TrustBand';
 import { Accordion, Button, ConfirmDialog, SafeImage } from '../components/ui/Primitives';
 
-const ABOUT_HERO_IMG = '/assets/images/cat_muslim_pria_1795944069844.jpg';
+const ABOUT_HERO_IMG = '/assets/images/hero_fazch_editorial_1795944070562.jpg';
 const ABOUT_FAQ_IMG = '/assets/images/prod_koko_kurta_charcoal_1795944071359.jpg';
 
 export function AboutPage() {
-  const { faqs } = useStore();
-  const { navigate } = useRouter();
+  const { faqs, settings } = useStore();
+  const material = settings.materialHighlight;
 
   const reasons = [
     {
       icon: Sparkles,
-      title: 'DESAIN EKSKLUSIF & STYLISH',
+      title: 'Desain Eksklusif & Modern',
       body: 'Model baju muslim dibuat modern namun tetap sederhana, cocok dipakai untuk ibadah, acara formal, maupun kegiatan sehari-hari.',
     },
     {
       icon: Shirt,
-      title: 'BAHAN PREMIUM, NYAMAN DIPAKAI',
+      title: 'Bahan Premium, Nyaman Dipakai',
       body: 'Terbuat dari kain serat alami berkualitas yang lembut, adem, dan tidak mudah kusut. Nyaman dipakai seharian untuk dewasa maupun anak.',
     },
     {
       icon: Users,
-      title: 'KOLEKSI UNTUK PRIA & ANAK',
+      title: 'Koleksi untuk Pria & Anak',
       body: 'FAZCH menyediakan pilihan busana muslim pria dan anak yang selaras agar momen kebersamaan keluarga semakin harmonis dan kompak.',
     },
     {
       icon: Award,
-      title: 'HARGA TERJANGKAU, KUALITAS TINGGI',
+      title: 'Kualitas Jahitan Studio',
       body: 'Investasi terbaik untuk penampilan rapi dan syar’i dengan kontrol kualitas jahitan studio tanpa biaya tersembunyi.',
     },
   ];
 
   return (
     <div>
-      {/* 1. Figma Split Hero: Left Intro + Pill CTA, Right Studio Portrait */}
-      <section className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-10 md:py-16">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-center">
-          <div className="md:col-span-6 space-y-4">
-            <p className="text-xs font-medium text-[#707070]">Perkenalkan Fazch</p>
-            <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] lg:leading-[48px] font-semibold text-[#1F1F1F] text-balance">
+      {/* 1. Asymmetric Editorial Hero */}
+      <section className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 pt-12 pb-16 md:pt-20 md:pb-24">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          <div className="lg:col-span-6 space-y-6">
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-[52px] lg:leading-[58px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance">
               Pilihan Tepat Baju Muslim Pria &amp; Anak
             </h1>
-            <p className="text-sm sm:text-base text-[#4B4B4B] leading-relaxed">
+            <p className="text-base sm:text-[17px] text-[#4B4B4B] leading-[1.7] max-w-[52ch] text-pretty">
               Di era sekarang, tampil rapi dan tetap syar’i bukan lagi hal yang sulit. FAZCH hadir untuk memberikan solusi busana muslim pria dan anak dengan desain monokrom modern, sejuk dipakai, serta tetap menjaga nilai kesopanan.
             </p>
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => navigate('/katalog')}
-                className="min-h-[46px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.12em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors cursor-pointer"
+            <div className="pt-2 flex flex-wrap items-center gap-4">
+              <Link
+                to="/katalog"
+                className="group min-h-[48px] px-8 rounded-full bg-[#1F1F1F] text-[#FAFAFA] hover:bg-black active:scale-[0.98] text-xs font-semibold tracking-[0.04em] inline-flex items-center gap-2.5 transition-[background-color,transform] duration-150"
               >
                 <span>Belanja Sekarang</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+                <ArrowRight
+                  className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+              <a
+                href="#faq"
+                className="min-h-[48px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] hover:bg-[#F5F5F5] active:scale-[0.98] inline-flex items-center transition-[background-color,transform] duration-150"
+              >
+                Tanya Jawab
+              </a>
             </div>
           </div>
 
-          <div className="md:col-span-6">
-            <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-[#EAEAEA]">
+          <div className="lg:col-span-6">
+            <div className="aspect-[4/5] sm:aspect-[5/4] lg:aspect-[11/10] rounded-2xl overflow-hidden bg-[#F5F5F5]">
               <SafeImage
                 src={ABOUT_HERO_IMG}
                 alt="Koleksi Busana Muslim FAZCH"
@@ -83,64 +91,141 @@ export function AboutPage() {
         </div>
       </section>
 
-      {/* 2. Figma Subtle #F5F5F5 Band: Centered Heading + 2x2 Icon Grid (R17.2) */}
-      <section aria-labelledby="heading-alasan" className="bg-[#F5F5F5] border-y border-[#EEEEEE]">
-        <div className="max-w-6xl mx-auto px-4 md:px-8 lg:px-12 py-14 md:py-16">
-          <div className="text-center max-w-xl mx-auto mb-12">
-            <p className="text-xs font-medium text-[#707070] mb-1.5">Perkenalkan Fazch</p>
-            <h2
-              id="heading-alasan"
-              className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1F1F] text-balance"
-            >
-              Alasan Kenapa Kamu Harus Pakai Fazch
-            </h2>
-          </div>
+      {/* 2. Architectural Hairline Band: Alasan Memakai FAZCH (zero repetitive bordered boxes) */}
+      <section aria-labelledby="heading-alasan" className="bg-[#F5F5F5] border-y border-[#E1E1E1]">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 md:py-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+            <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-4">
+              <h2
+                id="heading-alasan"
+                className="font-display text-3xl sm:text-4xl lg:text-[40px] lg:leading-[46px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance"
+              >
+                Alasan Kenapa Kamu Harus Pakai Fazch
+              </h2>
+              <p className="text-sm sm:text-base text-[#4B4B4B] leading-relaxed max-w-[38ch] text-pretty">
+                Setiap potongan dirancang dengan standar studio agar nyaman dikenakan dari waktu shalat hingga acara keluarga.
+              </p>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-10">
-            {reasons.map((r) => {
-              const Icon = r.icon;
-              return (
-                <div key={r.title} className="flex items-start gap-4">
-                  <div className="h-12 w-12 rounded-xl bg-[#1F1F1F] text-[#FAFAFA] flex items-center justify-center shrink-0">
-                    <Icon className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+            <div className="lg:col-span-7 divide-y divide-[#E1E1E1] border-y border-[#E1E1E1]">
+              {reasons.map((r) => {
+                const Icon = r.icon;
+                return (
+                  <div key={r.title} className="py-7 sm:py-8 flex items-start gap-5">
+                    <Icon
+                      className="h-5 w-5 text-[#1F1F1F] stroke-[1.6] shrink-0 mt-1"
+                      aria-hidden="true"
+                    />
+                    <div className="space-y-2">
+                      <h3 className="font-display text-xl font-semibold text-[#1F1F1F]">
+                        {r.title}
+                      </h3>
+                      <p className="text-sm sm:text-[15px] text-[#4B4B4B] leading-relaxed max-w-[58ch] text-pretty">
+                        {r.body}
+                      </p>
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <h3 className="font-display text-sm sm:text-base font-bold tracking-wide text-[#1F1F1F]">
-                      {r.title}
-                    </h3>
-                    <p className="text-sm text-[#4B4B4B] leading-relaxed">{r.body}</p>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 3. Figma Split FAQ: Left Studio Portrait + Right FAQ Accordion (R17.3) */}
-      <section id="faq" aria-labelledby="heading-faq" className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-14 md:py-16">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          <div className="lg:col-span-5">
-            <div className="aspect-[4/4] sm:aspect-[4/3] lg:aspect-[4/4] rounded-2xl overflow-hidden bg-[#EAEAEA]">
+      {/* 3. Material & Craftsmanship Split */}
+      {material && (
+        <section aria-labelledby="heading-material" className="bg-white border-b border-[#E1E1E1]">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 md:py-24">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+              <div className="lg:col-span-6">
+                <div className="aspect-[4/5] sm:aspect-[4/3] rounded-2xl overflow-hidden bg-[#F5F5F5]">
+                  <SafeImage
+                    src={material.imageUrl}
+                    alt={material.title}
+                    className="h-full w-full object-cover object-top"
+                  />
+                </div>
+              </div>
+              <div className="lg:col-span-6 space-y-6">
+                <div className="space-y-3">
+                  <h2
+                    id="heading-material"
+                    className="font-display text-3xl sm:text-4xl lg:text-[42px] lg:leading-[48px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance"
+                  >
+                    {material.title}
+                  </h2>
+                  <p className="text-base sm:text-lg text-[#1F1F1F] font-medium leading-relaxed text-pretty">
+                    {material.subtitle}
+                  </p>
+                </div>
+                <p className="text-sm sm:text-[15px] text-[#4B4B4B] leading-[1.7] max-w-[56ch] text-pretty">
+                  {material.body}
+                </p>
+
+                {material.highlights.length > 0 && (
+                  <ul className="divide-y divide-[#EEEEEE] border-y border-[#EEEEEE]">
+                    {material.highlights.map((item) => (
+                      <li key={item} className="py-3.5 flex items-start gap-3.5 text-sm text-[#1F1F1F]">
+                        <Check className="h-4 w-4 text-[#1F1F1F] shrink-0 mt-0.5" aria-hidden="true" />
+                        <span className="leading-relaxed">{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className="pt-2">
+                  <Link
+                    to={material.ctaUrl}
+                    className="group inline-flex items-center gap-2.5 min-h-[48px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] bg-white text-xs font-semibold text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] active:scale-[0.98] transition-[color,background-color,transform] duration-150"
+                  >
+                    <span>{material.ctaLabel}</span>
+                    <ArrowRight
+                      className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 4. Editorial FAQ Split: Left Portrait + Right Animated FAQ Accordion (R17.3) */}
+      <section
+        id="faq"
+        aria-labelledby="heading-faq"
+        className="scroll-mt-28 max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 md:py-24"
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+          <div className="lg:col-span-5 space-y-5">
+            <div className="aspect-[4/5] sm:aspect-[4/3] lg:aspect-[4/5] rounded-2xl overflow-hidden bg-[#F5F5F5]">
               <SafeImage
                 src={ABOUT_FAQ_IMG}
                 alt="Tanya Jawab Seputar Busana Muslim FAZCH"
                 className="h-full w-full object-cover object-top"
               />
             </div>
+            <p className="text-sm text-[#707070] leading-relaxed">
+              Masih ada pertanyaan soal bahan atau ukuran?{' '}
+              <Link to="/kontak" className="font-semibold text-[#1F1F1F] underline underline-offset-4 hover:opacity-75">
+                Hubungi tim kami
+              </Link>
+              .
+            </p>
           </div>
 
-          <div className="lg:col-span-7 space-y-5">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#707070] mb-1">
-                F.A.Q
-              </p>
+          <div className="lg:col-span-7 space-y-6">
+            <div className="space-y-2">
               <h2
                 id="heading-faq"
-                className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1F1F]"
+                className="font-display text-3xl sm:text-4xl tracking-[-0.02em] font-semibold text-[#1F1F1F]"
               >
-                Frequently Asked Question
+                Pertanyaan yang Sering Diajukan
               </h2>
+              <p className="text-sm text-[#707070]">
+                Informasi seputar kain, panduan ukuran, pengiriman, dan kebijakan tukar.
+              </p>
             </div>
 
             <Accordion
@@ -170,7 +255,6 @@ export function ContactPage() {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-12 items-center">
           <div className="md:col-span-6 space-y-6">
             <div>
-              <p className="text-xs font-medium text-[#707070] mb-1.5">Kontak Kami</p>
               <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1F1F1F] leading-tight text-balance">
                 Hubungi Kami Kapan Saja, Kami Siap Membantu
               </h1>
@@ -212,10 +296,10 @@ export function ContactPage() {
                 href={`https://wa.me/${settings.contactWhatsapp}`}
                 target="_blank"
                 rel="noreferrer"
-                className="min-h-[46px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center gap-2 transition-colors"
+                className="group min-h-[46px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold tracking-[0.02em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] active:scale-[0.98] inline-flex items-center gap-2 transition-[color,background-color,transform] duration-150"
               >
                 <span>Hubungi Sekarang</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
               </a>
             </div>
           </div>
@@ -365,10 +449,13 @@ export function NotFoundPage() {
               aria-hidden="true"
             />
             <input
+              name="q"
               type="search"
+              autoComplete="off"
+              spellCheck={false}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari koko, kurta, atau baju anak..."
+              placeholder="Cari koko, kurta, atau baju anak…"
               aria-label="Cari produk dari halaman 404"
               className="w-full h-11 pl-11 pr-4 rounded-full bg-white border border-[#E1E1E1] text-sm text-[#1F1F1F] focus:border-[#1F1F1F]"
             />
@@ -379,13 +466,12 @@ export function NotFoundPage() {
         </form>
 
         <div className="pt-1">
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="min-h-[44px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold uppercase tracking-[0.1em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] transition-colors cursor-pointer"
+          <Link
+            to="/"
+            className="min-h-[44px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] inline-flex items-center justify-center transition-colors"
           >
             Kembali ke Beranda
-          </button>
+          </Link>
         </div>
       </div>
 
