@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Camera, Copy, LogOut, MapPin, RefreshCw, Trash2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import { formatDateIndo, formatRupiah } from '../utils/format';
 import { changePasswordSchema, IMAGE_UPLOAD_MAX_BYTES, loginSchema, registerSchema } from '../utils/schemas';
 import type { Order, ShippingArea } from '../types/fazch';
+import { FazchLogo } from '../components/layout/TrustBand';
 import { AreaSearchInput } from '../components/shop/AreaSearchInput';
 import { Button, ConfirmDialog, EmptyState, PasswordInput, Skeleton } from '../components/ui/Primitives';
 
@@ -33,6 +35,7 @@ export function AccountPage() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [authFieldErrors, setAuthFieldErrors] = useState<Record<string, string>>({});
   const [authErr, setAuthErr] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
 
@@ -106,10 +109,21 @@ export function AccountPage() {
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthErr(null);
+    setAuthFieldErrors({});
+
+    const collectFieldErrors = (issues: Array<{ path: PropertyKey[]; message: string }>) => {
+      const next: Record<string, string> = {};
+      for (const issue of issues) {
+        const key = String(issue.path[0] || 'form');
+        if (!next[key]) next[key] = issue.message;
+      }
+      return next;
+    };
+
     if (authMode === 'login') {
       const parsed = loginSchema.safeParse({ email, password });
       if (!parsed.success) {
-        setAuthErr(parsed.error.issues[0]?.message || 'Periksa email dan kata sandi.');
+        setAuthFieldErrors(collectFieldErrors(parsed.error.issues));
         return;
       }
       setAuthLoading(true);
@@ -119,7 +133,7 @@ export function AccountPage() {
     } else {
       const parsed = registerSchema.safeParse({ fullName, email, phone, password });
       if (!parsed.success) {
-        setAuthErr(parsed.error.issues[0]?.message || 'Periksa isian pendaftaran.');
+        setAuthFieldErrors(collectFieldErrors(parsed.error.issues));
         return;
       }
       setAuthLoading(true);
@@ -127,6 +141,15 @@ export function AccountPage() {
       setAuthLoading(false);
       if (!res.ok) setAuthErr(res.error || 'Gagal mendaftar.');
     }
+  };
+
+  const clearAuthFieldError = (field: string) => {
+    setAuthFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const copy = { ...prev };
+      delete copy[field];
+      return copy;
+    });
   };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -334,112 +357,220 @@ export function AccountPage() {
     }
   };
 
-  // Unauthenticated view (R14.1 — optional, never blocks guest checkout)
+  // Unauthenticated view (R14.1 — Nike-inspired minimal D2C sign-in/join flow)
   if (!userProfile) {
+    const minimalInputClass = (hasError?: boolean) =>
+      `w-full h-12 px-4 rounded-lg bg-white border text-[15px] text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none ${
+        hasError ? 'border-[#C62828] focus:border-[#C62828]' : 'border-[#CACACA] focus:border-[#1F1F1F]'
+      }`;
+
     return (
-      <div className="max-w-md mx-auto px-4 md:px-8 py-12 md:py-16 space-y-6">
-        <div className="space-y-2">
-          <h1 className="font-display text-3xl font-semibold text-[#1F1F1F]">
-            {authMode === 'login' ? 'Masuk ke Akun FAZCH' : 'Daftar Akun FAZCH'}
-          </h1>
-          <p className="text-sm text-[#707070] leading-relaxed">
-            Akun bersifat opsional — Anda tetap bisa belanja dan melacak pesanan sebagai tamu. Masuk untuk menyinkronkan keranjang, wishlist, dan alamat.
+      <div className="max-w-[440px] mx-auto px-5 sm:px-6 py-14 md:py-20">
+        <div className="space-y-8">
+          {/* Brand Mark + Bold Urbanist Headline */}
+          <div className="space-y-4">
+            <FazchLogo className="text-lg" />
+            <div className="space-y-2">
+              <h1 className="font-display text-[28px] leading-[34px] sm:text-[32px] sm:leading-[38px] font-semibold tracking-tight text-[#1F1F1F]">
+                Masuk atau Daftar Akun FAZCH
+              </h1>
+              <p className="text-sm text-[#707070] leading-relaxed">
+                Belanja dan lacak pesanan tetap bisa sebagai tamu. Gunakan akun untuk menyinkronkan keranjang, wishlist, dan alamat pengiriman.
+              </p>
+            </div>
+          </div>
+
+          {/* Minimal Mode Switch */}
+          <div role="tablist" aria-label="Mode autentikasi" className="grid grid-cols-2 border-b border-[#E1E1E1]">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === 'login'}
+              onClick={() => {
+                setAuthMode('login');
+                setAuthErr(null);
+                setAuthFieldErrors({});
+              }}
+              className={`relative min-h-[44px] pb-3 text-sm font-semibold transition-colors cursor-pointer ${
+                authMode === 'login' ? 'text-[#1F1F1F]' : 'text-[#707070] hover:text-[#1F1F1F]'
+              }`}
+            >
+              Masuk
+              {authMode === 'login' && (
+                <motion.span
+                  layoutId="auth-mode-indicator"
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-[#1F1F1F]"
+                />
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === 'register'}
+              onClick={() => {
+                setAuthMode('register');
+                setAuthErr(null);
+                setAuthFieldErrors({});
+              }}
+              className={`relative min-h-[44px] pb-3 text-sm font-semibold transition-colors cursor-pointer ${
+                authMode === 'register' ? 'text-[#1F1F1F]' : 'text-[#707070] hover:text-[#1F1F1F]'
+              }`}
+            >
+              Daftar Akun
+              {authMode === 'register' && (
+                <motion.span
+                  layoutId="auth-mode-indicator"
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-[#1F1F1F]"
+                />
+              )}
+            </button>
+          </div>
+
+          {/* Borderless Minimal Form */}
+          <form onSubmit={handleAuthSubmit} noValidate className="space-y-5">
+            <AnimatePresence mode="wait" initial={false}>
+              {authMode === 'register' && (
+                <motion.div
+                  key="register-fields"
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                  className="space-y-5"
+                >
+                  <div>
+                    <label htmlFor="acc-name" className="block text-xs font-medium text-[#403F3F] mb-1.5">
+                      Nama Lengkap
+                    </label>
+                    <input
+                      id="acc-name"
+                      type="text"
+                      autoComplete="name"
+                      value={fullName}
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        clearAuthFieldError('fullName');
+                      }}
+                      placeholder="Masukkan nama lengkap"
+                      aria-invalid={Boolean(authFieldErrors.fullName)}
+                      aria-describedby={authFieldErrors.fullName ? 'acc-name-err' : undefined}
+                      className={minimalInputClass(Boolean(authFieldErrors.fullName))}
+                    />
+                    {authFieldErrors.fullName && (
+                      <p id="acc-name-err" role="alert" className="mt-1.5 text-xs text-[#C62828] font-medium">
+                        {authFieldErrors.fullName}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="acc-phone" className="block text-xs font-medium text-[#403F3F] mb-1.5">
+                      Nomor WhatsApp
+                    </label>
+                    <input
+                      id="acc-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        clearAuthFieldError('phone');
+                      }}
+                      placeholder="081234567890"
+                      aria-invalid={Boolean(authFieldErrors.phone)}
+                      aria-describedby={authFieldErrors.phone ? 'acc-phone-err' : undefined}
+                      className={`${minimalInputClass(Boolean(authFieldErrors.phone))} tabular-nums`}
+                    />
+                    {authFieldErrors.phone && (
+                      <p id="acc-phone-err" role="alert" className="mt-1.5 text-xs text-[#C62828] font-medium">
+                        {authFieldErrors.phone}
+                      </p>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <div>
+              <label htmlFor="acc-email" className="block text-xs font-medium text-[#403F3F] mb-1.5">
+                Email
+              </label>
+              <input
+                id="acc-email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  clearAuthFieldError('email');
+                }}
+                placeholder="nama@email.com"
+                aria-invalid={Boolean(authFieldErrors.email)}
+                aria-describedby={authFieldErrors.email ? 'acc-email-err' : undefined}
+                className={minimalInputClass(Boolean(authFieldErrors.email))}
+              />
+              {authFieldErrors.email && (
+                <p id="acc-email-err" role="alert" className="mt-1.5 text-xs text-[#C62828] font-medium">
+                  {authFieldErrors.email}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="acc-password" className="block text-xs font-medium text-[#403F3F] mb-1.5">
+                Kata Sandi
+              </label>
+              <PasswordInput
+                id="acc-password"
+                autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  clearAuthFieldError('password');
+                }}
+                placeholder={authMode === 'login' ? 'Masukkan kata sandi' : 'Minimal 8 karakter'}
+                toggleLabel="kata sandi"
+                aria-invalid={Boolean(authFieldErrors.password)}
+                aria-describedby={authFieldErrors.password ? 'acc-password-err' : undefined}
+                inputClassName={`w-full h-12 pl-4 pr-12 rounded-lg bg-white border text-[15px] text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none ${
+                  authFieldErrors.password
+                    ? 'border-[#C62828] focus:border-[#C62828]'
+                    : 'border-[#CACACA] focus:border-[#1F1F1F]'
+                }`}
+              />
+              {authFieldErrors.password && (
+                <p id="acc-password-err" role="alert" className="mt-1.5 text-xs text-[#C62828] font-medium">
+                  {authFieldErrors.password}
+                </p>
+              )}
+            </div>
+
+            {authErr && (
+              <div
+                role="alert"
+                className="px-4 py-3 rounded-lg bg-[#FDECEC] border border-[#C62828]/30 text-xs text-[#C62828] font-medium"
+              >
+                {authErr}
+              </div>
+            )}
+
+            <div className="pt-2">
+              <Button type="submit" variant="primary" size="lg" fullWidth loading={authLoading}>
+                {authMode === 'login' ? 'Masuk' : 'Daftar Akun'}
+              </Button>
+            </div>
+          </form>
+
+          <p className="text-xs text-[#707070] leading-relaxed">
+            Dengan melanjutkan, Anda menyetujui{' '}
+            <Link to="/privasi" className="text-[#1F1F1F] underline underline-offset-2 hover:opacity-75">
+              Kebijakan Privasi
+            </Link>{' '}
+            FAZCH.
           </p>
         </div>
-
-        <div className="inline-flex p-1 rounded-full bg-[#F5F5F5]">
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMode('login');
-              setAuthErr(null);
-            }}
-            className={`min-h-[44px] px-5 rounded-full text-sm font-medium cursor-pointer ${
-              authMode === 'login' ? 'bg-[#1F1F1F] text-[#FAFAFA]' : 'text-[#4B4B4B]'
-            }`}
-          >
-            Masuk
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMode('register');
-              setAuthErr(null);
-            }}
-            className={`min-h-[44px] px-5 rounded-full text-sm font-medium cursor-pointer ${
-              authMode === 'register' ? 'bg-[#1F1F1F] text-[#FAFAFA]' : 'text-[#4B4B4B]'
-            }`}
-          >
-            Daftar Baru
-          </button>
-        </div>
-
-        <form onSubmit={handleAuthSubmit} noValidate className="p-6 rounded-2xl border border-[#E1E1E1] bg-white space-y-4">
-          {authMode === 'register' && (
-            <>
-              <div>
-                <label htmlFor="acc-name" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-                  Nama Lengkap
-                </label>
-                <input
-                  id="acc-name"
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="acc-phone" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-                  Nomor WhatsApp
-                </label>
-                <input
-                  id="acc-phone"
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="081234567890"
-                  className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm tabular-nums"
-                />
-              </div>
-            </>
-          )}
-          <div>
-            <label htmlFor="acc-email" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-              Email
-            </label>
-            <input
-              id="acc-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="nama@email.com"
-              className="w-full h-11 px-4 rounded-full bg-white border border-[#E1E1E1] focus:border-[#1F1F1F] text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="acc-password" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-              Kata Sandi
-            </label>
-            <PasswordInput
-              id="acc-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimal 8 karakter"
-              toggleLabel="kata sandi"
-            />
-          </div>
-
-          {authErr && (
-            <p role="alert" className="text-xs text-[#C62828] font-medium">
-              {authErr}
-            </p>
-          )}
-
-          <Button type="submit" variant="primary" fullWidth loading={authLoading}>
-            {authMode === 'login' ? 'Masuk' : 'Buat Akun'}
-          </Button>
-        </form>
       </div>
     );
   }

@@ -130,6 +130,12 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 - [x] 12.5 **Interactive Monochrome `recharts` di Admin Overview:** pasang `recharts` dan tingkatkan grafik Trend & Conversion Funnel di `AdminOverview.tsx` menjadi grafik interaktif monokrom — _R21.2_
 - [x] 12.6 **Nielsen 10 Usability Fixes (A11y, Konfirmasi, Copy, & Panduan):** tambahkan dialog konfirmasi sebelum aksi destruktif (hapus alamat, hapus data perangkat, hapus item di Admin), focus trap + return-focus pada modal/drawer, standarisasi teks UI Bahasa Indonesia, tombol Panduan Ukuran di `VariantPickerModal` & Bundle modal, serta panduan singkat langkah bayar di `CheckoutPage.tsx` — _R10.2, R16, R20.2, R20.6_
 
+## Fase 9D — Navbar & Mobile Burger UX, Nike-Style Login/Register & Catalog Filter Drawer
+
+- [x] 13.1 **Navbar & Mobile Burger UX (`Header.tsx`):** ubah ikon Lacak Pesanan di desktop (`> 768px`) menjadi icon-only (`>= 44×44 px`, tanpa teks `"Lacak"` terlihat); pada mobile (`<= 768px`), pindahkan toggle burger ke kanan (logo `FAZCH` kiri, Search + Burger kanan), pindahkan **Keranjang (N)** (pembuka `CartPanel`) & **Lacak Pesanan** ke dalam drawer hamburger khusus mobile, dan rapikan isi drawer agar lapang serta mencerminkan tautan navbar desktop (`Beranda`, `Belanja` → `Muslim Pria`, `Muslim Anak`, `Semua Produk`, `Tentang Kami`, `Kontak Kami`, `Blog`) + baris aksi bersih, dengan penutupan `Escape` & klik backdrop — _R1.1, R1.4, R20_
+- [x] 13.2 **Nike-Style Clean D2C Login & Register UI (`AccountPage.tsx`):** tata ulang tampilan belum login (`Masuk` / `Daftar Akun`) menjadi kolom editorial terpusat (`max-w-[440px]`) tanpa kotak border luar yang berat, logo `FAZCH` + headline Urbanist tegas, mode switch `Masuk` / `Daftar Akun`, input minimal lega, tombol submit pill penuh `#1F1F1F`, tombol tampil/sembunyi kata sandi (`>= 44×44 px`), dan validasi inline bersih — _R14.1, R20.7, design §4.8_
+- [x] 13.3 **Nike-Style Catalog Filter Drawer (`CatalogPage.tsx`):** ganti sidebar filter permanen di desktop dengan bilah kontrol atas (judul kategori + jumlah produk + tombol toggle **"Tampilkan / Sembunyikan Filter"** + dropdown Urutkan) dan drawer filter geser/collapsible (`motion`) agar grid produk melebar 3–4 kolom saat filter ditutup, sambil menjaga query URL (`kategori`, `warna`, `harga`, `urut`, `hal`) dan `ProductCard` bersih tanpa swatch warna — _R7.1–7.2, R3.1, design §4.2_
+
 ## Fase 10 — Kualitas & Rilis
 
 - [x] 10.1 Verifikasi analytics funnel end-to-end & pastikan nol PII di `analytics_events` dan log server — _R21.3, R19.8_
