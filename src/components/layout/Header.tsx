@@ -12,12 +12,13 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Link, useRouter } from '../../context/RouterContext';
 import { useStore } from '../../context/StoreContext';
 import { formatRupiah, OCCASION_LABELS, resolveAnnouncementText } from '../../utils/format';
 import { track } from '../../utils/analytics';
 import type { OccasionTag } from '../../types/fazch';
-import { SafeImage } from '../ui/Primitives';
+import { SafeImage, useFocusTrap } from '../ui/Primitives';
 import { FazchLogo } from './TrustBand';
 
 const OCCASION_ENTRIES: Array<{ key: OccasionTag; label: string }> = [
@@ -52,6 +53,9 @@ export function Header() {
   const megaRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
   const headerShellRef = useRef<HTMLDivElement>(null);
+  const mobileDrawerRef = useRef<HTMLElement>(null);
+
+  useFocusTrap(mobileMenuOpen, mobileDrawerRef, () => setMobileMenuOpen(false));
 
   // R7.4: Debounce search suggestions <= 300ms
   useEffect(() => {
@@ -146,17 +150,8 @@ export function Header() {
 
       <header className="bg-white/95 backdrop-blur border-b border-[#E1E1E1]">
         <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 h-16 md:h-[74px] flex items-center justify-between gap-4">
-        {/* Left: Brand Wordmark + Mobile Hamburger */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
-            aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            className="md:hidden h-11 w-11 -ml-2 inline-flex items-center justify-center rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] cursor-pointer"
-          >
-            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+        {/* Left: Brand Wordmark */}
+        <div className="flex items-center shrink-0">
           <Link to="/" className="whitespace-nowrap shrink-0 py-1">
             <FazchLogo className="text-xl md:text-[22px]" />
           </Link>
@@ -357,20 +352,23 @@ export function Header() {
           </Link>
         </nav>
 
-        {/* Right: Search, Account (dropdown with Profile/Wishlist), Lacak Pesanan, Cart with (N) */}
-        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+        {/* Right: Search + Mobile Burger (<= 768px) | Search, Account, Track Order icon-only, Cart (> 768px) */}
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             aria-label="Cari produk"
             aria-expanded={searchOpen}
-            onClick={() => setSearchOpen((v) => !v)}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setSearchOpen((v) => !v);
+            }}
             className="h-11 w-11 inline-flex items-center justify-center rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] transition-colors cursor-pointer"
           >
             <Search className="h-[19px] w-[19px] stroke-[1.75]" aria-hidden="true" />
           </button>
 
-          {/* Account Icon + Floating Dropdown when logged in */}
-          <div ref={accountRef} className="relative hidden sm:block">
+          {/* Account Icon + Floating Dropdown (Desktop > 768px) */}
+          <div ref={accountRef} className="relative hidden md:block">
             {userProfile ? (
               <>
                 <button
@@ -475,20 +473,21 @@ export function Header() {
             )}
           </div>
 
+          {/* Desktop Track Order: Icon-only (>= 44x44px) */}
           <Link
             to="/lacak"
             ariaLabel="Lacak Pesanan"
             title="Lacak Pesanan"
-            className={`h-11 px-2.5 lg:px-3 inline-flex items-center justify-center gap-1.5 rounded-full transition-colors ${
+            className={`hidden md:inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
               pathname === '/lacak'
-                ? 'bg-[#F5F5F5] text-[#1F1F1F] font-semibold'
+                ? 'bg-[#F5F5F5] text-[#1F1F1F]'
                 : 'text-[#1F1F1F] hover:bg-[#F5F5F5]'
             }`}
           >
             <Package className="h-[19px] w-[19px] stroke-[1.75]" aria-hidden="true" />
-            <span className="hidden lg:inline text-xs font-medium whitespace-nowrap">Lacak</span>
           </Link>
 
+          {/* Desktop Cart Button (>= 44x44px) */}
           <button
             type="button"
             aria-label={`Keranjang belanja (${cartCount} item)`}
@@ -498,12 +497,26 @@ export function Header() {
               setCartOpen(next);
               if (next) track('view_cart', { itemCount: cartCount });
             }}
-            className="h-11 px-2.5 inline-flex items-center justify-center gap-1 rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] transition-colors cursor-pointer"
+            className="hidden md:inline-flex h-11 min-w-[44px] px-2.5 items-center justify-center gap-1 rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] transition-colors cursor-pointer"
           >
             <ShoppingBag className="h-[19px] w-[19px] stroke-[1.75]" aria-hidden="true" />
             <span className="text-xs font-semibold tabular-nums text-[#1F1F1F]">
               ({cartCount})
             </span>
+          </button>
+
+          {/* Mobile Burger Toggle on Right (<= 768px) */}
+          <button
+            type="button"
+            aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => {
+              setSearchOpen(false);
+              setMobileMenuOpen((v) => !v);
+            }}
+            className="md:hidden h-11 w-11 -mr-2 inline-flex items-center justify-center rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] transition-colors cursor-pointer"
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
           </button>
         </div>
       </div>
@@ -601,36 +614,170 @@ export function Header() {
       )}
 
       {/* Mobile Navigation Drawer (R1.4) */}
-      {mobileMenuOpen && (
-        <nav
-          aria-label="Navigasi seluler"
-          className="md:hidden border-t border-[#EEEEEE] bg-white px-4 py-4 space-y-1 max-h-[75vh] overflow-y-auto"
-        >
-          {[
-            { label: 'Beranda', to: '/' },
-            { label: 'Terlaris', to: '/katalog?urut=populer' },
-            { label: 'Terbaru', to: '/katalog?urut=terbaru' },
-            { label: 'Semua Koleksi', to: '/katalog' },
-            { label: `Muslim Pria (${categoryCounts['muslim-pria'] ?? 0})`, to: '/katalog?kategori=muslim-pria' },
-            { label: `Muslim Anak (${categoryCounts['muslim-anak'] ?? 0})`, to: '/katalog?kategori=muslim-anak' },
-            { label: 'Lacak Pesanan', to: '/lacak' },
-            { label: `Wishlist Saya (${wishlist.length})`, to: '/wishlist' },
-            { label: 'Blog & Panduan', to: '/blog' },
-            { label: 'Tentang Kami', to: '/tentang' },
-            { label: 'Kontak Kami', to: '/kontak' },
-            { label: userProfile ? `Profil (${userProfile.fullName})` : 'Masuk / Daftar Akun', to: '/akun' },
-          ].map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center min-h-[44px] px-3 rounded-xl text-[15px] font-medium text-[#1F1F1F] hover:bg-[#F5F5F5]"
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="fixed inset-0 z-50 bg-black/40 flex justify-end md:hidden"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setMobileMenuOpen(false);
+            }}
+          >
+            <motion.nav
+              ref={mobileDrawerRef}
+              tabIndex={-1}
+              aria-label="Navigasi seluler"
+              initial={{ x: 28, opacity: 0.9 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: 28, opacity: 0 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              className="w-full max-w-[340px] h-full bg-white border-l border-[#E1E1E1] flex flex-col justify-between overflow-y-auto focus:outline-none"
             >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      )}
+              <div>
+                {/* Drawer Header */}
+                <div className="flex items-center justify-between px-6 h-16 border-b border-[#EEEEEE]">
+                  <Link
+                    to="/"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="py-1"
+                  >
+                    <FazchLogo className="text-xl" />
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label="Tutup menu navigasi"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="h-11 w-11 -mr-2 rounded-full inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] cursor-pointer"
+                  >
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {/* Primary Desktop-Mirrored Links */}
+                <div className="px-6 py-6 space-y-6">
+                  <div className="space-y-1">
+                    <Link
+                      to="/"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`flex items-center min-h-[44px] text-lg font-display font-semibold transition-colors ${
+                        pathname === '/' ? 'text-[#1F1F1F]' : 'text-[#4B4B4B] hover:text-[#1F1F1F]'
+                      }`}
+                    >
+                      Beranda
+                    </Link>
+
+                    <div className="pt-2 pb-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#707070] mb-1.5">
+                        Belanja
+                      </p>
+                      <div className="space-y-0.5 pl-3 border-l border-[#E1E1E1]">
+                        <Link
+                          to="/katalog?kategori=muslim-pria"
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="flex items-center min-h-[44px] text-[15px] font-medium text-[#1F1F1F] hover:opacity-70"
+                        >
+                          Muslim Pria
+                        </Link>
+                        <Link
+                          to="/katalog?kategori=muslim-anak"
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="flex items-center min-h-[44px] text-[15px] font-medium text-[#1F1F1F] hover:opacity-70"
+                        >
+                          Muslim Anak
+                        </Link>
+                        <Link
+                          to="/katalog"
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="flex items-center min-h-[44px] text-[15px] font-medium text-[#4B4B4B] hover:text-[#1F1F1F]"
+                        >
+                          Semua Produk
+                        </Link>
+                      </div>
+                    </div>
+
+                    <Link
+                      to="/tentang"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`flex items-center min-h-[44px] text-lg font-display font-semibold transition-colors ${
+                        pathname === '/tentang' ? 'text-[#1F1F1F]' : 'text-[#4B4B4B] hover:text-[#1F1F1F]'
+                      }`}
+                    >
+                      Tentang Kami
+                    </Link>
+
+                    <Link
+                      to="/kontak"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`flex items-center min-h-[44px] text-lg font-display font-semibold transition-colors ${
+                        pathname === '/kontak' ? 'text-[#1F1F1F]' : 'text-[#4B4B4B] hover:text-[#1F1F1F]'
+                      }`}
+                    >
+                      Kontak Kami
+                    </Link>
+
+                    <Link
+                      to="/blog"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`flex items-center min-h-[44px] text-lg font-display font-semibold transition-colors ${
+                        pathname.startsWith('/blog') ? 'text-[#1F1F1F]' : 'text-[#4B4B4B] hover:text-[#1F1F1F]'
+                      }`}
+                    >
+                      Blog
+                    </Link>
+                  </div>
+
+                  {/* Clean Mobile Action Rows (Keranjang, Lacak Pesanan, Akun / Masuk) */}
+                  <div className="pt-5 border-t border-[#EEEEEE] space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        setCartOpen(true);
+                        track('view_cart', { itemCount: cartCount });
+                      }}
+                      className="w-full min-h-[44px] px-3.5 rounded-full bg-[#F5F5F5] hover:bg-[#EEEEEE] flex items-center justify-between text-sm font-medium text-[#1F1F1F] cursor-pointer transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-3">
+                        <ShoppingBag className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                        <span>Keranjang</span>
+                      </span>
+                      <span className="min-w-[24px] h-6 px-2 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold tabular-nums inline-flex items-center justify-center">
+                        {cartCount}
+                      </span>
+                    </button>
+
+                    <Link
+                      to="/lacak"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="w-full min-h-[44px] px-3.5 rounded-full hover:bg-[#F5F5F5] flex items-center gap-3 text-sm font-medium text-[#1F1F1F] transition-colors"
+                    >
+                      <Package className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                      <span>Lacak Pesanan</span>
+                    </Link>
+
+                    <Link
+                      to="/akun"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="w-full min-h-[44px] px-3.5 rounded-full hover:bg-[#F5F5F5] flex items-center justify-between text-sm font-medium text-[#1F1F1F] transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-3 min-w-0">
+                        <User className="h-[18px] w-[18px] stroke-[1.75] shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {userProfile ? `Akun (${userProfile.fullName})` : 'Akun / Masuk'}
+                        </span>
+                      </span>
+                      <ArrowRight className="h-4 w-4 text-[#707070] shrink-0" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </motion.nav>
+          </motion.div>
+        )}
+      </AnimatePresence>
       </header>
     </div>
   );

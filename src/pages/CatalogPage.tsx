@@ -1,12 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import { OCCASION_LABELS } from '../utils/format';
 import type { OccasionTag } from '../types/fazch';
 import { ProductCard } from '../components/shop/ProductCard';
 import { TrustBand } from '../components/layout/TrustBand';
-import { Button, EmptyState, Skeleton } from '../components/ui/Primitives';
+import { Button, EmptyState, Skeleton, useFocusTrap } from '../components/ui/Primitives';
 
 const ITEMS_PER_PAGE = 6;
 const OCCASION_KEYS: OccasionTag[] = ['harian', 'shalat', 'formal', 'couple'];
@@ -21,7 +22,11 @@ const PRICE_BUCKETS = [
 export function CatalogPage() {
   const { searchParams, setQueryParams, navigate } = useRouter();
   const { loading, categories, products } = useStore();
+  const [desktopFilterOpen, setDesktopFilterOpen] = useState(false);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const mobileFilterRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(mobileFilterOpen, mobileFilterRef, () => setMobileFilterOpen(false));
 
   const selectedCategory = searchParams.get('kategori') || '';
   const selectedOccasion = searchParams.get('momen') || '';
@@ -109,9 +114,14 @@ export function CatalogPage() {
   );
 
   const activeCategoryObj = categories.find((c) => c.slug === selectedCategory);
-  const hasAnyFilter = Boolean(
-    selectedCategory || selectedOccasion || selectedColor || selectedSize || selectedPrice || searchQuery
-  );
+  const activeFilterCount = [
+    selectedCategory,
+    selectedOccasion,
+    selectedColor,
+    selectedSize,
+    selectedPrice,
+  ].filter(Boolean).length;
+  const hasAnyFilter = activeFilterCount > 0 || Boolean(searchQuery);
 
   const resetAllFilters = () => {
     navigate('/katalog', { replace: true });
@@ -285,34 +295,60 @@ export function CatalogPage() {
   return (
     <div>
       <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-10 md:py-16">
-        {/* Header Row matching editorial layout ("Kategori" eyebrow + Title on left, pill outline "Urutkan Berdasarkan" on right) */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-[#E1E1E1] mb-10">
+        {/* Nike-Style Top Control Bar: Category title + count on left, Filter Toggle + Sort on right */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-7 border-b border-[#E1E1E1] mb-8 md:mb-10">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#707070] mb-1.5">
               Kategori
             </p>
-            <h1 className="font-display text-3xl md:text-[40px] md:leading-[48px] font-semibold text-[#1F1F1F]">
-              {searchQuery
-                ? `Hasil Pencarian "${searchQuery}"`
-                : activeCategoryObj
-                  ? activeCategoryObj.name
-                  : selectedOccasion && OCCASION_LABELS[selectedOccasion as OccasionTag]
-                    ? `Koleksi ${OCCASION_LABELS[selectedOccasion as OccasionTag]}`
-                    : 'Semua Koleksi FAZCH'}
-            </h1>
-            <p className="text-xs text-[#707070] mt-2 tabular-nums">
-              Menampilkan {filteredProducts.length} produk
-            </p>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h1 className="font-display text-3xl md:text-[40px] md:leading-[48px] font-semibold text-[#1F1F1F]">
+                {searchQuery
+                  ? `Hasil Pencarian "${searchQuery}"`
+                  : activeCategoryObj
+                    ? activeCategoryObj.name
+                    : selectedOccasion && OCCASION_LABELS[selectedOccasion as OccasionTag]
+                      ? `Koleksi ${OCCASION_LABELS[selectedOccasion as OccasionTag]}`
+                      : 'Semua Koleksi FAZCH'}
+              </h1>
+              <span className="text-sm text-[#707070] tabular-nums">
+                ({filteredProducts.length} produk)
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Desktop Filter Drawer Toggle (>= 1024px) */}
             <button
               type="button"
-              onClick={() => setMobileFilterOpen(true)}
-              className="lg:hidden min-h-[44px] px-4 rounded-full border border-[#1F1F1F] inline-flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] hover:bg-[#F5F5F5] cursor-pointer"
+              aria-expanded={desktopFilterOpen}
+              aria-controls="desktop-catalog-filters"
+              onClick={() => setDesktopFilterOpen((v) => !v)}
+              className="hidden lg:inline-flex min-h-[44px] px-5 rounded-full border border-[#E1E1E1] hover:border-[#1F1F1F] bg-white items-center gap-2 text-xs font-semibold text-[#1F1F1F] transition-colors cursor-pointer"
             >
+              <span>{desktopFilterOpen ? 'Sembunyikan Filter' : 'Tampilkan Filter'}</span>
+              {activeFilterCount > 0 && (
+                <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-[11px] font-semibold tabular-nums inline-flex items-center justify-center">
+                  {activeFilterCount}
+                </span>
+              )}
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-              <span>Filter</span>
+            </button>
+
+            {/* Mobile/Tablet Slide-Over Filter Toggle (< 1024px) */}
+            <button
+              type="button"
+              aria-expanded={mobileFilterOpen}
+              onClick={() => setMobileFilterOpen(true)}
+              className="lg:hidden min-h-[44px] px-4 rounded-full border border-[#E1E1E1] hover:border-[#1F1F1F] bg-white inline-flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] transition-colors cursor-pointer"
+            >
+              <span>Tampilkan Filter</span>
+              {activeFilterCount > 0 && (
+                <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-[11px] font-semibold tabular-nums inline-flex items-center justify-center">
+                  {activeFilterCount}
+                </span>
+              )}
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
             </button>
 
             <div className="relative">
@@ -338,15 +374,33 @@ export function CatalogPage() {
           </div>
         </div>
 
-        {/* Main Layout: Minimal Sidebar + 3-Col Studio Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
-          <aside aria-label="Filter katalog" className="hidden lg:block lg:col-span-3 pr-2">
-            {renderFilterControls()}
-          </aside>
+        {/* Main Layout: Collapsible Nike-Style Filter Drawer + Expandable 3-4 Col Grid */}
+        <div className="lg:flex lg:items-start">
+          <AnimatePresence initial={false}>
+            {desktopFilterOpen && (
+              <motion.aside
+                id="desktop-catalog-filters"
+                aria-label="Filter katalog"
+                initial={{ opacity: 0, width: 0, marginRight: 0 }}
+                animate={{ opacity: 1, width: 264, marginRight: 40 }}
+                exit={{ opacity: 0, width: 0, marginRight: 0 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                className="hidden lg:block shrink-0 overflow-hidden"
+              >
+                <div className="w-[264px] pr-2 pb-4">
+                  {renderFilterControls()}
+                </div>
+              </motion.aside>
+            )}
+          </AnimatePresence>
 
-          <div className="lg:col-span-9">
+          <div className="flex-1 min-w-0">
             {loading ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7 md:gap-y-12">
+              <div
+                className={`grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7 md:gap-y-12 ${
+                  desktopFilterOpen ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
+                }`}
+              >
                 {[0, 1, 2, 3, 4, 5].map((i) => (
                   <Skeleton key={i} className="aspect-[5/7] w-full" />
                 ))}
@@ -362,7 +416,11 @@ export function CatalogPage() {
               />
             ) : (
               <>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7 md:gap-y-12">
+                <div
+                  className={`grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7 md:gap-y-12 ${
+                    desktopFilterOpen ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
+                  }`}
+                >
                   {pageItems.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}
@@ -414,38 +472,52 @@ export function CatalogPage() {
           </div>
         </div>
 
-        {/* Mobile Filter Sheet */}
-        {mobileFilterOpen && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Filter Katalog"
-            className="fixed inset-0 z-50 bg-black/45 flex justify-end lg:hidden"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setMobileFilterOpen(false);
-            }}
-          >
-            <div className="w-full max-w-sm bg-white h-full overflow-y-auto p-6">
-              <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#E1E1E1]">
-                <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">Filter Produk</h2>
-                <button
-                  type="button"
-                  aria-label="Tutup filter"
-                  onClick={() => setMobileFilterOpen(false)}
-                  className="h-11 w-11 -mr-2 rounded-full inline-flex items-center justify-center hover:bg-[#F5F5F5] cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              {renderFilterControls()}
-              <div className="mt-6">
-                <Button variant="primary" fullWidth onClick={() => setMobileFilterOpen(false)}>
-                  Terapkan ({filteredProducts.length} produk)
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Mobile / Tablet Slide-Over Filter Drawer */}
+        <AnimatePresence>
+          {mobileFilterOpen && (
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Filter Katalog"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="fixed inset-0 z-50 bg-black/45 flex justify-end lg:hidden"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setMobileFilterOpen(false);
+              }}
+            >
+              <motion.div
+                ref={mobileFilterRef}
+                tabIndex={-1}
+                initial={{ x: 28, opacity: 0.9 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: 28, opacity: 0 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                className="w-full max-w-sm bg-white h-full overflow-y-auto p-6 focus:outline-none"
+              >
+                <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#E1E1E1]">
+                  <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">Filter Produk</h2>
+                  <button
+                    type="button"
+                    aria-label="Tutup filter"
+                    onClick={() => setMobileFilterOpen(false)}
+                    className="h-11 w-11 -mr-2 rounded-full inline-flex items-center justify-center hover:bg-[#F5F5F5] cursor-pointer"
+                  >
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
+                {renderFilterControls()}
+                <div className="mt-6">
+                  <Button variant="primary" fullWidth onClick={() => setMobileFilterOpen(false)}>
+                    Terapkan ({filteredProducts.length} produk)
+                  </Button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       <TrustBand />
