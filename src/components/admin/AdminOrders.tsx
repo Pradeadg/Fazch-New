@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
@@ -9,8 +9,14 @@ import {
   X,
 } from 'lucide-react';
 import { formatDateIndo, formatRupiah } from '../../utils/format';
+import {
+  formatOrderStatusLabel,
+  formatPaymentMethodLabel,
+  formatPaymentStatusLabel,
+  ORDER_STATUS_META,
+} from '../../utils/adminHelpers';
 import type { Order, OrderStatus } from '../../types/fazch';
-import { Button, SafeImage } from '../ui/Primitives';
+import { Button, SafeImage, useFocusTrap } from '../ui/Primitives';
 
 interface AdminOrdersProps {
   orders: Order[];
@@ -23,18 +29,6 @@ interface AdminOrdersProps {
 }
 
 type OrderFilterTab = 'all' | 'pending' | 'process' | 'shipped' | 'done' | 'expired';
-
-const STATUS_BADGES: Record<OrderStatus, { label: string; cls: string }> = {
-  pending_payment: { label: 'Menunggu Bayar', cls: 'bg-[#FFF7E6] text-[#B26A00] border-[#F3D8A8]' },
-  paid: { label: 'Dibayar', cls: 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]' },
-  processing: { label: 'Dikemas', cls: 'bg-[#F5F5F5] text-[#1F1F1F] border-[#E1E1E1]' },
-  shipped: { label: 'Dikirim', cls: 'bg-[#1F1F1F] text-[#FAFAFA] border-[#1F1F1F]' },
-  delivered: { label: 'Sampai', cls: 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]' },
-  completed: { label: 'Selesai', cls: 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]' },
-  expired: { label: 'Expired', cls: 'bg-[#FDECEC] text-[#C62828] border-[#F3BFC0]' },
-  cancelled: { label: 'Dibatalkan', cls: 'bg-[#FDECEC] text-[#C62828] border-[#F3BFC0]' },
-  failed: { label: 'Gagal', cls: 'bg-[#FDECEC] text-[#C62828] border-[#F3BFC0]' },
-};
 
 function toWaInternational(phone: string): string {
   const digits = phone.replace(/\D/g, '');
@@ -57,10 +51,22 @@ export function AdminOrders({
   const [saving, setSaving] = useState(false);
   const [printMode, setPrintMode] = useState<'invoice' | 'packing' | null>(null);
 
+  const drawerRef = useRef<HTMLDivElement>(null);
+
   const selectedOrder = useMemo(
     () => orders.find((o) => o.id === selectedOrderId) ?? null,
     [orders, selectedOrderId]
   );
+
+  useFocusTrap(Boolean(selectedOrder), drawerRef, () => onSelectOrder(null));
+
+  useEffect(() => {
+    if (!selectedOrder) return;
+    setStatusDraft(selectedOrder.status);
+    setResiDraft(selectedOrder.trackingNo || '');
+    setNoteDraft('');
+    setPrintMode(null);
+  }, [selectedOrder?.id]);
 
   const openOrderDrawer = (ord: Order) => {
     setStatusDraft(ord.status);
@@ -129,9 +135,9 @@ export function AdminOrders({
 
   const buildWhatsappHref = (ord: Order) => {
     const waNumber = toWaInternational(ord.customerPhone);
-    const statusLabel = STATUS_BADGES[ord.status]?.label || ord.status;
+    const statusLabel = formatOrderStatusLabel(ord.status);
     const resiInfo = ord.trackingNo ? ` Nomor resi ${ord.courier}: ${ord.trackingNo}.` : '';
-    const msg = `Assalamu'alaikum ${ord.customerName}, ini update pesanan FAZCH ${ord.orderNo} (Total ${formatRupiah(
+    const msg = `Assalamu'alaikum ${ord.customerName}, ini informasi pesanan FAZCH ${ord.orderNo} (Total ${formatRupiah(
       ord.total
     )}). Status saat ini: ${statusLabel}.${resiInfo} Terima kasih telah berbelanja di FAZCH.`;
     return `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
@@ -146,34 +152,39 @@ export function AdminOrders({
 
   const filterTabs: Array<{ id: OrderFilterTab; label: string; count: number }> = [
     { id: 'all', label: 'Semua', count: tabCounts.all },
-    { id: 'pending', label: 'Pending', count: tabCounts.pending },
+    { id: 'pending', label: 'Menunggu Pembayaran', count: tabCounts.pending },
     { id: 'process', label: 'Perlu Diproses', count: tabCounts.process },
     { id: 'shipped', label: 'Dikirim', count: tabCounts.shipped },
     { id: 'done', label: 'Selesai', count: tabCounts.done },
-    { id: 'expired', label: 'Expired / Batal', count: tabCounts.expired },
+    { id: 'expired', label: 'Kadaluarsa / Batal', count: tabCounts.expired },
   ];
 
   return (
     <div className="space-y-5">
       <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Manajemen Pesanan</h1>
+          <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pesanan</h1>
           <p className="text-xs sm:text-sm text-[#707070]">
-            Perbarui status &amp; nomor resi (otomatis mencatat Track History), cetak invoice/slip, atau hubungi via WhatsApp.
+            Perbarui status pengiriman dan nomor resi, cetak faktur atau slip pengemasan, lalu kabari pembeli lewat WhatsApp.
           </p>
         </div>
 
         <div className="relative w-full sm:w-72">
+          <label htmlFor="admin-orders-search" className="sr-only">
+            Cari pesanan
+          </label>
           <Search
             className="h-4 w-4 text-[#707070] absolute left-3.5 top-1/2 -translate-y-1/2"
             aria-hidden="true"
           />
           <input
+            id="admin-orders-search"
+            name="orderQuery"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari no. order, nama, WA, resi..."
-            className="w-full h-10 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F]"
+            placeholder="Cari no. pesanan, nama, WA, resi…"
+            className="w-full h-10 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
           />
         </div>
       </div>
@@ -187,7 +198,7 @@ export function AdminOrders({
               key={t.id}
               type="button"
               onClick={() => setFilterTab(t.id)}
-              className={`inline-flex items-center gap-2 min-h-[38px] px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-2 min-h-[38px] px-4 rounded-full text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
                 active
                   ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                   : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F] hover:text-[#1F1F1F]'
@@ -229,15 +240,22 @@ export function AdminOrders({
                 </tr>
               ) : (
                 filteredOrders.map((ord) => {
-                  const badge = STATUS_BADGES[ord.status] ?? {
-                    label: ord.status,
+                  const badge = ORDER_STATUS_META[ord.status] ?? {
+                    label: formatOrderStatusLabel(ord.status),
                     cls: 'bg-[#F5F5F5] text-[#1F1F1F] border-[#E1E1E1]',
                   };
                   return (
                     <tr
                       key={ord.id}
-                      className="hover:bg-[#FAFAFA] transition-colors cursor-pointer"
+                      tabIndex={0}
                       onClick={() => openOrderDrawer(ord)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openOrderDrawer(ord);
+                        }
+                      }}
+                      className="hover:bg-[#FAFAFA] focus-visible:outline-none focus-visible:bg-[#F5F5F5] transition-colors cursor-pointer"
                     >
                       <td className="py-3.5 px-4">
                         <p className="font-semibold text-[#1F1F1F] tabular-nums">{ord.orderNo}</p>
@@ -290,7 +308,11 @@ export function AdminOrders({
             if (e.target === e.currentTarget) onSelectOrder(null);
           }}
         >
-          <div className="w-full max-w-2xl h-full bg-white border-l border-[#E1E1E1] flex flex-col overflow-hidden">
+          <div
+            ref={drawerRef}
+            tabIndex={-1}
+            className="w-full max-w-2xl h-full bg-white border-l border-[#E1E1E1] flex flex-col overflow-hidden focus:outline-none"
+          >
             {/* Drawer Header */}
             <div className="no-print flex items-center justify-between px-6 py-4 border-b border-[#E1E1E1]">
               <div>
@@ -303,13 +325,13 @@ export function AdminOrders({
                 type="button"
                 onClick={() => onSelectOrder(null)}
                 aria-label="Tutup detail pesanan"
-                className="h-10 w-10 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
+                className="h-11 w-11 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Printable Invoice / Packing Slip View (visible in print or toggle preview) */}
+            {/* Printable Invoice / Packing Slip View */}
             {printMode && (
               <div className="print-only-slip p-6 bg-white border-b border-[#E1E1E1] space-y-5">
                 <div className="flex items-start justify-between border-b border-[#1F1F1F] pb-4">
@@ -318,7 +340,7 @@ export function AdminOrders({
                       FAZCH
                     </p>
                     <p className="text-xs text-[#4B4B4B] mt-1">
-                      {printMode === 'invoice' ? 'FAKTUR PEMBELIAN (INVOICE)' : 'SLIP PENGEMASAN (PACKING SLIP)'}
+                      {printMode === 'invoice' ? 'Faktur Pembelian' : 'Slip Pengemasan'}
                     </p>
                   </div>
                   <div className="text-right text-xs text-[#4B4B4B] tabular-nums">
@@ -331,7 +353,7 @@ export function AdminOrders({
 
                 <div className="grid grid-cols-2 gap-4 text-xs">
                   <div>
-                    <p className="font-semibold text-[#1F1F1F] uppercase tracking-wider mb-1">Penerima</p>
+                    <p className="font-semibold text-[#1F1F1F] mb-1">Penerima</p>
                     <p className="font-medium text-[#1F1F1F]">{selectedOrder.customerName}</p>
                     <p className="text-[#4B4B4B] tabular-nums">{selectedOrder.customerPhone}</p>
                     <p className="text-[#4B4B4B] mt-1 leading-relaxed">
@@ -339,7 +361,7 @@ export function AdminOrders({
                     </p>
                   </div>
                   <div>
-                    <p className="font-semibold text-[#1F1F1F] uppercase tracking-wider mb-1">Pengirim</p>
+                    <p className="font-semibold text-[#1F1F1F] mb-1">Pengirim</p>
                     <p className="font-medium text-[#1F1F1F]">FAZCH Studio Bandung</p>
                     <p className="text-[#4B4B4B]">Jl. Cisangkuy No. 48, Bandung Wetan, 40114</p>
                   </div>
@@ -350,7 +372,7 @@ export function AdminOrders({
                     <tr className="border-b border-[#E1E1E1] text-[#403F3F]">
                       <th className="py-2 text-left">Produk</th>
                       <th className="py-2 text-left">Varian</th>
-                      <th className="py-2 text-right">Qty</th>
+                      <th className="py-2 text-right">Jumlah</th>
                       {printMode === 'invoice' && <th className="py-2 text-right">Subtotal</th>}
                     </tr>
                   </thead>
@@ -378,10 +400,10 @@ export function AdminOrders({
                         <span>{formatRupiah(selectedOrder.subtotal)}</span>
                       </div>
                       <div className="flex justify-between text-[#4B4B4B]">
-                        <span>Ongkir</span>
+                        <span>Ongkos Kirim</span>
                         <span>
                           {selectedOrder.freeShippingApplied
-                            ? 'GRATIS'
+                            ? 'Gratis'
                             : formatRupiah(selectedOrder.shippingCost)}
                         </span>
                       </div>
@@ -406,8 +428,8 @@ export function AdminOrders({
             )}
 
             {/* Interactive Drawer Body */}
-            <div className="no-print flex-1 overflow-y-auto p-6 space-y-6">
-              {/* Action Quick Bar: WA + Print Invoice / Packing Slip */}
+            <div className="no-print flex-1 overflow-y-auto overscroll-contain p-6 space-y-6">
+              {/* Action Quick Bar */}
               <div className="flex flex-wrap items-center gap-2.5">
                 <a
                   href={buildWhatsappHref(selectedOrder)}
@@ -416,35 +438,32 @@ export function AdminOrders({
                   className="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black transition-colors"
                 >
                   <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Buka WhatsApp Pelanggan</span>
+                  <span>Hubungi via WhatsApp</span>
                   <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
                 </a>
                 <Button variant="secondary" size="sm" onClick={() => triggerPrint('invoice')}>
                   <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                  Cetak Invoice
+                  Cetak Faktur
                 </Button>
                 <Button variant="secondary" size="sm" onClick={() => triggerPrint('packing')}>
                   <Truck className="h-3.5 w-3.5" aria-hidden="true" />
-                  Packing Slip
+                  Slip Pengemasan
                 </Button>
               </div>
 
               {/* Customer & Shipping Info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-2xl border border-[#E1E1E1] p-4 bg-[#FAFAFA]">
                 <div className="space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#707070]">
-                    Pelanggan
-                  </p>
+                  <p className="text-xs font-semibold text-[#707070]">Pembeli</p>
                   <p className="text-sm font-semibold text-[#1F1F1F]">{selectedOrder.customerName}</p>
                   <p className="text-xs text-[#4B4B4B] tabular-nums">{selectedOrder.customerPhone}</p>
                   <p className="text-xs text-[#707070]">
-                    Metode: {selectedOrder.paymentMethod.toUpperCase()} ({selectedOrder.paymentStatus})
+                    {formatPaymentMethodLabel(selectedOrder.paymentMethod)} ·{' '}
+                    {formatPaymentStatusLabel(selectedOrder.paymentStatus)}
                   </p>
                 </div>
                 <div className="space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#707070]">
-                    Pengiriman
-                  </p>
+                  <p className="text-xs font-semibold text-[#707070]">Tujuan Pengiriman</p>
                   <p className="text-sm font-semibold text-[#1F1F1F]">
                     {selectedOrder.courier} {selectedOrder.service}
                   </p>
@@ -472,7 +491,7 @@ export function AdminOrders({
                           {item.nameSnapshot}
                         </p>
                         <p className="text-xs text-[#707070]">
-                          {item.colorName} · Size {item.size} · {item.qty}×
+                          {item.colorName} · Ukuran {item.size} · {item.qty} pcs
                         </p>
                       </div>
                       <p className="text-sm font-semibold text-[#1F1F1F] tabular-nums">
@@ -483,8 +502,8 @@ export function AdminOrders({
                   {(selectedOrder.bundleDiscount ?? 0) > 0 && (
                     <div className="p-3.5 bg-[#FAFAFA] flex items-center justify-between text-xs font-medium text-[#2E7D5B]">
                       <span>
-                        Diskon Paket (
-                        {selectedOrder.appliedBundles?.map((b) => b.title).join(', ') || 'Bundle'})
+                        Potongan Paket (
+                        {selectedOrder.appliedBundles?.map((b) => b.title).join(', ') || 'Paket Hemat'})
                       </span>
                       <span className="tabular-nums">
                         -{formatRupiah(selectedOrder.bundleDiscount ?? 0)}
@@ -508,17 +527,21 @@ export function AdminOrders({
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#403F3F] mb-1">
+                    <label
+                      htmlFor="order-status-select"
+                      className="block text-xs font-medium text-[#403F3F] mb-1"
+                    >
                       Status Pesanan
                     </label>
                     <select
+                      id="order-status-select"
                       value={statusDraft}
                       onChange={(e) => setStatusDraft(e.target.value as OrderStatus)}
                       className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                     >
                       <option value="pending_payment">Menunggu Pembayaran</option>
                       <option value="paid">Dibayar (Perlu Diproses)</option>
-                      <option value="processing">Sedang Dikemas</option>
+                      <option value="processing">Diproses</option>
                       <option value="shipped">Dikirim</option>
                       <option value="delivered">Sampai Tujuan</option>
                       <option value="completed">Selesai</option>
@@ -526,40 +549,48 @@ export function AdminOrders({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#403F3F] mb-1">
+                    <label
+                      htmlFor="order-tracking-input"
+                      className="block text-xs font-medium text-[#403F3F] mb-1"
+                    >
                       Nomor Resi ({selectedOrder.courier})
                     </label>
                     <input
+                      id="order-tracking-input"
                       type="text"
                       value={resiDraft}
                       onChange={(e) => setResiDraft(e.target.value)}
-                      placeholder="Contoh: JNE04261129001"
-                      className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                      placeholder="Contoh: JNE04261129001…"
+                      className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F] tabular-nums"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#403F3F] mb-1">
-                    Catatan Track History (opsional)
+                  <label
+                    htmlFor="order-note-input"
+                    className="block text-xs font-medium text-[#403F3F] mb-1"
+                  >
+                    Catatan Pengiriman (opsional)
                   </label>
                   <input
+                    id="order-note-input"
                     type="text"
                     value={noteDraft}
                     onChange={(e) => setNoteDraft(e.target.value)}
-                    placeholder="Kosongkan untuk catatan otomatis sistem"
+                    placeholder="Kosongkan untuk catatan otomatis…"
                     className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                   />
                 </div>
                 <Button type="submit" variant="primary" size="sm" loading={saving}>
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  Simpan Status &amp; Tulis Track History
+                  Simpan Perubahan
                 </Button>
               </form>
 
-              {/* Track History Timeline */}
+              {/* Shipping History Timeline */}
               <div className="space-y-2.5">
                 <h3 className="font-display text-base font-semibold text-[#1F1F1F]">
-                  Track History ({selectedOrder.events.length})
+                  Riwayat Pengiriman ({selectedOrder.events.length})
                 </h3>
                 <div className="space-y-2.5 border-l-2 border-[#E1E1E1] pl-4 ml-2">
                   {selectedOrder.events

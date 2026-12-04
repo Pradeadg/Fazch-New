@@ -23,6 +23,7 @@ import {
   newsletterSchema,
   optionalVideoUrlSchema,
   registerSchema,
+  reviewCreateSchema,
   trackOrderSchema,
 } from './src/utils/schemas.js';
 import { shippingProvider } from './src/server/shipping.js';
@@ -43,7 +44,7 @@ import {
   getSupabaseClient,
   uploadAvatarToSupabaseStorage,
 } from './src/server/supabase.js';
-import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, ValidatedCartItem } from './src/types/fazch.js';
+import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, Review, ValidatedCartItem } from './src/types/fazch.js';
 
 interface AuthedRequest extends Request {
   session?: SessionPayload;
@@ -279,6 +280,93 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       max,
     });
     res.json({ products });
+  });
+
+  // --- Live Product Reviews / Comments (R8.10, R19.7) ---
+  const sanitizePlainText = (input: string) =>
+    input
+      .replace(/\0/g, '')
+      .replace(/[<>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  app.post('/api/products/:id/reviews', optionalAuth, async (req: AuthedRequest, res) => {
+    const ip = getClientIp(req);
+    if (!db.checkRateLimit(`reviews:${ip}`, 10, 60_000)) {
+      res.status(429).json({
+        code: 'RATE_LIMITED',
+        message: 'Terlalu banyak ulasan dikirim. Tunggu sebentar lalu coba lagi.',
+      });
+      return;
+    }
+
+    const parsed = reviewCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+
+    const state = db.getState();
+    const product = state.products.find(
+      (p) => p.isActive && (p.id === req.params.id || p.slug === req.params.id)
+    );
+    if (!product) {
+      res.status(404).json({ code: 'NOT_FOUND', message: 'Produk tidak ditemukan.' });
+      return;
+    }
+
+    const authUser =
+      req.session && req.session.role === 'user'
+        ? state.users.find((u) => u.id === req.session!.sub)
+        : undefined;
+
+    const cleanBody = sanitizePlainText(parsed.data.body);
+    if (cleanBody.length < 5) {
+      res.status(400).json({
+        code: 'VALIDATION_ERROR',
+        message: 'Komentar minimal 5 karakter yang valid.',
+        fields: { body: 'Komentar minimal 5 karakter yang valid.' },
+      });
+      return;
+    }
+
+    const rawAuthor = parsed.data.authorName ?? authUser?.fullName ?? 'Pembeli FAZCH';
+    const cleanAuthor = sanitizePlainText(rawAuthor);
+    if (cleanAuthor.length < 2) {
+      res.status(400).json({
+        code: 'VALIDATION_ERROR',
+        message: 'Nama minimal 2 karakter yang valid.',
+        fields: { authorName: 'Nama minimal 2 karakter yang valid.' },
+      });
+      return;
+    }
+
+    const cleanVariant = sanitizePlainText(parsed.data.variantLabel || '');
+    const isVerifiedBuyer = Boolean(
+      authUser &&
+        state.orders.some(
+          (o) =>
+            (o.userId === authUser.id ||
+              normalizeWhatsapp(o.customerPhone) === normalizeWhatsapp(authUser.phone)) &&
+            o.paymentStatus === 'settlement' &&
+            o.items.some((item) => item.productId === product.id)
+        )
+    );
+
+    const review: Review = {
+      id: `rev-${crypto.randomUUID().slice(0, 10)}`,
+      productId: product.id,
+      authorName: cleanAuthor,
+      verified: isVerifiedBuyer,
+      rating: parsed.data.rating,
+      body: cleanBody,
+      variantLabel: cleanVariant || 'Pengunjung FAZCH',
+      createdAt: new Date().toISOString(),
+    };
+
+    product.reviews.unshift(review);
+    await db.persist();
+    res.status(201).json({ review });
   });
 
   // --- Shipping API (R9, R10) ---

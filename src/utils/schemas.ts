@@ -173,3 +173,23 @@ export const changePasswordSchema = z
 export const newsletterSchema = z.object({
   email: z.string().trim().email('Masukkan alamat email yang valid').toLowerCase(),
 });
+
+export const reviewCreateSchema = z.object({
+  authorName: z
+    .string()
+    .trim()
+    .min(2, 'Nama minimal 2 karakter')
+    .max(80, 'Nama maksimal 80 karakter')
+    .optional(),
+  rating: z
+    .number()
+    .int('Rating harus berupa bilangan bulat')
+    .min(1, 'Pilih rating 1–5 bintang')
+    .max(5, 'Rating maksimal 5 bintang'),
+  body: z
+    .string()
+    .trim()
+    .min(5, 'Komentar minimal 5 karakter')
+    .max(1000, 'Komentar maksimal 1000 karakter'),
+  variantLabel: z.string().trim().max(80).optional().default(''),
+});

@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Edit3, Layers, Plus, Trash2, Upload } from 'lucide-react';
+import { Edit3, Layers, Plus, Trash2 } from 'lucide-react';
 import { computeBundlePricingSummary, formatRupiah } from '../../utils/format';
+import { slugifyIndonesian } from '../../utils/adminHelpers';
 import type { Bundle, BundleItem, Product } from '../../types/fazch';
-import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
+import { IMAGE_PRESETS } from './adminTypes';
+import { AdminMediaUploader, AdvancedSettingsAccordion } from './AdminMediaUploader';
 import { Button, ConfirmDialog, SafeImage } from '../ui/Primitives';
 
 interface AdminBundlesProps {
@@ -39,6 +41,7 @@ export function AdminBundles({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [subtitle, setSubtitle] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState<string>(IMAGE_PRESETS[5].url);
@@ -52,7 +55,6 @@ export function AdminBundles({
   const [bundlePrice, setBundlePrice] = useState('255000');
   const [sortOrder, setSortOrder] = useState(String(bundles.length + 1));
   const [isActive, setIsActive] = useState(true);
-  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Bundle | null>(null);
@@ -62,6 +64,7 @@ export function AdminBundles({
     setEditingId(null);
     setTitle('');
     setSlug('');
+    setSlugTouched(false);
     setSubtitle('');
     setDescription('');
     setImageUrl(IMAGE_PRESETS[5].url);
@@ -80,6 +83,7 @@ export function AdminBundles({
     setEditingId(b.id);
     setTitle(b.title);
     setSlug(b.slug);
+    setSlugTouched(true);
     setSubtitle(b.subtitle);
     setDescription(b.description);
     setImageUrl(b.imageUrl);
@@ -100,7 +104,7 @@ export function AdminBundles({
     const draftBundle: Bundle = {
       id: editingId || 'preview',
       slug: slug || 'preview',
-      title: title || 'Preview',
+      title: title || 'Pratinjau',
       subtitle,
       description,
       imageUrl,
@@ -128,45 +132,31 @@ export function AdminBundles({
     products,
   ]);
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploading(true);
-    setError(null);
-    try {
-      const { url } = await uploadAdminMedia(file, adminToken);
-      setImageUrl(url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal unggah gambar.');
-    } finally {
-      setUploading(false);
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (items.length < 2) {
-      setError('Bundle minimal berisi 2 produk.');
+      setError('Paket hemat minimal berisi 2 produk.');
       return;
     }
     if (pricingMode === 'fixed' && Number(bundlePrice) >= previewSummary.normalTotal) {
-      setError('Harga paket harus lebih rendah dari total harga normal produk.');
+      setError('Harga paket harus lebih hemat daripada total harga normal produk.');
       return;
     }
 
     setSaving(true);
     try {
+      const autoSlug = slug.trim() || slugifyIndonesian(title.trim());
       const ok = await onSaveBundle(
         {
           title: title.trim(),
-          slug: slug.trim() || undefined,
+          slug: autoSlug || undefined,
           subtitle: subtitle.trim(),
           description: description.trim(),
           imageUrl: imageUrl.trim(),
           items,
-          discountPercent: pricingMode === 'percent' ? Math.max(1, Math.min(80, Number(discountPercent) || 10)) : null,
+          discountPercent:
+            pricingMode === 'percent' ? Math.max(1, Math.min(80, Number(discountPercent) || 10)) : null,
           bundlePrice: pricingMode === 'fixed' ? Math.max(10000, Number(bundlePrice) || 10000) : null,
           sortOrder: Number(sortOrder) || 1,
           isActive,
@@ -182,23 +172,21 @@ export function AdminBundles({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
-          Manajemen Bundles &amp; Paket Hemat
-        </h1>
+        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Paket Hemat</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
-          Atur paket Ayah &amp; Anak atau paket hemat dengan diskon otomatis yang tervalidasi server di keranjang &amp; checkout.
+          Buat paket pasangan Ayah &amp; Anak atau paket hemat agar potongan harga otomatis terhitung saat pembeli membayar.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Form */}
+        {/* Media-First Composer Form */}
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-3.5"
+          className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-              {editingId ? 'Edit Bundle' : 'Tambah Bundle Baru'}
+              {editingId ? 'Ubah Paket Hemat' : 'Buat Paket Hemat'}
             </h2>
             {editingId && (
               <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
@@ -213,76 +201,68 @@ export function AdminBundles({
             </p>
           )}
 
-          <input
+          <AdminMediaUploader
+            label="Foto Sampul Paket"
+            aspectRatio="4:3"
+            allowAspectSwitch
+            imageUrl={imageUrl}
+            onChangeImageUrl={setImageUrl}
+            adminToken={adminToken}
             required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Judul Bundle (mis. Set Koko Ayah & Anak)"
-            className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
-          />
-          <input
-            value={slug}
-            onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'))}
-            placeholder="Slug URL (opsional)"
-            className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
-          />
-          <input
-            required
-            value={subtitle}
-            onChange={(e) => setSubtitle(e.target.value)}
-            placeholder="Subjudul singkat (mis. Kurta Arkan + Setelan Anak Rayyan)"
-            className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
-          />
-          <textarea
-            rows={2}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Deskripsi manfaat paket..."
-            className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm"
           />
 
-          {/* Image Upload / Preset */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#403F3F]">Foto Sampul Bundle</label>
-              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{uploading ? 'Mengunggah…' : 'Upload File'}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleUpload}
-                  className="sr-only"
-                />
-              </label>
-            </div>
-            <select
-              value={IMAGE_PRESETS.some((p) => p.url === imageUrl) ? imageUrl : ''}
-              onChange={(e) => {
-                if (e.target.value) setImageUrl(e.target.value);
-              }}
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs"
-            >
-              <option value="">Pilih preset studio atau tempel URL…</option>
-              {IMAGE_PRESETS.map((p) => (
-                <option key={p.url} value={p.url}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+          <div>
+            <label htmlFor="bundle-title" className="block text-xs font-medium text-[#403F3F] mb-1">
+              Judul Paket *
+            </label>
             <input
+              id="bundle-title"
               required
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="/assets/images/... atau https://..."
-              className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
+              value={title}
+              onChange={(e) => {
+                const val = e.target.value;
+                setTitle(val);
+                if (!editingId && !slugTouched) setSlug(slugifyIndonesian(val));
+              }}
+              placeholder="Contoh: Set Koko Ayah & Anak…"
+              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="bundle-subtitle" className="block text-xs font-medium text-[#403F3F] mb-1">
+              Subjudul Singkat *
+            </label>
+            <input
+              id="bundle-subtitle"
+              required
+              value={subtitle}
+              onChange={(e) => setSubtitle(e.target.value)}
+              placeholder="Contoh: Kurta Arkan + Setelan Anak Rayyan…"
+              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="bundle-desc" className="block text-xs font-medium text-[#403F3F] mb-1">
+              Deskripsi Manfaat Paket
+            </label>
+            <textarea
+              id="bundle-desc"
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Ceritakan keunggulan paket ini untuk keluarga…"
+              className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
             />
           </div>
 
           {/* Items Builder */}
           <div className="space-y-2 pt-1">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-[#1F1F1F]">Item dalam Paket (min. 2)</label>
+              <span className="text-xs font-semibold text-[#1F1F1F]">
+                Produk dalam Paket (min. 2)
+              </span>
               <button
                 type="button"
                 onClick={() => {
@@ -292,7 +272,7 @@ export function AdminBundles({
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#1F1F1F] hover:underline cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Tambah Item</span>
+                <span>Tambah Produk</span>
               </button>
             </div>
 
@@ -300,13 +280,14 @@ export function AdminBundles({
               {items.map((item, idx) => (
                 <div key={idx} className="flex items-center gap-2">
                   <select
+                    aria-label={`Produk ke-${idx + 1} dalam paket`}
                     value={item.productId}
                     onChange={(e) =>
                       setItems((prev) =>
                         prev.map((row, i) => (i === idx ? { ...row, productId: e.target.value } : row))
                       )
                     }
-                    className="flex-1 h-9 px-2.5 rounded-lg bg-[#EEEEEE] text-xs"
+                    className="flex-1 h-9 px-2.5 rounded-lg bg-[#EEEEEE] text-xs text-[#1F1F1F]"
                   >
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -326,14 +307,14 @@ export function AdminBundles({
                         )
                       )
                     }
-                    aria-label="Jumlah item"
+                    aria-label={`Jumlah produk ke-${idx + 1}`}
                     className="w-16 h-9 px-2 rounded-lg bg-[#EEEEEE] text-xs text-center tabular-nums"
                   />
                   {items.length > 2 && (
                     <button
                       type="button"
                       onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                      aria-label="Hapus item"
+                      aria-label={`Hapus produk ke-${idx + 1}`}
                       className="h-9 w-9 rounded-lg border border-[#E1E1E1] text-[#C62828] inline-flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -373,10 +354,14 @@ export function AdminBundles({
 
             {pricingMode === 'percent' ? (
               <div>
-                <label className="block text-xs font-medium text-[#403F3F] mb-1">
+                <label
+                  htmlFor="bundle-discount-pct"
+                  className="block text-xs font-medium text-[#403F3F] mb-1"
+                >
                   Persentase Diskon (%)
                 </label>
                 <input
+                  id="bundle-discount-pct"
                   type="number"
                   min={1}
                   max={80}
@@ -387,10 +372,14 @@ export function AdminBundles({
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-medium text-[#403F3F] mb-1">
+                <label
+                  htmlFor="bundle-fixed-price"
+                  className="block text-xs font-medium text-[#403F3F] mb-1"
+                >
                   Harga Paket Tetap (Rp)
                 </label>
                 <input
+                  id="bundle-fixed-price"
                   type="number"
                   min={10000}
                   value={bundlePrice}
@@ -419,30 +408,52 @@ export function AdminBundles({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 items-center">
-            <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">Urutan</label>
-              <input
-                type="number"
-                min={0}
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm tabular-nums"
-              />
+          <AdvancedSettingsAccordion>
+            <div className="space-y-3 pt-1">
+              <div>
+                <label htmlFor="bundle-slug" className="block text-xs font-medium text-[#403F3F] mb-1">
+                  Tautan Paket (otomatis dari judul)
+                </label>
+                <input
+                  id="bundle-slug"
+                  value={slug}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
+                  }}
+                  placeholder="otomatis-dari-judul-paket"
+                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3 items-center">
+                <div>
+                  <label htmlFor="bundle-sort" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Urutan Tampil
+                  </label>
+                  <input
+                    id="bundle-sort"
+                    type="number"
+                    min={0}
+                    value={sortOrder}
+                    onChange={(e) => setSortOrder(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isActive}
+                    onChange={(e) => setIsActive(e.target.checked)}
+                    className="h-4 w-4 accent-[#1F1F1F]"
+                  />
+                  <span>Tampilkan di Beranda</span>
+                </label>
+              </div>
             </div>
-            <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="h-4 w-4 accent-[#1F1F1F]"
-              />
-              <span>Aktif di Home</span>
-            </label>
-          </div>
+          </AdvancedSettingsAccordion>
 
           <Button type="submit" variant="primary" size="sm" fullWidth loading={saving}>
-            {editingId ? 'Simpan Perubahan Bundle' : 'Simpan Bundle'}
+            {editingId ? 'Simpan Perubahan' : 'Simpan Paket Hemat'}
           </Button>
         </form>
 
@@ -474,7 +485,7 @@ export function AdminBundles({
                           : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
                       }`}
                     >
-                      {b.isActive ? 'Aktif' : 'Nonaktif'}
+                      {b.isActive ? 'Aktif' : 'Disembunyikan'}
                     </button>
                   </div>
                   <p className="text-xs text-[#707070] mt-0.5">{b.subtitle}</p>
@@ -494,7 +505,7 @@ export function AdminBundles({
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Button variant="secondary" size="sm" onClick={() => startEdit(b)}>
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Edit
+                    Ubah
                   </Button>
                   <button
                     type="button"
@@ -514,9 +525,9 @@ export function AdminBundles({
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title="Hapus Bundle?"
-        description={`Bundle "${deleteTarget?.title || ''}" akan dihapus dari storefront.`}
-        confirmLabel="Ya, Hapus Bundle"
+        title="Hapus Paket Hemat?"
+        description={`Paket "${deleteTarget?.title || ''}" akan dihapus dari halaman toko.`}
+        confirmLabel="Ya, Hapus Paket"
         loading={deleting}
         onConfirm={async () => {
           if (!deleteTarget) return;

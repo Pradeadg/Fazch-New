@@ -1,8 +1,8 @@
 import React from 'react';
 import {
+  Activity,
   BarChart2,
   MapPin,
-  Package,
   ShoppingBag,
   TrendingUp,
   Wallet,
@@ -20,6 +20,7 @@ import {
   YAxis,
 } from 'recharts';
 import { formatRupiah } from '../../utils/format';
+import { formatAnalyticsEventLabel } from '../../utils/adminHelpers';
 import type { AnalyticsPeriod, FunnelMetrics } from '../../types/fazch';
 import { formatPeriodLabel } from './adminTypes';
 import { SafeImage } from '../ui/Primitives';
@@ -69,7 +70,7 @@ function TrendTooltip({
         Pendapatan: <strong className="text-[#1F1F1F]">{formatRupiah(point.revenue ?? 0)}</strong>
       </p>
       <p className="text-[#707070] tabular-nums">
-        Pesanan: <strong className="text-[#1F1F1F]">{point.orders ?? 0}</strong> ({point.paidOrders ?? 0} terbayar)
+        Pesanan: <strong className="text-[#1F1F1F]">{point.orders ?? 0}</strong> ({point.paidOrders ?? 0} lunas)
       </p>
     </div>
   );
@@ -89,16 +90,22 @@ function FunnelTooltip({
     <div className="rounded-xl border border-[#E1E1E1] bg-white px-3.5 py-2.5 text-xs fazch-popover space-y-1">
       <p className="font-display font-semibold text-[#1F1F1F]">{step.label}</p>
       <p className="text-[#4B4B4B] tabular-nums">
-        Jumlah event: <strong className="text-[#1F1F1F]">{step.count ?? 0}</strong>
+        Total kunjungan: <strong className="text-[#1F1F1F]">{step.count ?? 0}</strong>
       </p>
       {typeof step.stepRatePct === 'number' && (
-        <p className="text-[#707070] tabular-nums">Konversi tahap: {step.stepRatePct}%</p>
+        <p className="text-[#707070] tabular-nums">Lanjut dari tahap sebelumnya: {step.stepRatePct}%</p>
       )}
     </div>
   );
 }
 
 const FUNNEL_SHADES = ['#1F1F1F', '#403F3F', '#707070', '#8E8E8E'];
+
+const PERIOD_OPTIONS: Array<{ id: AnalyticsPeriod; label: string }> = [
+  { id: '7d', label: '7 Hari' },
+  { id: '30d', label: '30 Hari' },
+  { id: '90d', label: '90 Hari' },
+];
 
 export function AdminOverview({
   period,
@@ -109,7 +116,8 @@ export function AdminOverview({
 }: AdminOverviewProps) {
   const funnelChartData = funnel.funnelSteps.map((s) => ({
     ...s,
-    shortLabel: s.label,
+    label: formatAnalyticsEventLabel(s.event),
+    shortLabel: formatAnalyticsEventLabel(s.event),
   }));
 
   const trendChartData = funnel.trend.map((pt) => ({
@@ -119,56 +127,53 @@ export function AdminOverview({
 
   return (
     <div className="space-y-6">
-      {/* Editorial Monochrome Analytics Banner */}
-      <div className="rounded-2xl bg-[#1F1F1F] text-[#FAFAFA] p-6 sm:p-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* Crisp Operational Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/65">
-            Analitik &amp; Funnel Performa (Tanpa PII)
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-white mt-1">
-            Ringkasan Toko FAZCH
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1F1F]">
+            Ringkasan Toko
           </h1>
-          <p className="text-xs sm:text-sm text-white/75 mt-1">
-            Periode aktif: {formatPeriodLabel(period)} · Pengukuran nyata konversi pengunjung ke pesanan terbayar.
+          <p className="text-xs sm:text-sm text-[#707070] mt-0.5">
+            Pantau penjualan, pesanan masuk, dan perilaku belanja selama {formatPeriodLabel(period).toLowerCase()}.
           </p>
         </div>
 
         <div
-          className="inline-flex items-center gap-1 rounded-full bg-white/10 p-1 self-start sm:self-auto"
+          className="inline-flex items-center gap-1 rounded-full border border-[#E1E1E1] bg-white p-1 self-start sm:self-auto"
           role="group"
-          aria-label="Pilih periode analitik"
+          aria-label="Pilih rentang waktu"
         >
-          {(['7d', '30d', '90d'] as AnalyticsPeriod[]).map((p) => {
-            const active = period === p;
+          {PERIOD_OPTIONS.map((opt) => {
+            const active = period === opt.id;
             return (
               <button
-                key={p}
+                key={opt.id}
                 type="button"
-                onClick={() => onChangePeriod(p)}
-                className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer ${
-                  active ? 'bg-white text-[#1F1F1F]' : 'text-white/75 hover:text-white'
+                onClick={() => onChangePeriod(opt.id)}
+                className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
+                  active ? 'bg-[#1F1F1F] text-[#FAFAFA]' : 'text-[#4B4B4B] hover:text-[#1F1F1F]'
                 }`}
               >
-                {p}
+                {opt.label}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* 4 Monochrome KPI Cards */}
+      {/* 4 Operational KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <p className="text-xs font-medium text-[#707070]">Pendapatan Terbayar</p>
+            <p className="text-xs font-medium text-[#707070]">Total Pendapatan</p>
             <p className="font-display text-2xl sm:text-[26px] font-bold text-[#1F1F1F] tabular-nums">
               {formatRupiah(funnel.totalRevenue)}
             </p>
             <p className="text-xs text-[#2E7D5B] font-medium tabular-nums">
-              {funnel.paidOrders} pesanan settlement
+              {funnel.paidOrders} pesanan lunas
             </p>
           </div>
-          <div className="h-10 w-10 rounded-xl bg-[#F5F5F5] border border-[#E1E1E1] flex items-center justify-center text-[#1F1F1F] shrink-0">
+          <div className="h-10 w-10 rounded-xl bg-[#F5F5F5] flex items-center justify-center text-[#1F1F1F] shrink-0">
             <Wallet className="h-5 w-5" aria-hidden="true" />
           </div>
         </div>
@@ -176,66 +181,66 @@ export function AdminOverview({
         <button
           type="button"
           onClick={onNavigateOrders}
-          className="text-left rounded-2xl border border-[#E1E1E1] bg-white p-5 flex items-start justify-between gap-3 hover:border-[#1F1F1F] transition-colors cursor-pointer"
+          className="text-left rounded-2xl border border-[#E1E1E1] bg-white p-5 flex items-start justify-between gap-3 hover:border-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
         >
           <div className="space-y-1">
-            <p className="text-xs font-medium text-[#707070]">Total Pesanan</p>
+            <p className="text-xs font-medium text-[#707070]">Pesanan Masuk</p>
             <p className="font-display text-2xl sm:text-[26px] font-bold text-[#1F1F1F] tabular-nums">
               {funnel.totalOrders}
             </p>
             <p className="text-xs text-[#4B4B4B] tabular-nums">
-              {funnel.pendingOrders} perlu ditindaklanjuti
+              {funnel.pendingOrders} perlu segera diproses
             </p>
           </div>
-          <div className="h-10 w-10 rounded-xl bg-[#F5F5F5] border border-[#E1E1E1] flex items-center justify-center text-[#1F1F1F] shrink-0">
+          <div className="h-10 w-10 rounded-xl bg-[#F5F5F5] flex items-center justify-center text-[#1F1F1F] shrink-0">
             <ShoppingBag className="h-5 w-5" aria-hidden="true" />
           </div>
         </button>
 
         <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <p className="text-xs font-medium text-[#707070]">Conversion Rate</p>
+            <p className="text-xs font-medium text-[#707070]">Tingkat Konversi</p>
             <p className="font-display text-2xl sm:text-[26px] font-bold text-[#1F1F1F] tabular-nums">
               {funnel.conversionRatePct}%
             </p>
             <p className="text-xs text-[#707070] tabular-nums">
-              Abandonment: {funnel.cartAbandonmentRatePct}%
+              Keranjang ditinggalkan: {funnel.cartAbandonmentRatePct}%
             </p>
           </div>
-          <div className="h-10 w-10 rounded-xl bg-[#F5F5F5] border border-[#E1E1E1] flex items-center justify-center text-[#1F1F1F] shrink-0">
+          <div className="h-10 w-10 rounded-xl bg-[#F5F5F5] flex items-center justify-center text-[#1F1F1F] shrink-0">
             <TrendingUp className="h-5 w-5" aria-hidden="true" />
           </div>
         </div>
 
         <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <p className="text-xs font-medium text-[#707070]">Rata-rata Order (AOV)</p>
+            <p className="text-xs font-medium text-[#707070]">Rata-Rata Belanja</p>
             <p className="font-display text-2xl sm:text-[26px] font-bold text-[#1F1F1F] tabular-nums">
               {formatRupiah(funnel.averageOrderValue)}
             </p>
             <p className="text-xs text-[#707070] tabular-nums">
-              {funnel.lowStockVariantsCount} varian stok ≤ 3
+              {funnel.lowStockVariantsCount} varian stok menipis
             </p>
           </div>
-          <div className="h-10 w-10 rounded-xl bg-[#F5F5F5] border border-[#E1E1E1] flex items-center justify-center text-[#1F1F1F] shrink-0">
+          <div className="h-10 w-10 rounded-xl bg-[#F5F5F5] flex items-center justify-center text-[#1F1F1F] shrink-0">
             <BarChart2 className="h-5 w-5" aria-hidden="true" />
           </div>
         </div>
       </div>
 
-      {/* Interactive Recharts Conversion Funnel (R21) */}
+      {/* Interactive Recharts Conversion Funnel */}
       <div className="rounded-2xl border border-[#E1E1E1] bg-white p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-              Conversion Funnel ({formatPeriodLabel(period)})
+              Alur Belanja Pembeli ({formatPeriodLabel(period)})
             </h2>
             <p className="text-xs text-[#707070]">
-              Alur nyata: Lihat Produk → Keranjang → Mulai Checkout → Pembayaran Sukses
+              Perjalanan pengunjung dari melihat produk hingga menyelesaikan pembayaran.
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F5] border border-[#E1E1E1] px-3 py-1 text-xs font-semibold text-[#1F1F1F] tabular-nums">
-            End-to-end: {funnel.conversionRatePct}%
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F5] px-3 py-1 text-xs font-semibold text-[#1F1F1F] tabular-nums">
+            Konversi akhir: {funnel.conversionRatePct}%
           </span>
         </div>
 
@@ -257,7 +262,7 @@ export function AdminOverview({
               <YAxis
                 type="category"
                 dataKey="label"
-                width={140}
+                width={155}
                 tick={{ fontSize: 12, fill: '#403F3F', fontWeight: 500 }}
                 axisLine={false}
                 tickLine={false}
@@ -273,9 +278,9 @@ export function AdminOverview({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-          {funnel.funnelSteps.map((step) => (
+          {funnelChartData.map((step) => (
             <div key={step.event} className="rounded-xl bg-[#F5F5F5] px-3.5 py-2.5">
-              <p className="text-[11px] text-[#707070] truncate">{step.label}</p>
+              <p className="text-xs text-[#707070] truncate">{step.label}</p>
               <div className="flex items-baseline justify-between mt-0.5 tabular-nums">
                 <span className="text-sm font-semibold text-[#1F1F1F]">{step.count}</span>
                 <span className="text-[11px] font-medium text-[#4B4B4B]">{step.stepRatePct}%</span>
@@ -294,7 +299,7 @@ export function AdminOverview({
                 Tren Pesanan &amp; Pendapatan
               </h2>
               <p className="text-xs text-[#707070]">
-                Distribusi transaksi per interval dalam {formatPeriodLabel(period).toLowerCase()}
+                Perkembangan transaksi dalam {formatPeriodLabel(period).toLowerCase()}
               </p>
             </div>
             <div className="flex items-center gap-4 text-xs text-[#707070]">
@@ -302,7 +307,7 @@ export function AdminOverview({
                 <span className="h-2.5 w-2.5 rounded-sm bg-[#1F1F1F]" /> Pendapatan
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#8E8E8E]" /> Pesanan
+                <span className="h-2.5 w-2.5 rounded-full bg-[#8E8E8E]" /> Jumlah Pesanan
               </span>
             </div>
           </div>
@@ -366,20 +371,20 @@ export function AdminOverview({
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
                 Produk Terlaris
               </h2>
-              <p className="text-xs text-[#707070]">Berdasarkan unit terjual &amp; pendapatan</p>
+              <p className="text-xs text-[#707070]">Berdasarkan jumlah terjual dan nilai pesanan</p>
             </div>
             <button
               type="button"
               onClick={onNavigateProducts}
-              className="text-xs font-semibold text-[#1F1F1F] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-[#1F1F1F] hover:underline focus-visible:ring-2 focus-visible:ring-[#1F1F1F] rounded px-1.5 py-1 cursor-pointer"
             >
-              Kelola Produk →
+              Kelola Produk
             </button>
           </div>
 
           <div className="space-y-3">
             {funnel.topProducts.length === 0 ? (
-              <p className="text-xs text-[#707070] py-4">Belum ada data penjualan.</p>
+              <p className="text-xs text-[#707070] py-4">Belum ada data penjualan pada periode ini.</p>
             ) : (
               funnel.topProducts.map((tp) => (
                 <div
@@ -407,16 +412,16 @@ export function AdminOverview({
         </div>
       </div>
 
-      {/* Regional Distribution & Funnel Event Raw Breakdown */}
+      {/* Regional Distribution & Human-Readable Activity Summary */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-6 space-y-4">
           <div className="flex items-center gap-2">
             <MapPin className="h-4 w-4 text-[#1F1F1F]" aria-hidden="true" />
             <div>
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-                Distribusi Wilayah Pengiriman
+                Kota Tujuan Pengiriman
               </h2>
-              <p className="text-xs text-[#707070]">Agregasi kota tujuan (tanpa data pribadi)</p>
+              <p className="text-xs text-[#707070]">Sebaran kota penerima selama periode aktif</p>
             </div>
           </div>
 
@@ -435,8 +440,8 @@ export function AdminOverview({
                       style={{ width: `${Math.max(6, r.sharePct)}%` }}
                     />
                   </div>
-                  <span className="w-16 text-right text-xs font-semibold text-[#1F1F1F] tabular-nums">
-                    {r.orders} ord
+                  <span className="w-20 text-right text-xs font-semibold text-[#1F1F1F] tabular-nums">
+                    {r.orders} pesanan
                   </span>
                   <span className="w-10 text-right text-xs text-[#707070] tabular-nums">
                     {r.sharePct}%
@@ -449,12 +454,12 @@ export function AdminOverview({
 
         <div className="xl:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-6 space-y-4">
           <div className="flex items-center gap-2">
-            <Package className="h-4 w-4 text-[#1F1F1F]" aria-hidden="true" />
+            <Activity className="h-4 w-4 text-[#1F1F1F]" aria-hidden="true" />
             <div>
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-                Log Event Funnel (R21)
+                Ringkasan Aktivitas Pengunjung
               </h2>
-              <p className="text-xs text-[#707070]">Seluruh event yang tercatat selama periode</p>
+              <p className="text-xs text-[#707070]">Tindakan pengunjung di toko selama periode aktif</p>
             </div>
           </div>
 
@@ -462,7 +467,7 @@ export function AdminOverview({
             <table className="w-full text-sm text-left">
               <thead className="bg-[#F5F5F5] border-b border-[#E1E1E1]">
                 <tr>
-                  <th className="py-2.5 px-3.5 text-xs font-semibold text-[#403F3F]">Event</th>
+                  <th className="py-2.5 px-3.5 text-xs font-semibold text-[#403F3F]">Aktivitas</th>
                   <th className="py-2.5 px-3.5 text-xs font-semibold text-[#403F3F] text-right">
                     Jumlah
                   </th>
@@ -471,7 +476,9 @@ export function AdminOverview({
               <tbody className="divide-y divide-[#E1E1E1] tabular-nums">
                 {Object.entries(funnel.counts).map(([event, count]) => (
                   <tr key={event}>
-                    <td className="py-2 px-3.5 font-mono text-xs text-[#4B4B4B]">{event}</td>
+                    <td className="py-2 px-3.5 text-xs font-medium text-[#4B4B4B]">
+                      {formatAnalyticsEventLabel(event)}
+                    </td>
                     <td className="py-2 px-3.5 text-right text-xs font-semibold text-[#1F1F1F]">
                       {count}
                     </td>

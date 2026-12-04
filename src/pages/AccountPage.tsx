@@ -374,25 +374,27 @@ export function AccountPage() {
     }
   };
 
-  // Unauthenticated view (R14.1 — Nike-inspired minimal D2C sign-in/join flow)
+  // Unauthenticated view (R14.1 — Minimal D2C sign-in/join flow)
   if (!userProfile) {
     const minimalInputClass = (hasError?: boolean) =>
-      `w-full h-12 px-4 rounded-lg bg-white border text-[15px] text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none ${
-        hasError ? 'border-[#C62828] focus:border-[#C62828]' : 'border-[#CACACA] focus:border-[#1F1F1F]'
+      `w-full h-11 px-3.5 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none ${
+        hasError ? 'border-[#C62828] focus:border-[#C62828]' : 'border-[#D9D9D9] focus:border-[#1F1F1F]'
       }`;
 
     return (
-      <div className="max-w-[440px] mx-auto px-5 sm:px-6 py-14 md:py-20">
-        <div className="space-y-8">
-          {/* Brand Mark + Bold Urbanist Headline */}
-          <div className="space-y-4">
+      <div className="max-w-[440px] mx-auto px-5 sm:px-6 py-12 md:py-16">
+        <div className="space-y-6">
+          {/* Brand Mark + Dynamic Concise Headline */}
+          <div className="space-y-3">
             <FazchLogo className="text-lg" />
-            <div className="space-y-2">
+            <div className="space-y-1">
               <h1 className="font-display text-[28px] leading-[34px] sm:text-[32px] sm:leading-[38px] font-semibold tracking-tight text-[#1F1F1F]">
-                Masuk atau Daftar Akun FAZCH
+                {authMode === 'login' ? 'Masuk' : 'Buat Akun'}
               </h1>
-              <p className="text-sm text-[#707070] leading-relaxed">
-                Belanja dan lacak pesanan tetap bisa sebagai tamu. Gunakan akun untuk menyinkronkan keranjang, wishlist, dan alamat pengiriman.
+              <p className="text-sm text-[#707070]">
+                {authMode === 'login'
+                  ? 'Akses riwayat pesanan, alamat, dan wishlist Anda.'
+                  : 'Simpan wishlist, alamat, dan riwayat pesanan di satu akun.'}
               </p>
             </div>
           </div>
@@ -408,7 +410,7 @@ export function AccountPage() {
                 setAuthErr(null);
                 setAuthFieldErrors({});
               }}
-              className={`relative min-h-[44px] pb-3 text-sm font-semibold transition-colors cursor-pointer ${
+              className={`relative min-h-[44px] pb-2.5 text-sm font-semibold transition-colors cursor-pointer ${
                 authMode === 'login' ? 'text-[#1F1F1F]' : 'text-[#707070] hover:text-[#1F1F1F]'
               }`}
             >
@@ -430,11 +432,11 @@ export function AccountPage() {
                 setAuthErr(null);
                 setAuthFieldErrors({});
               }}
-              className={`relative min-h-[44px] pb-3 text-sm font-semibold transition-colors cursor-pointer ${
+              className={`relative min-h-[44px] pb-2.5 text-sm font-semibold transition-colors cursor-pointer ${
                 authMode === 'register' ? 'text-[#1F1F1F]' : 'text-[#707070] hover:text-[#1F1F1F]'
               }`}
             >
-              Daftar Akun
+              Buat Akun
               {authMode === 'register' && (
                 <motion.span
                   layoutId="auth-mode-indicator"
@@ -446,7 +448,7 @@ export function AccountPage() {
           </div>
 
           {/* Borderless Minimal Form */}
-          <form onSubmit={handleAuthSubmit} noValidate className="space-y-5">
+          <form onSubmit={handleAuthSubmit} noValidate className="space-y-4">
             <AnimatePresence mode="wait" initial={false}>
               {authMode === 'register' && (
                 <motion.div
@@ -455,7 +457,7 @@ export function AccountPage() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.16, ease: 'easeOut' }}
-                  className="space-y-5"
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
                 >
                   <div>
                     <label htmlFor="acc-name" className="block text-xs font-medium text-[#403F3F] mb-1.5">
@@ -471,7 +473,7 @@ export function AccountPage() {
                         setFullName(e.target.value);
                         clearAuthFieldError('fullName');
                       }}
-                      placeholder="Masukkan nama lengkap…"
+                      placeholder="Ahmad Fauzi…"
                       aria-invalid={Boolean(authFieldErrors.fullName)}
                       aria-describedby={authFieldErrors.fullName ? 'acc-name-err' : undefined}
                       className={minimalInputClass(Boolean(authFieldErrors.fullName))}
@@ -554,14 +556,14 @@ export function AccountPage() {
                   setPassword(e.target.value);
                   clearAuthFieldError('password');
                 }}
-                placeholder={authMode === 'login' ? 'Masukkan kata sandi…' : 'Minimal 8 karakter…'}
+                placeholder={authMode === 'login' ? 'Kata sandi Anda…' : 'Min. 8 karakter…'}
                 toggleLabel="kata sandi"
                 aria-invalid={Boolean(authFieldErrors.password)}
                 aria-describedby={authFieldErrors.password ? 'acc-password-err' : undefined}
-                inputClassName={`w-full h-12 pl-4 pr-12 rounded-lg bg-white border text-[15px] text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none ${
+                inputClassName={`w-full h-11 pl-3.5 pr-12 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none ${
                   authFieldErrors.password
                     ? 'border-[#C62828] focus:border-[#C62828]'
-                    : 'border-[#CACACA] focus:border-[#1F1F1F]'
+                    : 'border-[#D9D9D9] focus:border-[#1F1F1F]'
                 }`}
               />
               {authFieldErrors.password && (
@@ -574,25 +576,25 @@ export function AccountPage() {
             {authErr && (
               <div
                 role="alert"
-                className="px-4 py-3 rounded-lg bg-[#FDECEC] border border-[#C62828]/30 text-xs text-[#C62828] font-medium"
+                className="px-4 py-3 rounded-xl bg-[#FDECEC] border border-[#C62828]/30 text-xs text-[#C62828] font-medium"
               >
                 {authErr}
               </div>
             )}
 
-            <div className="pt-2">
+            <div className="pt-1">
               <Button type="submit" variant="primary" size="lg" fullWidth loading={authLoading}>
-                {authMode === 'login' ? 'Masuk' : 'Daftar Akun'}
+                {authMode === 'login' ? 'Masuk' : 'Buat Akun'}
               </Button>
             </div>
           </form>
 
-          <p className="text-xs text-[#707070] leading-relaxed">
+          <p className="text-xs text-[#707070]">
             Dengan melanjutkan, Anda menyetujui{' '}
             <Link to="/privasi" className="text-[#1F1F1F] underline underline-offset-2 hover:opacity-75">
               Kebijakan Privasi
-            </Link>{' '}
-            FAZCH.
+            </Link>
+            .
           </p>
         </div>
       </div>

@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { MessageCircle, Search, Users, X } from 'lucide-react';
 import { formatDateIndo, formatRupiah } from '../../utils/format';
+import { formatOrderStatusLabel } from '../../utils/adminHelpers';
 import type { AdminCustomerSummary } from '../../types/fazch';
-import { Button } from '../ui/Primitives';
+import { Button, useFocusTrap } from '../ui/Primitives';
 
 interface AdminCustomersProps {
   customers: AdminCustomerSummary[];
@@ -13,6 +14,9 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
   const [query, setQuery] = useState('');
   const [segment, setSegment] = useState<'all' | 'guest' | 'registered'>('all');
   const [selected, setSelected] = useState<AdminCustomerSummary | null>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(Boolean(selected), drawerRef, () => setSelected(null));
 
   const filtered = useMemo(() => {
     let list = customers;
@@ -41,21 +45,26 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
         <div>
           <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pelanggan</h1>
           <p className="text-xs sm:text-sm text-[#707070]">
-            Agregasi otomatis dari checkout tamu (nomor WhatsApp) dan akun terdaftar (LTV &amp; riwayat belanja).
+            Daftar pembeli tamu dan pelanggan terdaftar beserta total belanja dan riwayat pesanan.
           </p>
         </div>
 
         <div className="relative w-full sm:w-72">
+          <label htmlFor="admin-customers-search" className="sr-only">
+            Cari pelanggan
+          </label>
           <Search
             className="h-4 w-4 text-[#707070] absolute left-3.5 top-1/2 -translate-y-1/2"
             aria-hidden="true"
           />
           <input
+            id="admin-customers-search"
+            name="customerQuery"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari nama, WA, atau email..."
-            className="w-full h-10 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F]"
+            placeholder="Cari nama, nomor WA, atau email…"
+            className="w-full h-10 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
           />
         </div>
       </div>
@@ -64,7 +73,7 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'all' as const, label: `Semua (${customers.length})` },
-          { id: 'guest' as const, label: `Guest Checkout (${customers.filter((c) => c.isGuest).length})` },
+          { id: 'guest' as const, label: `Pembeli Tamu (${customers.filter((c) => c.isGuest).length})` },
           {
             id: 'registered' as const,
             label: `Akun Terdaftar (${customers.filter((c) => !c.isGuest).length})`,
@@ -74,7 +83,7 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
             key={t.id}
             type="button"
             onClick={() => setSegment(t.id)}
-            className={`min-h-[38px] px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-4 rounded-full text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
               segment === t.id
                 ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                 : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F]'
@@ -97,7 +106,7 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
                   Pesanan
                 </th>
                 <th className="py-3 px-4 text-xs font-semibold text-[#403F3F] text-right">
-                  Total Belanja (LTV)
+                  Total Belanja
                 </th>
                 <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Order Terakhir</th>
                 <th className="py-3 px-4 text-xs font-semibold text-[#403F3F] text-right">Aksi</th>
@@ -123,7 +132,7 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
                             : 'bg-[#1F1F1F] text-[#FAFAFA] border-[#1F1F1F]'
                         }`}
                       >
-                        {cust.isGuest ? 'Tamu' : 'Akun'}
+                        {cust.isGuest ? 'Pembeli Tamu' : 'Terdaftar'}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-xs text-[#4B4B4B]">
@@ -165,7 +174,11 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
             if (e.target === e.currentTarget) setSelected(null);
           }}
         >
-          <div className="w-full max-w-lg h-full bg-white border-l border-[#E1E1E1] flex flex-col">
+          <div
+            ref={drawerRef}
+            tabIndex={-1}
+            className="w-full max-w-lg h-full bg-white border-l border-[#E1E1E1] flex flex-col focus:outline-none"
+          >
             <div className="flex items-center justify-between px-6 py-4 border-b border-[#E1E1E1]">
               <div>
                 <p className="text-xs text-[#707070]">Profil Pelanggan</p>
@@ -177,16 +190,16 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
                 type="button"
                 onClick={() => setSelected(null)}
                 aria-label="Tutup profil pelanggan"
-                className="h-10 w-10 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
+                className="h-11 w-11 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-6 space-y-5">
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-[#F5F5F5] p-3.5">
-                  <p className="text-[11px] text-[#707070]">Total Belanja (LTV)</p>
+                  <p className="text-[11px] text-[#707070]">Total Belanja</p>
                   <p className="font-display text-xl font-bold text-[#1F1F1F] tabular-nums mt-0.5">
                     {formatRupiah(selected.totalSpend)}
                   </p>
@@ -239,7 +252,9 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
                           <p className="text-sm font-semibold text-[#1F1F1F] tabular-nums">
                             {formatRupiah(o.total)}
                           </p>
-                          <p className="text-[11px] text-[#707070]">{o.status}</p>
+                          <p className="text-[11px] text-[#707070]">
+                            {formatOrderStatusLabel(o.status)}
+                          </p>
                         </div>
                       </button>
                     ))}

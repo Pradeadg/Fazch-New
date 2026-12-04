@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { Link } from '../../context/RouterContext';
 import { formatRupiah } from '../../utils/format';
+import { formatOrderStatusLabel } from '../../utils/adminHelpers';
+import { useFocusTrap } from '../ui/Primitives';
 import type { AdminOverviewData, AdminView } from './adminTypes';
 
 interface AdminShellProps {
@@ -61,18 +63,22 @@ export function AdminShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     overview: true,
-    commerce: true,
+    sales: true,
+    catalog: true,
     content: true,
-    system: true,
+    settings: true,
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
+  const paletteContainerRef = useRef<HTMLDivElement>(null);
   const paletteInputRef = useRef<HTMLInputElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(paletteOpen, paletteContainerRef, () => setPaletteOpen(false));
 
   const pendingOrdersCount = useMemo(() => {
     if (!overview) return 0;
@@ -94,12 +100,12 @@ export function AdminShell({
     () => [
       {
         key: 'overview',
-        label: 'Overview',
-        items: [{ id: 'overview', label: 'Dashboard & Analitik', icon: BarChart3 }],
+        label: 'Ringkasan',
+        items: [{ id: 'overview', label: 'Ringkasan Toko', icon: BarChart3 }],
       },
       {
-        key: 'commerce',
-        label: 'Commerce',
+        key: 'sales',
+        label: 'Penjualan',
         items: [
           {
             id: 'orders',
@@ -107,31 +113,37 @@ export function AdminShell({
             icon: ShoppingCart,
             badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
           },
-          { id: 'products', label: 'Produk & Varian', icon: Package },
-          { id: 'bundles', label: 'Bundles', icon: Layers },
-          { id: 'categories', label: 'Kategori', icon: FolderTree },
           { id: 'customers', label: 'Pelanggan', icon: Users },
         ],
       },
       {
-        key: 'content',
-        label: 'Content',
+        key: 'catalog',
+        label: 'Katalog',
         items: [
-          { id: 'banners', label: 'Hero & Banners', icon: ImageIcon },
-          { id: 'lookbooks', label: 'Lookbook', icon: Camera },
-          { id: 'blog', label: 'Blog & Jurnal', icon: FileText },
+          { id: 'products', label: 'Produk', icon: Package },
+          { id: 'bundles', label: 'Paket Hemat', icon: Layers },
+          { id: 'categories', label: 'Kategori', icon: FolderTree },
         ],
       },
       {
-        key: 'system',
-        label: 'System',
-        items: [{ id: 'settings', label: 'Pengaturan & FAQ', icon: Settings }],
+        key: 'content',
+        label: 'Konten',
+        items: [
+          { id: 'banners', label: 'Hero & Banner', icon: ImageIcon },
+          { id: 'lookbooks', label: 'Inspirasi Gaya', icon: Camera },
+          { id: 'blog', label: 'Artikel Blog', icon: FileText },
+        ],
+      },
+      {
+        key: 'settings',
+        label: 'Pengaturan',
+        items: [{ id: 'settings', label: 'Pengaturan Toko', icon: Settings }],
       },
     ],
     [pendingOrdersCount]
   );
 
-  // Global Cmd+K / Ctrl+K shortcut for Command Palette
+  // Global Cmd+K / Ctrl+K shortcut for Quick Search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -175,25 +187,24 @@ export function AdminShell({
       onRun: () => void;
     }> = [];
 
-    // Navigation & quick actions
     const pages: Array<{ id: AdminView; title: string; subtitle: string }> = [
-      { id: 'overview', title: 'Dashboard & Analitik', subtitle: 'KPI, Conversion Funnel, Tren & Wilayah' },
-      { id: 'orders', title: 'Manajemen Pesanan', subtitle: 'Filter status, input resi, cetak invoice & WA' },
-      { id: 'products', title: 'Produk & Varian', subtitle: 'Tambah/edit produk, momen, gambar, stok inline' },
-      { id: 'bundles', title: 'Bundles & Paket Hemat', subtitle: 'Kelola Set Ayah & Anak & diskon paket' },
-      { id: 'categories', title: 'Kategori Koleksi', subtitle: 'Kelola kategori Muslim Pria & Anak' },
-      { id: 'customers', title: 'Daftar Pelanggan', subtitle: 'Riwayat belanja tamu & akun terdaftar' },
-      { id: 'banners', title: 'Hero & Banner Slot Manager', subtitle: 'Atur Hero Home, Promo Banner, Category Tiles' },
-      { id: 'lookbooks', title: 'Lookbook (Shop the Look)', subtitle: 'Kelola foto editorial & tag produk' },
-      { id: 'blog', title: 'Blog & Jurnal', subtitle: 'Editor Markdown, jadwal terbit & SEO' },
-      { id: 'settings', title: 'Pengaturan Toko, FAQ & Users', subtitle: 'Announcement, Material Craftsmanship, ongkir, kontak & role' },
+      { id: 'overview', title: 'Ringkasan Toko', subtitle: 'Pendapatan, pesanan masuk, alur belanja, dan wilayah' },
+      { id: 'orders', title: 'Pesanan', subtitle: 'Periksa pesanan, input resi, cetak faktur, dan kirim pesan WhatsApp' },
+      { id: 'customers', title: 'Pelanggan', subtitle: 'Daftar pembeli tamu dan pelanggan terdaftar' },
+      { id: 'products', title: 'Produk', subtitle: 'Tambah atau ubah produk, foto, warna, ukuran, dan stok' },
+      { id: 'bundles', title: 'Paket Hemat', subtitle: 'Kelola paket pasangan Ayah & Anak serta diskon paket' },
+      { id: 'categories', title: 'Kategori', subtitle: 'Atur kategori busana pria, anak, dan keluarga' },
+      { id: 'banners', title: 'Hero & Banner', subtitle: 'Ubah foto, video, dan teks halaman depan toko' },
+      { id: 'lookbooks', title: 'Inspirasi Gaya', subtitle: 'Kelola galeri gaya berpakaian dan produk terkait' },
+      { id: 'blog', title: 'Artikel Blog', subtitle: 'Tulis artikel panduan bahan, jadwal terbit, dan info pencarian' },
+      { id: 'settings', title: 'Pengaturan Toko', subtitle: 'Ongkir gratis, tukar ukuran, pengumuman, FAQ, dan tim admin' },
     ];
 
     for (const p of pages) {
       if (!q || p.title.toLowerCase().includes(q) || p.subtitle.toLowerCase().includes(q)) {
         entries.push({
           id: `nav-${p.id}`,
-          group: 'Halaman Admin',
+          group: 'Menu',
           title: p.title,
           subtitle: p.subtitle,
           onRun: () => {
@@ -209,7 +220,7 @@ export function AdminShell({
         id: 'act-new-product',
         group: 'Aksi Cepat',
         title: '+ Tambah Produk Baru',
-        subtitle: 'Buka editor produk lengkap beserta live preview',
+        subtitle: 'Unggah foto produk, atur harga, dan tambahkan varian ukuran',
         onRun: () => {
           setPaletteOpen(false);
           onQuickCreateProduct();
@@ -229,7 +240,7 @@ export function AdminShell({
             id: `ord-${ord.id}`,
             group: 'Pesanan',
             title: `${ord.orderNo} — ${ord.customerName}`,
-            subtitle: `${formatRupiah(ord.total)} · Status: ${ord.status}`,
+            subtitle: `${formatRupiah(ord.total)} · ${formatOrderStatusLabel(ord.status)}`,
             onRun: () => {
               setPaletteOpen(false);
               onInspectOrder(ord.id);
@@ -262,7 +273,7 @@ export function AdminShell({
         if (!q || bnd.title.toLowerCase().includes(q) || bnd.subtitle.toLowerCase().includes(q)) {
           entries.push({
             id: `bnd-${bnd.id}`,
-            group: 'Bundles',
+            group: 'Paket Hemat',
             title: bnd.title,
             subtitle: bnd.subtitle,
             onRun: () => {
@@ -277,9 +288,9 @@ export function AdminShell({
         if (!q || look.title.toLowerCase().includes(q) || look.caption.toLowerCase().includes(q)) {
           entries.push({
             id: `look-${look.id}`,
-            group: 'Lookbook',
+            group: 'Inspirasi Gaya',
             title: look.title,
-            subtitle: `${look.productIds.length} produk ditag`,
+            subtitle: `${look.productIds.length} produk ditautkan`,
             onRun: () => {
               setPaletteOpen(false);
               onSelectView('lookbooks');
@@ -302,12 +313,10 @@ export function AdminShell({
           </div>
           {(!collapsed || isMobileDrawer) && (
             <div className="flex flex-col leading-tight">
-              <span className="font-display text-sm font-bold tracking-[0.18em] text-[#1F1F1F]">
+              <span className="font-display text-sm font-bold tracking-[0.14em] text-[#1F1F1F]">
                 FAZCH
               </span>
-              <span className="text-[10px] font-medium uppercase tracking-widest text-[#707070]">
-                Admin Studio
-              </span>
+              <span className="text-[11px] font-medium text-[#707070]">Pengelola Toko</span>
             </div>
           )}
         </div>
@@ -315,8 +324,8 @@ export function AdminShell({
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            aria-label="Tutup menu admin"
-            className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
+            aria-label="Tutup menu"
+            className="h-10 w-10 rounded-lg inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -324,7 +333,7 @@ export function AdminShell({
       </div>
 
       {/* Nav Groups */}
-      <nav aria-label="Navigasi Admin" className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
+      <nav aria-label="Menu Pengelola Toko" className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
         {navGroups.map((group) => {
           const isOpen = openGroups[group.key] !== false;
           return (
@@ -335,7 +344,7 @@ export function AdminShell({
                   onClick={() =>
                     setOpenGroups((prev) => ({ ...prev, [group.key]: !isOpen }))
                   }
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#707070] hover:text-[#1F1F1F] cursor-pointer"
+                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-semibold text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
                 >
                   <span>{group.label}</span>
                   <ChevronDown
@@ -362,7 +371,7 @@ export function AdminShell({
                         }}
                         title={collapsed && !isMobileDrawer ? item.label : undefined}
                         aria-current={active ? 'page' : undefined}
-                        className={`group relative w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 cursor-pointer ${
+                        className={`group relative w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
                           active
                             ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                             : 'text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
@@ -403,13 +412,13 @@ export function AdminShell({
 
         <Link
           to="/"
-          className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] transition-colors duration-150 ${
+          className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] ${
             collapsed && !isMobileDrawer ? 'justify-center px-2' : ''
           }`}
-          title="Buka Storefront"
+          title="Lihat Toko"
         >
           <ExternalLink className="h-[18px] w-[18px] shrink-0 text-[#707070]" aria-hidden="true" />
-          {(!collapsed || isMobileDrawer) && <span>Lihat Storefront</span>}
+          {(!collapsed || isMobileDrawer) && <span>Lihat Toko</span>}
         </Link>
       </nav>
 
@@ -422,16 +431,16 @@ export function AdminShell({
           {(!collapsed || isMobileDrawer) && (
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-[#1F1F1F] truncate">Admin FAZCH</p>
-              <p className="text-[11px] text-[#707070] truncate">Role: admin</p>
+              <p className="text-[11px] text-[#707070] truncate">Pengelola Toko</p>
             </div>
           )}
           {(!collapsed || isMobileDrawer) && (
             <button
               type="button"
               onClick={onLogout}
-              aria-label="Keluar dari Admin"
+              aria-label="Keluar dari Pengelola Toko"
               title="Keluar"
-              className="rounded-lg p-1.5 text-[#707070] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] cursor-pointer"
+              className="rounded-lg p-2 text-[#707070] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -454,7 +463,7 @@ export function AdminShell({
           type="button"
           onClick={() => setCollapsed((v) => !v)}
           aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-          className="absolute -right-3 top-20 flex h-6 w-6 items-center justify-center rounded-full border border-[#E1E1E1] bg-white text-[#403F3F] shadow-sm hover:bg-[#F5F5F5] cursor-pointer"
+          className="absolute -right-3 top-20 flex h-6 w-6 items-center justify-center rounded-full border border-[#E1E1E1] bg-white text-[#403F3F] shadow-sm hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
         >
           {collapsed ? (
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -490,8 +499,8 @@ export function AdminShell({
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              aria-label="Buka menu navigasi admin"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] lg:hidden cursor-pointer"
+              aria-label="Buka menu navigasi"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] lg:hidden cursor-pointer"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -499,13 +508,14 @@ export function AdminShell({
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="relative flex h-9 w-48 sm:w-72 items-center rounded-lg border border-[#E1E1E1] bg-[#F5F5F5] pl-9 pr-3 text-left text-xs sm:text-sm text-[#707070] hover:border-[#1F1F1F] transition-colors cursor-pointer"
+              aria-label="Buka pencarian cepat"
+              className="relative flex h-9 w-48 sm:w-72 items-center rounded-lg border border-[#E1E1E1] bg-[#F5F5F5] pl-9 pr-3 text-left text-xs sm:text-sm text-[#707070] hover:border-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
             >
               <Search
                 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#707070]"
                 aria-hidden="true"
               />
-              <span className="truncate">Cari pesanan, produk, menu...</span>
+              <span className="truncate">Cari pesanan, produk, menu…</span>
               <kbd className="hidden sm:inline-block ml-auto rounded border border-[#E1E1E1] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#403F3F]">
                 ⌘K
               </kbd>
@@ -516,7 +526,7 @@ export function AdminShell({
             <button
               type="button"
               onClick={onQuickCreateProduct}
-              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 transition-colors cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Tambah Produk</span>
@@ -527,9 +537,9 @@ export function AdminShell({
               <button
                 type="button"
                 onClick={() => setNotifOpen((v) => !v)}
-                aria-label="Notifikasi Operasional"
+                aria-label="Notifikasi Toko"
                 aria-expanded={notifOpen}
-                className="relative flex h-10 w-10 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
+                className="relative flex h-10 w-10 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
                 {(pendingOrdersCount > 0 || lowStockCount > 0) && (
@@ -541,16 +551,16 @@ export function AdminShell({
                 <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#E1E1E1] bg-white p-4 fazch-popover z-50 space-y-3">
                   <div className="flex items-center justify-between">
                     <p className="font-display text-sm font-semibold text-[#1F1F1F]">
-                      Ringkasan Perlu Tindakan
+                      Perlu Tindakan
                     </p>
                     <span className="text-[11px] font-medium text-[#707070] tabular-nums">
-                      {pendingOrdersCount} order · {lowStockCount} stok tipis
+                      {pendingOrdersCount} pesanan · {lowStockCount} stok menipis
                     </span>
                   </div>
                   <div className="space-y-2">
                     {urgentOrders.length === 0 ? (
                       <p className="text-xs text-[#707070] py-2">
-                        Tidak ada pesanan menunggu proses saat ini.
+                        Semua pesanan sudah tertangani.
                       </p>
                     ) : (
                       urgentOrders.map((ord) => (
@@ -564,11 +574,11 @@ export function AdminShell({
                           className="w-full text-left p-2.5 rounded-xl bg-[#F5F5F5] hover:bg-[#EEEEEE] transition-colors cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#1F1F1F]">
-                            <span>{ord.orderNo}</span>
+                            <span className="tabular-nums">{ord.orderNo}</span>
                             <span className="tabular-nums">{formatRupiah(ord.total)}</span>
                           </div>
                           <p className="text-[11px] text-[#707070] mt-0.5 truncate">
-                            {ord.customerName} · Status: {ord.status}
+                            {ord.customerName} · {formatOrderStatusLabel(ord.status)}
                           </p>
                         </button>
                       ))
@@ -582,7 +592,7 @@ export function AdminShell({
                         }}
                         className="w-full text-left p-2.5 rounded-xl border border-[#E1E1E1] hover:bg-[#F5F5F5] text-xs text-[#B26A00] font-medium cursor-pointer"
                       >
-                        {lowStockCount} varian memiliki stok ≤ 3 unit → Cek Produk
+                        {lowStockCount} varian memiliki stok ≤ 3 unit. Periksa stok produk
                       </button>
                     )}
                   </div>
@@ -596,7 +606,8 @@ export function AdminShell({
                 type="button"
                 onClick={() => setProfileOpen((v) => !v)}
                 aria-label="Menu Profil Admin"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-bold text-[#FAFAFA] hover:bg-black cursor-pointer"
+                aria-expanded={profileOpen}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-bold text-[#FAFAFA] hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 cursor-pointer"
               >
                 AD
               </button>
@@ -604,7 +615,7 @@ export function AdminShell({
                 <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-[#E1E1E1] bg-white p-2 fazch-popover z-50">
                   <div className="px-3 py-2 border-b border-[#E1E1E1] mb-1">
                     <p className="text-xs font-semibold text-[#1F1F1F]">Admin FAZCH</p>
-                    <p className="text-[11px] text-[#707070]">Sesi Terautentikasi</p>
+                    <p className="text-[11px] text-[#707070]">Sesi Aktif</p>
                   </div>
                   <button
                     type="button"
@@ -614,7 +625,7 @@ export function AdminShell({
                     }}
                     className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] cursor-pointer"
                   >
-                    Pengaturan &amp; Users
+                    Pengaturan &amp; Tim Admin
                   </button>
                   <button
                     type="button"
@@ -624,7 +635,7 @@ export function AdminShell({
                     }}
                     className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#C62828] hover:bg-[#F5F5F5] cursor-pointer"
                   >
-                    Keluar Admin
+                    Keluar
                   </button>
                 </div>
               )}
@@ -636,21 +647,29 @@ export function AdminShell({
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>
 
-      {/* Command Palette Modal (⌘K) */}
+      {/* Quick Search Modal (⌘K) */}
       {paletteOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Command Palette Admin"
+          aria-label="Pencarian Cepat Pengelola Toko"
           className="no-print fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-black/45"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setPaletteOpen(false);
           }}
         >
-          <div className="w-full max-w-xl rounded-2xl border border-[#E1E1E1] bg-white overflow-hidden fazch-popover">
+          <div
+            ref={paletteContainerRef}
+            tabIndex={-1}
+            className="w-full max-w-xl rounded-2xl border border-[#E1E1E1] bg-white overflow-hidden fazch-popover focus:outline-none"
+          >
             <div className="flex items-center gap-3 px-4 py-3 border-b border-[#E1E1E1]">
               <Search className="h-4 w-4 text-[#707070] shrink-0" aria-hidden="true" />
+              <label htmlFor="admin-quick-search" className="sr-only">
+                Pencarian cepat
+              </label>
               <input
+                id="admin-quick-search"
                 ref={paletteInputRef}
                 type="text"
                 value={paletteQuery}
@@ -661,18 +680,18 @@ export function AdminShell({
                     paletteResults[0].onRun();
                   }
                 }}
-                placeholder="Ketik perintah, nomor pesanan, nama produk, atau menu..."
-                className="flex-1 text-sm text-[#1F1F1F] placeholder:text-[#707070] focus:outline-none"
+                placeholder="Ketik menu, nomor pesanan, atau nama produk…"
+                className="flex-1 rounded-md px-1.5 py-1 text-sm text-[#1F1F1F] placeholder:text-[#707070] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
               />
               <button
                 type="button"
                 onClick={() => setPaletteOpen(false)}
-                className="text-[11px] font-medium px-2 py-1 rounded border border-[#E1E1E1] text-[#707070] hover:text-[#1F1F1F] cursor-pointer"
+                className="text-[11px] font-medium px-2 py-1 rounded border border-[#E1E1E1] text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 ESC
               </button>
             </div>
-            <div className="max-h-96 overflow-y-auto p-2 space-y-1">
+            <div className="max-h-96 overflow-y-auto overscroll-contain p-2 space-y-1">
               {paletteResults.length === 0 ? (
                 <p className="py-8 text-center text-sm text-[#707070]">
                   Tidak ada hasil cocok untuk &ldquo;{paletteQuery}&rdquo;.
@@ -683,13 +702,13 @@ export function AdminShell({
                     key={item.id}
                     type="button"
                     onClick={item.onRun}
-                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-[#F5F5F5] transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-[#1F1F1F] truncate">{item.title}</p>
                       <p className="text-xs text-[#707070] truncate">{item.subtitle}</p>
                     </div>
-                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#EEEEEE] text-[#403F3F] shrink-0">
+                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EEEEEE] text-[#403F3F] shrink-0">
                       {item.group}
                     </span>
                   </button>

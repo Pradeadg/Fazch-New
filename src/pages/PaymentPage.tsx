@@ -55,7 +55,7 @@ function QrisGraphic({ code }: { code: string }) {
   return (
     <svg
       viewBox={`0 0 ${cells * 8 + 16} ${cells * 8 + 16}`}
-      className="w-52 h-52 mx-auto bg-white border border-[#E1E1E1] rounded-xl p-2"
+      className="w-52 h-52 mx-auto bg-white rounded-xl p-3"
       role="img"
       aria-label={`Kode QRIS untuk pesanan ${code}`}
     >
@@ -238,21 +238,24 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
 
   const mm = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
   const ss = String(remainingSeconds % 60).padStart(2, '0');
+  const whatsappHelpUrl = `https://wa.me/${settings.contactWhatsapp}?text=${encodeURIComponent(
+    `Halo FAZCH, saya butuh bantuan untuk pesanan ${order.orderNo}.`
+  )}`;
 
   // --- SUCCESS SCREEN (R12.4, R12.9, R14.6) ---
   if (order.paymentStatus === 'settlement') {
     return (
       <div className="max-w-3xl mx-auto px-4 md:px-8 py-10 md:py-14 space-y-8" aria-live="polite">
-        <div className="p-8 rounded-2xl bg-[#F5F5F5] border border-[#E1E1E1] text-center space-y-3">
-          <CheckCircle2 className="h-12 w-12 text-[#2E7D5B] mx-auto" aria-hidden="true" />
+        <div className="p-7 sm:p-9 rounded-2xl bg-[#F5F5F5] text-center space-y-3">
+          <CheckCircle2 className="h-11 w-11 text-[#2E7D5B] mx-auto" aria-hidden="true" />
           <p className="text-xs font-semibold text-[#2E7D5B]">Pembayaran Terverifikasi</p>
-          <h1 className="font-display text-3xl font-semibold text-[#1F1F1F]">
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1F1F1F] text-balance">
             Terima Kasih, {order.customerName}
           </h1>
-          <p className="text-sm text-[#4B4B4B] max-w-md mx-auto">
-            Pesanan Anda sedang dipersiapkan oleh tim Bandung dan akan dikirim dalam 24 jam kerja.
+          <p className="text-sm text-[#4B4B4B] max-w-md mx-auto leading-relaxed">
+            Pesanan Anda sedang dipersiapkan oleh studio kami di Bandung dan dikirim dalam 24 jam kerja.
           </p>
-          <div className="pt-2 inline-flex items-center gap-2 bg-white px-4 py-2 rounded-full border border-[#E1E1E1]">
+          <div className="pt-2 inline-flex items-center gap-2 bg-white px-4 py-1.5 rounded-full">
             <span className="text-xs text-[#707070]">Nomor Pesanan:</span>
             <strong className="text-sm font-semibold text-[#1F1F1F] tabular-nums">{order.orderNo}</strong>
             <button
@@ -266,29 +269,33 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
           </div>
         </div>
 
-        {/* Summary */}
-        <div className="p-6 rounded-2xl border border-[#E1E1E1] space-y-4">
+        {/* Clean Editorial Order Receipt */}
+        <div className="border-y border-[#EEEEEE] py-6 space-y-4">
           <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">Ringkasan Pesanan</h2>
-          <ul className="divide-y divide-[#E1E1E1] text-sm">
+          <ul className="divide-y divide-[#EEEEEE] text-sm">
             {order.items.map((item) => (
               <li key={item.variantId} className="py-2.5 flex justify-between gap-4">
-                <span>
+                <span className="text-[#1F1F1F]">
                   {item.nameSnapshot} ({item.colorName}, {item.size}) ×{item.qty}
                 </span>
-                <span className="font-semibold tabular-nums">
+                <span className="font-semibold text-[#1F1F1F] tabular-nums shrink-0">
                   {formatRupiah(item.priceSnapshot * item.qty)}
                 </span>
               </li>
             ))}
           </ul>
-          <div className="pt-3 border-t border-[#E1E1E1] text-sm space-y-1.5">
+          <div className="pt-3 border-t border-[#EEEEEE] text-sm space-y-1.5">
             <div className="flex justify-between text-[#4B4B4B]">
               <span>Pengiriman ({order.courier} {order.service})</span>
-              <span>{order.freeShippingApplied ? 'GRATIS' : formatRupiah(order.shippingCost)}</span>
+              <span className={order.freeShippingApplied ? 'font-semibold text-[#2E7D5B]' : 'tabular-nums'}>
+                {order.freeShippingApplied ? 'GRATIS' : formatRupiah(order.shippingCost)}
+              </span>
             </div>
-            <div className="flex justify-between text-base font-semibold text-[#1F1F1F]">
-              <span>Total Dibayar</span>
-              <span className="tabular-nums">{formatRupiah(order.total)}</span>
+            <div className="flex items-baseline justify-between pt-2">
+              <span className="text-sm font-semibold text-[#1F1F1F]">Total Dibayar</span>
+              <span className="font-display text-xl font-bold text-[#1F1F1F] tabular-nums">
+                {formatRupiah(order.total)}
+              </span>
             </div>
           </div>
           <p className="text-xs text-[#707070]">
@@ -319,15 +326,15 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
           </a>
           <Link
             to="/katalog"
-            className="min-h-[44px] px-6 rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] inline-flex items-center justify-center text-sm font-medium transition-colors"
+            className="min-h-[44px] px-5 rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] inline-flex items-center justify-center text-sm font-medium transition-colors"
           >
             Lanjut Belanja
           </Link>
         </div>
 
-        {/* Optional Non-Blocking Save Account Offer (R14.6) */}
+        {/* Optional Non-Blocking Save Account Offer (R14.6, pure monochrome #F5F5F5) */}
         {!userProfile && !saveDone && (
-          <div className="p-6 rounded-2xl bg-[#F7F9FB] border border-[#E1E1E1] space-y-4">
+          <div className="p-6 rounded-2xl bg-[#F5F5F5] space-y-4">
             <div>
               <h3 className="font-display text-base font-semibold text-[#1F1F1F]">
                 Simpan Riwayat Pesanan (Opsional)
@@ -351,7 +358,7 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
                   value={saveEmail}
                   onChange={(e) => setSaveEmail(e.target.value)}
                   placeholder="nama@email.com"
-                  className="w-full h-11 px-3.5 rounded-lg bg-white border border-[#E1E1E1] text-sm"
+                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#D9D9D9] focus:border-[#1F1F1F] text-sm"
                 />
               </div>
               <div>
@@ -368,7 +375,7 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
                   onChange={(e) => setSavePassword(e.target.value)}
                   placeholder="Minimal 8 karakter…"
                   toggleLabel="kata sandi simpan akun"
-                  inputClassName="w-full h-11 pl-3.5 pr-12 rounded-lg bg-white border border-[#E1E1E1] text-sm"
+                  inputClassName="w-full h-11 pl-3.5 pr-12 rounded-xl bg-white border border-[#D9D9D9] focus:border-[#1F1F1F] text-sm"
                 />
               </div>
               <Button type="submit" variant="primary" size="sm">
@@ -384,35 +391,54 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
 
   // --- EXPIRED / FAILED SCREEN (EC-3, R12.5, R12.7) ---
   if (order.status === 'expired' || order.status === 'failed') {
+    const isExpired = order.status === 'expired';
     return (
       <div className="max-w-2xl mx-auto px-4 md:px-8 py-10 md:py-14 space-y-6" aria-live="polite">
-        <div className="p-6 rounded-2xl border border-[#C62828] bg-[#FDECEC] space-y-2">
-          <div className="flex items-center gap-2 text-[#C62828] font-semibold">
-            <AlertCircle className="h-5 w-5" aria-hidden="true" />
-            <h1>
-              {order.status === 'expired'
-                ? 'Batas Waktu Pembayaran Telah Habis'
+        <div
+          className={`p-6 rounded-2xl border space-y-2 ${
+            isExpired
+              ? 'border-[#B26A00]/40 bg-[#FFF8EB]'
+              : 'border-[#C62828]/40 bg-[#FDECEC]'
+          }`}
+        >
+          <div
+            className={`flex items-center gap-2 font-semibold ${
+              isExpired ? 'text-[#B26A00]' : 'text-[#C62828]'
+            }`}
+          >
+            {isExpired ? (
+              <Clock className="h-5 w-5 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+            )}
+            <h1 className="font-display text-xl">
+              {isExpired
+                ? 'Batas Waktu Pembayaran Berakhir'
                 : 'Pembayaran Tidak Dapat Diproses'}
             </h1>
           </div>
-          <p className="text-sm text-[#1F1F1F]">
-            {order.status === 'expired'
-              ? 'Reservasi stok sementara untuk pesanan ini telah dilepas. Data pengiriman Anda tetap utuh — buat kode bayar baru dalam satu ketukan.'
-              : 'Transaksi ditolak oleh penyedia pembayaran atau saldo tidak mencukupi. Anda dapat mencoba ulang atau mengganti metode pembayaran tanpa mengisi ulang alamat.'}
+          <p className="text-sm text-[#1F1F1F] leading-relaxed">
+            {isExpired
+              ? 'Reservasi stok sementara telah dilepas. Data pengiriman Anda tetap aman tersimpan — buat kode bayar baru dalam satu ketukan.'
+              : 'Transaksi ditolak oleh penyedia pembayaran atau saldo tidak mencukupi. Anda dapat mencoba ulang atau mengganti metode tanpa mengisi ulang alamat.'}
           </p>
         </div>
 
-        <div className="p-6 rounded-2xl border border-[#E1E1E1] space-y-4">
-          <div className="flex justify-between text-sm">
-            <span className="text-[#707070]">Nomor Pesanan</span>
-            <span className="font-semibold tabular-nums">{order.orderNo}</span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-[#707070]">Total Pembayaran</span>
-            <span className="font-semibold tabular-nums">{formatRupiah(order.total)}</span>
+        <div className="p-6 rounded-2xl bg-[#FAFAFA] space-y-5">
+          <div className="space-y-2 border-b border-[#EEEEEE] pb-4 text-sm">
+            <div className="flex justify-between">
+              <span className="text-[#707070]">Nomor Pesanan</span>
+              <span className="font-semibold text-[#1F1F1F] tabular-nums">{order.orderNo}</span>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <span className="text-[#707070]">Total Pembayaran</span>
+              <span className="font-display text-lg font-bold text-[#1F1F1F] tabular-nums">
+                {formatRupiah(order.total)}
+              </span>
+            </div>
           </div>
 
-          <div className="pt-2 space-y-3">
+          <div className="space-y-4">
             <Button
               variant="primary"
               fullWidth
@@ -422,17 +448,17 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
               Buat Kode Bayar Baru ({METHOD_LABELS[order.paymentMethod]})
             </Button>
 
-            <div className="pt-3 border-t border-[#E1E1E1] space-y-2.5">
+            <div className="space-y-2">
               <label htmlFor="switch-pay-method" className="block text-xs font-medium text-[#4B4B4B]">
-                Atau ganti metode pembayaran:
+                Atau ganti metode pembayaran
               </label>
-              <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex flex-col sm:flex-row gap-2.5">
                 <select
                   id="switch-pay-method"
                   name="paymentMethod"
                   value={switchMethod}
                   onChange={(e) => setSwitchMethod(e.target.value as PaymentMethodId)}
-                  className="flex-1 h-11 px-3.5 rounded-full bg-[#EEEEEE] text-sm font-medium text-[#1F1F1F]"
+                  className="flex-1 h-11 px-4 rounded-xl bg-white border border-[#D9D9D9] text-sm font-medium text-[#1F1F1F]"
                 >
                   {Object.entries(METHOD_LABELS).map(([k, v]) => (
                     <option key={k} value={k} className="bg-white text-[#1F1F1F]">
@@ -450,6 +476,23 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
               </div>
             </div>
           </div>
+
+          <div className="pt-3 border-t border-[#EEEEEE] flex flex-wrap items-center justify-between gap-3 text-xs">
+            <Link
+              to="/katalog"
+              className="min-h-[44px] inline-flex items-center font-semibold text-[#1F1F1F] hover:underline"
+            >
+              ← Kembali ke Katalog
+            </Link>
+            <a
+              href={whatsappHelpUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="min-h-[44px] inline-flex items-center font-semibold text-[#1F1F1F] hover:underline"
+            >
+              Butuh Bantuan? Hubungi CS WhatsApp →
+            </a>
+          </div>
         </div>
       </div>
     );
@@ -457,91 +500,91 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
 
   // --- PENDING PAYMENT SCREEN (R12.1–R12.4) ---
   return (
-    <div className="max-w-3xl mx-auto px-4 md:px-8 py-10 md:py-14 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#E1E1E1]">
+    <div className="max-w-4xl mx-auto px-4 md:px-8 py-10 md:py-14 space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#EEEEEE]">
         <div>
-          <p className="text-xs text-[#707070]">Nomor Pesanan · {order.orderNo}</p>
+          <p className="text-xs text-[#707070] tabular-nums">Nomor Pesanan · {order.orderNo}</p>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1F1F] mt-0.5">
             Selesaikan Pembayaran
           </h1>
         </div>
         <div
           aria-live="polite"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E1E1E1] text-sm font-semibold text-[#1F1F1F] tabular-nums"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#F5F5F5] text-sm font-semibold text-[#1F1F1F] tabular-nums"
         >
           <Clock className="h-4 w-4 text-[#B26A00]" aria-hidden="true" />
           <span>Sisa waktu {mm}:{ss}</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-        <div className="md:col-span-7 p-6 rounded-2xl border border-[#E1E1E1] bg-white space-y-5">
-          <div>
-            <p className="text-xs text-[#707070]">Metode Dipilih</p>
-            <p className="font-display text-lg font-semibold text-[#1F1F1F]">
-              {METHOD_LABELS[order.paymentMethod]}
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#F5F5F5] flex items-center justify-between">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-10 items-start">
+        <div className="md:col-span-7 p-6 sm:p-8 rounded-2xl bg-[#FAFAFA] space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#EEEEEE]">
             <div>
               <p className="text-xs text-[#707070]">Total Tagihan</p>
-              <p className="font-display text-2xl font-bold text-[#1F1F1F] tabular-nums">
+              <p className="font-display text-3xl font-bold text-[#1F1F1F] tabular-nums mt-0.5">
                 {formatRupiah(order.total)}
               </p>
             </div>
             <button
               type="button"
               onClick={() => void handleCopy(String(order.total), 'Nominal tagihan')}
-              className="min-h-[44px] px-4 rounded-full bg-white border border-[#E1E1E1] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#EEEEEE] cursor-pointer"
+              className="min-h-[44px] px-4 rounded-full bg-white border border-[#E1E1E1] text-xs font-semibold text-[#1F1F1F] inline-flex items-center gap-1.5 hover:border-[#1F1F1F] transition-colors cursor-pointer"
             >
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Salin Nominal</span>
             </button>
           </div>
 
+          <div>
+            <p className="text-xs text-[#707070]">Metode Pembayaran</p>
+            <p className="font-display text-lg font-semibold text-[#1F1F1F] mt-0.5">
+              {METHOD_LABELS[order.paymentMethod]}
+            </p>
+          </div>
+
           {order.paymentMethod === 'qris' ? (
             <div className="text-center space-y-3 py-2">
               <QrisGraphic code={order.paymentCode} />
-              <p className="text-xs text-[#4B4B4B]">
+              <p className="text-xs text-[#4B4B4B] max-w-xs mx-auto leading-relaxed">
                 Pindai QRIS di atas melalui aplikasi m-banking, GoPay, OVO, DANA, atau ShopeePay Anda.
               </p>
             </div>
           ) : (
-            <div className="p-4 rounded-xl border border-[#E1E1E1] space-y-2">
+            <div className="p-5 rounded-xl bg-white space-y-2.5">
               <p className="text-xs text-[#707070]">Nomor Virtual Account / Kode Pembayaran</p>
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-lg font-bold tracking-wider text-[#1F1F1F] tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="font-mono text-xl font-bold tracking-wider text-[#1F1F1F] tabular-nums">
                   {order.paymentCode}
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleCopy(order.paymentCode, 'Kode pembayaran')}
-                  className="min-h-[44px] px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-black cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-black cursor-pointer"
                 >
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Salin Kode</span>
                 </button>
               </div>
               <p className="text-xs text-[#707070]">
-                Berlaku hingga {formatDateIndo(order.expiresAt, true)} WIB. Status akan berpindah otomatis begitu pembayaran diterima.
+                Berlaku hingga {formatDateIndo(order.expiresAt, true)} WIB. Status berpindah otomatis setelah pembayaran diterima.
               </p>
             </div>
           )}
 
-          {/* Sandbox Confirmation Controls for Midtrans Testing */}
-          <div className="pt-4 border-t border-[#E1E1E1] space-y-3">
-            <p className="text-xs font-medium text-[#403F3F]">
-              Mode Sandbox Pembayaran (Simulasi Webhook Midtrans):
-            </p>
-            <div className="flex flex-wrap gap-2">
+          {/* Subtle, tucked-away Dev Sandbox Simulation Controls */}
+          <details className="pt-3 border-t border-[#EEEEEE] text-xs text-[#707070]">
+            <summary className="min-h-[44px] flex items-center cursor-pointer select-none font-medium hover:text-[#1F1F1F]">
+              Simulasi Pembayaran (Mode Sandbox)
+            </summary>
+            <div className="pt-2 flex flex-wrap gap-2">
               <Button
                 variant="primary"
                 size="sm"
                 loading={actionLoading}
                 onClick={() => void runSandboxAction('settle')}
               >
-                Konfirmasi Pembayaran Berhasil
+                Simulasi Berhasil
               </Button>
               <Button
                 variant="secondary"
@@ -560,49 +603,53 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
                 Simulasi Gagal
               </Button>
             </div>
-          </div>
+          </details>
         </div>
 
-        {/* Side Info */}
-        <aside className="md:col-span-5 p-5 rounded-2xl bg-[#F5F5F5] border border-[#E1E1E1] space-y-4 text-sm">
+        {/* Clean Borderless Side Info */}
+        <aside className="md:col-span-5 space-y-5 text-sm md:pt-2">
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-[#1F1F1F]" aria-hidden="true" />
             <p className="text-xs text-[#4B4B4B] leading-relaxed">
               Stok barang Anda telah diamankan sementara selama batas waktu pembayaran berlangsung.
             </p>
           </div>
-          <div className="border-t border-[#E1E1E1] pt-3 space-y-1.5">
-            <p className="text-xs font-semibold text-[#1F1F1F]">Alamat Tujuan</p>
+
+          <div className="border-t border-[#EEEEEE] pt-4 space-y-1.5">
+            <p className="text-xs font-semibold text-[#1F1F1F]">Tujuan Pengiriman</p>
             <p className="text-xs text-[#4B4B4B]">
               {order.customerName} ({order.customerPhone})
             </p>
-            <p className="text-xs text-[#4B4B4B]">
+            <p className="text-xs text-[#4B4B4B] leading-relaxed">
               {order.shippingAddress.streetAddress}, {order.shippingAddress.areaLabel}
             </p>
             <p className="text-xs text-[#707070]">
               {order.courier} {order.service} · {order.estimatedArrival}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void fetchOrderStatus()}
-            className="w-full min-h-[44px] rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 hover:bg-[#EEEEEE] cursor-pointer"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Periksa Status Pembayaran</span>
-          </button>
-          <p className="text-[11px] text-[#707070]">
-            Butuh ganti metode sebelum bayar?{' '}
+
+          <div className="pt-2 space-y-3">
             <button
               type="button"
-              onClick={() =>
-                void runSandboxAction('recreate', order.paymentMethod === 'qris' ? 'va_bca' : 'qris')
-              }
-              className="underline text-[#1F1F1F] cursor-pointer"
+              onClick={() => void fetchOrderStatus()}
+              className="w-full min-h-[44px] rounded-full border border-[#D9D9D9] bg-white text-xs font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 hover:border-[#1F1F1F] hover:bg-[#F5F5F5] transition-colors cursor-pointer"
             >
-              Beralih ke {order.paymentMethod === 'qris' ? 'Virtual Account BCA' : 'QRIS'}
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Periksa Status Pembayaran</span>
             </button>
-          </p>
+            <p className="text-xs text-[#707070]">
+              Butuh ganti metode sebelum bayar?{' '}
+              <button
+                type="button"
+                onClick={() =>
+                  void runSandboxAction('recreate', order.paymentMethod === 'qris' ? 'va_bca' : 'qris')
+                }
+                className="underline font-medium text-[#1F1F1F] cursor-pointer"
+              >
+                Beralih ke {order.paymentMethod === 'qris' ? 'Virtual Account BCA' : 'QRIS'}
+              </button>
+            </p>
+          </div>
         </aside>
       </div>
     </div>

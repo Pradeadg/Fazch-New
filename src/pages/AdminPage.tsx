@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Lock } from 'lucide-react';
-import { Link } from '../context/RouterContext';
+import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import type { AnalyticsPeriod, Banner, Bundle, LookbookItem, OrderStatus, Product } from '../types/fazch';
 import { Button, PasswordInput, Skeleton } from '../components/ui/Primitives';
@@ -16,8 +16,30 @@ import { AdminCustomers } from '../components/admin/AdminCustomers';
 import { AdminBanners, AdminBlog, AdminCategories } from '../components/admin/AdminContent';
 import { AdminSettings } from '../components/admin/AdminSettings';
 
+const VALID_ADMIN_VIEWS: AdminView[] = [
+  'overview',
+  'orders',
+  'products',
+  'bundles',
+  'categories',
+  'customers',
+  'banners',
+  'lookbooks',
+  'blog',
+  'settings',
+];
+
+function parseAdminView(raw: string | null): AdminView {
+  if (raw && VALID_ADMIN_VIEWS.includes(raw as AdminView)) {
+    return raw as AdminView;
+  }
+  return 'overview';
+}
+
 export function AdminPage() {
   const { refreshBootstrap, showToast } = useStore();
+  const { searchParams, setQueryParams } = useRouter();
+
   // Keep admin token strictly in React memory (never localStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
@@ -25,15 +47,46 @@ export function AdminPage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
 
-  const [activeView, setActiveView] = useState<AdminView>('overview');
+  const [activeView, setActiveViewState] = useState<AdminView>(() =>
+    parseAdminView(searchParams.get('tab'))
+  );
   const [period, setPeriod] = useState<AnalyticsPeriod>('30d');
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
   const [loadingData, setLoadingData] = useState(false);
 
   // Cross-view drilldowns
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedOrderId, setSelectedOrderIdState] = useState<string | null>(() =>
+    searchParams.get('order')
+  );
   const [productEditorOpen, setProductEditorOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+
+  const tabParam = searchParams.get('tab');
+  const orderParam = searchParams.get('order');
+
+  useEffect(() => {
+    setActiveViewState(parseAdminView(tabParam));
+  }, [tabParam]);
+
+  useEffect(() => {
+    setSelectedOrderIdState(orderParam);
+  }, [orderParam]);
+
+  const setActiveView = useCallback(
+    (view: AdminView) => {
+      setActiveViewState(view);
+      setQueryParams({ tab: view, ...(view !== 'orders' ? { order: null } : {}) }, true);
+    },
+    [setQueryParams]
+  );
+
+  const setSelectedOrderId = useCallback(
+    (orderId: string | null) => {
+      setSelectedOrderIdState(orderId);
+      setQueryParams({ order: orderId }, true);
+    },
+    [setQueryParams]
+  );
 
   useEffect(() => {
     fetch('/api/admin/status')
@@ -79,15 +132,15 @@ export function AdminPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setAuthError(data.message || 'Gagal autentikasi admin.');
+        setAuthError(data.message || 'Kata sandi tidak cocok. Silakan coba lagi.');
         return;
       }
       setAdminToken(data.token);
       setNeedsSetup(false);
       setPasswordInput('');
-      showToast('Masuk ke Panel Admin FAZCH.', 'success');
+      showToast('Selamat datang di Pengelola Toko FAZCH.', 'success');
     } catch {
-      setAuthError('Koneksi bermasalah. Coba lagi.');
+      setAuthError('Koneksi bermasalah. Periksa internet Anda lalu coba lagi.');
     } finally {
       setAuthLoading(false);
     }
@@ -111,7 +164,7 @@ export function AdminPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(data.message || 'Operasi gagal diproses.', 'error');
+        showToast(data.message || 'Perubahan belum dapat disimpan. Silakan coba lagi.', 'error');
         return false;
       }
       if (successMsg) showToast(successMsg, 'success');
@@ -127,18 +180,18 @@ export function AdminPage() {
   if (!adminToken) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12 bg-[#F5F5F5]">
-        <div className="w-full max-w-md space-y-5">
+        <div className="w-full max-w-md space-y-6">
           <div className="text-center space-y-2">
             <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#1F1F1F] text-[#FAFAFA] font-display text-base font-bold tracking-wider">
               FZ
             </span>
             <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
-              {needsSetup ? 'Konfigurasi Awal Admin FAZCH' : 'Admin Studio FAZCH'}
+              {needsSetup ? 'Buat Kata Sandi Admin' : 'Masuk ke Pengelola Toko'}
             </h1>
-            <p className="text-xs sm:text-sm text-[#707070]">
+            <p className="text-sm text-[#707070] max-w-sm mx-auto">
               {needsSetup
-                ? 'Buat kata sandi admin pertama kali (min. 8 karakter). Disimpan ter-hash di server.'
-                : 'Masukkan kata sandi admin (dikelola via env server atau kredensial ter-hash).'}
+                ? 'Atur kata sandi pertama kali (minimal 8 karakter) untuk mengakses dasbor toko FAZCH.'
+                : 'Kelola pesanan, katalog produk, dan tampilan toko FAZCH dari satu tempat.'}
             </p>
           </div>
 
@@ -146,23 +199,25 @@ export function AdminPage() {
             onSubmit={handleAdminAuth}
             className="p-6 rounded-2xl border border-[#E1E1E1] bg-white space-y-4 fazch-media-shadow"
           >
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#707070]">
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Autentikasi Aman Server-Side</span>
-            </div>
             <div>
-              <label htmlFor="admin-pass" className="block text-sm font-medium text-[#1F1F1F] mb-1.5">
-                {needsSetup ? 'Kata Sandi Admin Baru' : 'Kata Sandi Admin'}
+              <label
+                htmlFor="admin-pass"
+                className="flex items-center gap-2 text-sm font-medium text-[#1F1F1F] mb-1.5"
+              >
+                <Lock className="h-3.5 w-3.5 text-[#707070]" aria-hidden="true" />
+                <span>{needsSetup ? 'Kata Sandi Baru' : 'Kata Sandi Admin'}</span>
               </label>
               <PasswordInput
                 id="admin-pass"
+                name="adminPassword"
+                autoComplete={needsSetup ? 'new-password' : 'current-password'}
                 required
                 minLength={needsSetup ? 8 : 1}
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="Minimal 8 karakter"
+                placeholder="Minimal 8 karakter…"
                 toggleLabel="kata sandi admin"
-                inputClassName="w-full h-11 pl-3.5 pr-12 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                inputClassName="w-full h-11 pl-3.5 pr-12 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F] placeholder:text-[#595959]"
               />
             </div>
             {authError && (
@@ -177,7 +232,7 @@ export function AdminPage() {
               loading={authLoading}
               disabled={needsSetup === null}
             >
-              {needsSetup ? 'Simpan & Masuk ke Admin' : 'Masuk Panel Admin'}
+              {needsSetup ? 'Simpan & Masuk' : 'Masuk'}
             </Button>
           </form>
 
@@ -187,7 +242,7 @@ export function AdminPage() {
               className="inline-flex items-center gap-1.5 text-xs font-medium text-[#403F3F] hover:text-[#1F1F1F] hover:underline"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Kembali ke Storefront FAZCH</span>
+              <span>Kembali ke Beranda Toko</span>
             </Link>
           </div>
         </div>
@@ -198,15 +253,16 @@ export function AdminPage() {
   return (
     <AdminShell
       activeView={activeView}
-      onSelectView={(v) => setActiveView(v)}
+      onSelectView={setActiveView}
       onQuickCreateProduct={() => {
         setActiveView('products');
         setEditingProduct(null);
         setProductEditorOpen(true);
       }}
       onInspectOrder={(orderId) => {
-        setSelectedOrderId(orderId);
-        setActiveView('orders');
+        setActiveViewState('orders');
+        setSelectedOrderIdState(orderId);
+        setQueryParams({ tab: 'orders', order: orderId }, true);
       }}
       onLogout={() => {
         setAdminToken(null);
@@ -216,7 +272,7 @@ export function AdminPage() {
     >
       {loadingData && !overview ? (
         <div className="space-y-4">
-          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-24 w-full" />
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-28 w-full" />
@@ -247,7 +303,7 @@ export function AdminPage() {
                     `/api/admin/orders/${orderId}`,
                     'PATCH',
                     payload,
-                    'Status pesanan & Track History diperbarui.'
+                    'Status pesanan dan riwayat pengiriman diperbarui.'
                   )
                 }
               />
@@ -288,20 +344,20 @@ export function AdminPage() {
                     'Produk dihapus dari katalog.'
                   );
                 }}
-                onQuickStockSave={async (productId, variantStocks) => {
-                  await handleApiAction(
+                onQuickStockSave={async (productId, variantStocks) =>
+                  handleApiAction(
                     `/api/admin/products/${productId}`,
                     'PATCH',
                     { variantStocks },
-                    'Stok varian diperbarui.'
-                  );
-                }}
+                    'Stok produk diperbarui.'
+                  )
+                }
                 onToggleActive={async (product) => {
                   await handleApiAction(
                     `/api/admin/products/${product.id}`,
                     'PATCH',
                     { isActive: !product.isActive },
-                    product.isActive ? 'Produk dipindahkan ke Draft.' : 'Produk diaktifkan di toko.'
+                    product.isActive ? 'Produk disimpan sebagai draf.' : 'Produk ditampilkan di toko.'
                   );
                 }}
               />
@@ -317,7 +373,7 @@ export function AdminPage() {
                     existingId ? `/api/admin/bundles/${existingId}` : '/api/admin/bundles',
                     existingId ? 'PATCH' : 'POST',
                     payload,
-                    existingId ? 'Bundle diperbarui.' : 'Bundle baru disimpan.'
+                    existingId ? 'Paket hemat diperbarui.' : 'Paket hemat baru disimpan.'
                   )
                 }
                 onDeleteBundle={async (id) => {
@@ -325,7 +381,7 @@ export function AdminPage() {
                     `/api/admin/bundles/${id}`,
                     'DELETE',
                     undefined,
-                    'Bundle dihapus.'
+                    'Paket hemat dihapus.'
                   );
                 }}
                 onToggleBundle={async (b: Bundle) => {
@@ -333,7 +389,7 @@ export function AdminPage() {
                     `/api/admin/bundles/${b.id}`,
                     'PATCH',
                     { isActive: !b.isActive },
-                    b.isActive ? 'Bundle dinonaktifkan.' : 'Bundle diaktifkan.'
+                    b.isActive ? 'Paket hemat disembunyikan.' : 'Paket hemat diaktifkan.'
                   );
                 }}
               />
@@ -366,8 +422,9 @@ export function AdminPage() {
               <AdminCustomers
                 customers={overview.customers}
                 onInspectOrder={(orderId) => {
-                  setSelectedOrderId(orderId);
-                  setActiveView('orders');
+                  setActiveViewState('orders');
+                  setSelectedOrderIdState(orderId);
+                  setQueryParams({ tab: 'orders', order: orderId }, true);
                 }}
               />
             )}
@@ -382,7 +439,7 @@ export function AdminPage() {
                     existingId ? `/api/admin/banners/${existingId}` : '/api/admin/banners',
                     existingId ? 'PATCH' : 'POST',
                     payload,
-                    existingId ? 'Slot banner diperbarui.' : 'Banner baru disimpan.'
+                    existingId ? 'Banner diperbarui.' : 'Banner baru disimpan.'
                   )
                 }
                 onDeleteBanner={async (id) => {
@@ -414,7 +471,7 @@ export function AdminPage() {
                     existingId ? `/api/admin/lookbooks/${existingId}` : '/api/admin/lookbooks',
                     existingId ? 'PATCH' : 'POST',
                     payload,
-                    existingId ? 'Lookbook diperbarui.' : 'Lookbook baru disimpan.'
+                    existingId ? 'Inspirasi gaya diperbarui.' : 'Inspirasi gaya baru disimpan.'
                   )
                 }
                 onDeleteLookbook={async (id) => {
@@ -422,7 +479,7 @@ export function AdminPage() {
                     `/api/admin/lookbooks/${id}`,
                     'DELETE',
                     undefined,
-                    'Item lookbook dihapus.'
+                    'Inspirasi gaya dihapus.'
                   );
                 }}
                 onToggleLookbook={async (item: LookbookItem) => {
@@ -430,7 +487,7 @@ export function AdminPage() {
                     `/api/admin/lookbooks/${item.id}`,
                     'PATCH',
                     { isActive: !item.isActive },
-                    item.isActive ? 'Lookbook dinonaktifkan.' : 'Lookbook diaktifkan.'
+                    item.isActive ? 'Inspirasi gaya disembunyikan.' : 'Inspirasi gaya ditampilkan.'
                   );
                 }}
               />
@@ -445,7 +502,7 @@ export function AdminPage() {
                     existingId ? `/api/admin/posts/${existingId}` : '/api/admin/posts',
                     existingId ? 'PATCH' : 'POST',
                     payload,
-                    existingId ? 'Artikel diperbarui.' : 'Artikel disimpan.'
+                    existingId ? 'Artikel diperbarui.' : 'Artikel diterbitkan.'
                   )
                 }
                 onDeletePost={async (id) => {
@@ -494,7 +551,7 @@ export function AdminPage() {
                     `/api/admin/users/${userId}/role`,
                     'PATCH',
                     { role },
-                    `Role pengguna diubah menjadi ${role}.`
+                    `Peran akun diubah menjadi ${role === 'admin' ? 'Admin' : 'Pelanggan'}.`
                   );
                 }}
               />

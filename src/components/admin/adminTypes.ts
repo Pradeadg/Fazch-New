@@ -86,6 +86,13 @@ export function formatPeriodLabel(period: AnalyticsPeriod): string {
   return '30 Hari Terakhir';
 }
 
+export function getAspectFrameClass(aspect: '16:9' | '5:7' | '4:3' | '1:1'): string {
+  if (aspect === '16:9') return 'aspect-video';
+  if (aspect === '5:7') return 'aspect-[5/7]';
+  if (aspect === '1:1') return 'aspect-square';
+  return 'aspect-[4/3]';
+}
+
 export async function uploadAdminMedia(
   file: File,
   adminToken: string,

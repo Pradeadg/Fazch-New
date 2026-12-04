@@ -386,37 +386,74 @@ export function EmptyState({
 export function Accordion({
   items,
   defaultOpenIndex = 0,
+  variant = 'default',
 }: {
   items: Array<{ id: string; title: string; content: React.ReactNode }>;
   defaultOpenIndex?: number | null;
+  variant?: 'default' | 'cards';
 }) {
   const [openIndex, setOpenIndex] = useState<number | null>(defaultOpenIndex);
 
   return (
-    <div className="divide-y divide-[#E1E1E1] border-y border-[#E1E1E1]">
+    <div
+      className={
+        variant === 'cards'
+          ? 'space-y-3'
+          : 'divide-y divide-[#E1E1E1] border-y border-[#E1E1E1]'
+      }
+    >
       {items.map((item, idx) => {
         const isOpen = openIndex === idx;
+        const btnId = `accordion-btn-${item.id}`;
+        const panelId = `accordion-panel-${item.id}`;
+        const isCard = variant === 'cards';
         return (
-          <div key={item.id}>
+          <div
+            key={item.id}
+            className={
+              isCard
+                ? `rounded-2xl bg-white border transition-colors ${
+                    isOpen ? 'border-[#1F1F1F]' : 'border-[#E1E1E1] hover:border-[#8E8E8E]'
+                  }`
+                : undefined
+            }
+          >
             <button
+              id={btnId}
               type="button"
               aria-expanded={isOpen}
+              aria-controls={panelId}
               onClick={() => setOpenIndex(isOpen ? null : idx)}
-              className="w-full min-h-[56px] py-4 px-2 flex items-center justify-between gap-4 text-left text-[#1F1F1F] hover:bg-[#F5F5F5]/70 transition-colors cursor-pointer"
+              className={`w-full min-h-[56px] flex items-center justify-between gap-4 text-left text-[#1F1F1F] transition-colors cursor-pointer ${
+                isCard ? 'py-4 px-5 sm:px-6' : 'py-4 px-2 hover:bg-[#F5F5F5]/70'
+              }`}
             >
               <span className="font-display font-semibold text-base sm:text-[17px] text-[#1F1F1F]">
                 {item.title}
               </span>
-              <ChevronDown
-                className={`h-5 w-5 shrink-0 text-[#403F3F] transition-transform duration-200 ${
-                  isOpen ? 'rotate-180' : ''
-                }`}
-                aria-hidden="true"
-              />
+              <span
+                className={
+                  isCard
+                    ? `h-8 w-8 rounded-full inline-flex items-center justify-center shrink-0 transition-colors ${
+                        isOpen ? 'bg-[#1F1F1F] text-[#FAFAFA]' : 'bg-[#F5F5F5] text-[#403F3F]'
+                      }`
+                    : 'shrink-0'
+                }
+              >
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform duration-200 ${
+                    isOpen ? 'rotate-180' : ''
+                  } ${isCard ? '' : 'h-5 w-5 text-[#403F3F]'}`}
+                  aria-hidden="true"
+                />
+              </span>
             </button>
             <AnimatePresence initial={false}>
               {isOpen && (
                 <motion.div
+                  id={panelId}
+                  role="region"
+                  aria-labelledby={btnId}
                   key="content"
                   initial={{ height: 0, opacity: 0 }}
                   animate={{
@@ -431,7 +468,11 @@ export function Accordion({
                   }}
                   className="overflow-hidden"
                 >
-                  <div className="px-2 pb-5 pt-1 text-[15px] leading-relaxed text-[#4B4B4B] max-w-[65ch]">
+                  <div
+                    className={`pb-5 text-[15px] leading-relaxed text-[#4B4B4B] max-w-[65ch] ${
+                      isCard ? 'px-5 sm:px-6 pt-0' : 'px-2 pt-1'
+                    }`}
+                  >
                     {item.content}
                   </div>
                 </motion.div>

@@ -191,51 +191,54 @@ export function AboutPage() {
         </section>
       )}
 
-      {/* 4. Editorial FAQ Split: Left Portrait + Right Animated FAQ Accordion (R17.3) */}
+      {/* 4. Editorial FAQ Split: Distinct #F5F5F5 surface separating cleanly from white Material section */}
       <section
         id="faq"
         aria-labelledby="heading-faq"
-        className="scroll-mt-28 max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 md:py-24"
+        className="scroll-mt-28 bg-[#F5F5F5] border-b border-[#E1E1E1]"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-          <div className="lg:col-span-5 space-y-5">
-            <div className="aspect-[4/5] sm:aspect-[4/3] lg:aspect-[4/5] rounded-2xl overflow-hidden bg-[#F5F5F5]">
-              <SafeImage
-                src={ABOUT_FAQ_IMG}
-                alt="Tanya Jawab Seputar Busana Muslim FAZCH"
-                className="h-full w-full object-cover object-top"
-              />
-            </div>
-            <p className="text-sm text-[#707070] leading-relaxed">
-              Masih ada pertanyaan soal bahan atau ukuran?{' '}
-              <Link to="/kontak" className="font-semibold text-[#1F1F1F] underline underline-offset-4 hover:opacity-75">
-                Hubungi tim kami
-              </Link>
-              .
-            </p>
-          </div>
-
-          <div className="lg:col-span-7 space-y-6">
-            <div className="space-y-2">
-              <h2
-                id="heading-faq"
-                className="font-display text-3xl sm:text-4xl tracking-[-0.02em] font-semibold text-[#1F1F1F]"
-              >
-                Pertanyaan yang Sering Diajukan
-              </h2>
-              <p className="text-sm text-[#707070]">
-                Informasi seputar kain, panduan ukuran, pengiriman, dan kebijakan tukar.
+        <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 md:py-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+            <div className="lg:col-span-5 space-y-5">
+              <div className="aspect-[4/5] sm:aspect-[4/3] lg:aspect-[4/5] rounded-2xl overflow-hidden bg-white">
+                <SafeImage
+                  src={ABOUT_FAQ_IMG}
+                  alt="Tanya Jawab Seputar Busana Muslim FAZCH"
+                  className="h-full w-full object-cover object-top"
+                />
+              </div>
+              <p className="text-sm text-[#4B4B4B] leading-relaxed">
+                Masih ada pertanyaan soal bahan atau ukuran?{' '}
+                <Link to="/kontak" className="font-semibold text-[#1F1F1F] underline underline-offset-4 hover:opacity-75">
+                  Hubungi tim kami
+                </Link>
+                .
               </p>
             </div>
 
-            <Accordion
-              defaultOpenIndex={0}
-              items={faqs.map((f) => ({
-                id: f.id,
-                title: f.question,
-                content: <p>{f.answer}</p>,
-              }))}
-            />
+            <div className="lg:col-span-7 space-y-6">
+              <div className="space-y-2">
+                <h2
+                  id="heading-faq"
+                  className="font-display text-3xl sm:text-4xl tracking-[-0.02em] font-semibold text-[#1F1F1F]"
+                >
+                  Pertanyaan yang Sering Diajukan
+                </h2>
+                <p className="text-sm text-[#4B4B4B]">
+                  Klik topik di bawah untuk melihat detail kain, panduan ukuran, pengiriman, dan kebijakan tukar.
+                </p>
+              </div>
+
+              <Accordion
+                variant="cards"
+                defaultOpenIndex={0}
+                items={faqs.map((f) => ({
+                  id: f.id,
+                  title: f.question,
+                  content: <p>{f.answer}</p>,
+                }))}
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -245,107 +248,238 @@ export function AboutPage() {
   );
 }
 
+const CONTACT_TOPICS = [
+  'Konsultasi Ukuran & Bahan',
+  'Status & Pelacakan Pesanan',
+  'Pesanan Seragam / Keluarga',
+  'Pertanyaan Lainnya',
+];
+
 export function ContactPage() {
-  const { settings } = useStore();
+  const { settings, showToast } = useStore();
+  const [senderName, setSenderName] = useState('');
+  const [topic, setTopic] = useState(CONTACT_TOPICS[0]);
+  const [message, setMessage] = useState('');
+  const [formErrors, setFormErrors] = useState<{ name?: string; message?: string }>({});
+  const [lastWaUrl, setLastWaUrl] = useState<string | null>(null);
+
+  const mapHref =
+    settings.contactMapUrl ||
+    `https://maps.google.com/?q=${encodeURIComponent(settings.contactAddress || 'Bandung')}`;
+
+  const handleQuickWhatsappSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = senderName.trim();
+    const cleanMessage = message.trim();
+    const nextErr: { name?: string; message?: string } = {};
+    if (cleanName.length < 2) nextErr.name = 'Masukkan nama Anda (minimal 2 karakter).';
+    if (cleanMessage.length < 5) nextErr.message = 'Tulis pesan minimal 5 karakter.';
+    if (nextErr.name || nextErr.message) {
+      setFormErrors(nextErr);
+      return;
+    }
+
+    setFormErrors({});
+    const text = `Halo FAZCH, saya ${cleanName}.\nTopik: ${topic}\n\n${cleanMessage}`;
+    const url = `https://wa.me/${settings.contactWhatsapp}?text=${encodeURIComponent(text)}`;
+    setLastWaUrl(url);
+    showToast('Membuka WhatsApp dengan pesan Anda…', 'success');
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
 
   return (
     <div>
-      {/* Figma Split Contact Layout: Left Info + Pill Button, Right Map */}
-      <section className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-16">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-12 items-center">
-          <div className="md:col-span-6 space-y-6">
-            <div>
-              <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1F1F1F] leading-tight text-balance">
-                Hubungi Kami Kapan Saja, Kami Siap Membantu
+      <section className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+          {/* Left: Labeled Studio Contact Grid + Location Card */}
+          <div className="lg:col-span-5 space-y-8">
+            <div className="space-y-3">
+              <h1 className="font-display text-3xl sm:text-4xl lg:text-[44px] lg:leading-[50px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance">
+                Hubungi Studio FAZCH
               </h1>
+              <p className="text-sm sm:text-[15px] text-[#4B4B4B] leading-relaxed max-w-[44ch] text-pretty">
+                Konsultasi ukuran ayah dan anak, ketersediaan stok, atau bantuan pesanan langsung bersama tim kami di Bandung.
+              </p>
             </div>
 
-            <ul className="space-y-4 text-sm text-[#4B4B4B]">
-              <li className="flex items-start gap-3">
-                <Phone className="h-4 w-4 text-[#1F1F1F] mt-0.5 shrink-0" aria-hidden="true" />
-                <a
-                  href={`https://wa.me/${settings.contactWhatsapp}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-medium text-[#1F1F1F] hover:underline tabular-nums"
-                >
-                  +{settings.contactWhatsapp}
-                </a>
-              </li>
-              <li className="flex items-start gap-3">
-                <Mail className="h-4 w-4 text-[#1F1F1F] mt-0.5 shrink-0" aria-hidden="true" />
-                <a
-                  href={`mailto:${settings.contactEmail}`}
-                  className="hover:text-[#1F1F1F] hover:underline"
-                >
-                  {settings.contactEmail}
-                </a>
-              </li>
-              <li className="flex items-start gap-3">
-                <MapPin className="h-4 w-4 text-[#1F1F1F] mt-0.5 shrink-0" aria-hidden="true" />
-                <span className="leading-relaxed">{settings.contactAddress}</span>
-              </li>
-              <li className="flex items-start gap-3">
-                <Clock className="h-4 w-4 text-[#1F1F1F] mt-0.5 shrink-0" aria-hidden="true" />
-                <span>{settings.contactHours}</span>
-              </li>
-            </ul>
+            <dl className="divide-y divide-[#EEEEEE] border-y border-[#EEEEEE] text-sm">
+              <div className="py-4 flex items-start gap-3.5">
+                <Phone className="h-4 w-4 text-[#1F1F1F] mt-1 shrink-0" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <dt className="text-xs font-medium text-[#707070]">WhatsApp Resmi</dt>
+                  <dd className="mt-0.5">
+                    <a
+                      href={`https://wa.me/${settings.contactWhatsapp}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-semibold text-[#1F1F1F] hover:underline tabular-nums"
+                    >
+                      +{settings.contactWhatsapp}
+                    </a>
+                  </dd>
+                </div>
+              </div>
 
-            <div className="pt-1">
+              <div className="py-4 flex items-start gap-3.5">
+                <Mail className="h-4 w-4 text-[#1F1F1F] mt-1 shrink-0" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <dt className="text-xs font-medium text-[#707070]">Email Layanan</dt>
+                  <dd className="mt-0.5">
+                    <a
+                      href={`mailto:${settings.contactEmail}`}
+                      className="font-medium text-[#1F1F1F] hover:underline break-all"
+                    >
+                      {settings.contactEmail}
+                    </a>
+                  </dd>
+                </div>
+              </div>
+
+              <div className="py-4 flex items-start gap-3.5">
+                <Clock className="h-4 w-4 text-[#1F1F1F] mt-1 shrink-0" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <dt className="text-xs font-medium text-[#707070]">Jam Operasional</dt>
+                  <dd className="mt-0.5 font-medium text-[#1F1F1F]">{settings.contactHours}</dd>
+                </div>
+              </div>
+
+              <div className="py-4 flex items-start gap-3.5">
+                <MapPin className="h-4 w-4 text-[#1F1F1F] mt-1 shrink-0" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <dt className="text-xs font-medium text-[#707070]">Studio &amp; Pengiriman</dt>
+                  <dd className="mt-0.5 text-[#1F1F1F] leading-relaxed">{settings.contactAddress}</dd>
+                </div>
+              </div>
+            </dl>
+
+            <div className="rounded-2xl bg-[#F5F5F5] p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="font-display text-base font-semibold text-[#1F1F1F]">
+                  FAZCH Studio Bandung
+                </p>
+                <p className="text-xs text-[#707070] mt-0.5">Bandung Wetan · Jawa Barat</p>
+              </div>
               <a
-                href={`https://wa.me/${settings.contactWhatsapp}`}
+                href={mapHref}
                 target="_blank"
                 rel="noreferrer"
-                className="group min-h-[46px] px-7 rounded-full border-[1.5px] border-[#1F1F1F] text-xs font-semibold tracking-[0.02em] text-[#1F1F1F] hover:bg-[#1F1F1F] hover:text-[#FAFAFA] active:scale-[0.98] inline-flex items-center gap-2 transition-[color,background-color,transform] duration-150"
+                className="min-h-[44px] px-5 rounded-full bg-white border border-[#E1E1E1] hover:border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] inline-flex items-center gap-2 transition-colors"
               >
-                <span>Hubungi Sekarang</span>
-                <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                <span>Buka Google Maps</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             </div>
           </div>
 
-          <div className="md:col-span-6">
-            <div className="rounded-2xl border border-[#E1E1E1] overflow-hidden bg-[#F5F5F5]">
-              <svg
-                viewBox="0 0 480 300"
-                preserveAspectRatio="xMidYMid slice"
-                className="w-full h-64 sm:h-72 bg-[#F7F9FB] block"
-                role="img"
-                aria-label="Peta lokasi Studio FAZCH Bandung Wetan"
-              >
-                <rect width="480" height="300" fill="#F7F9FB" />
-                <path
-                  d="M0 50 H480 M0 115 H480 M0 190 H480 M0 250 H480 M85 0 V300 M180 0 V300 M265 0 V300 M370 0 V300"
-                  stroke="#E5E9EF"
-                  strokeWidth="2"
-                />
-                <path d="M0 145 L480 130" stroke="#D5DCE4" strokeWidth="8" />
-                <path d="M240 0 L252 300" stroke="#D5DCE4" strokeWidth="7" />
-                <circle cx="246" cy="138" r="26" fill="#1F1F1F" fillOpacity="0.1" />
-                <circle cx="246" cy="138" r="9" fill="#1F1F1F" />
-                <circle cx="246" cy="138" r="3.5" fill="#FFFFFF" />
-                <rect x="262" y="114" width="168" height="44" rx="10" fill="#FFFFFF" stroke="#E1E1E1" />
-                <text x="274" y="133" fill="#1F1F1F" fontSize="12" fontWeight="600" fontFamily="sans-serif">
-                  FAZCH Studio Bandung
-                </text>
-                <text x="274" y="148" fill="#707070" fontSize="10" fontFamily="sans-serif">
-                  Jl. Cisangkuy No. 48 · 40114
-                </text>
-              </svg>
-              <div className="px-5 py-3.5 bg-white border-t border-[#E1E1E1] flex items-center justify-between gap-3">
-                <span className="text-xs text-[#707070]">Bandung Wetan, Kota Bandung</span>
-                <a
-                  href={
-                    settings.contactMapUrl ||
-                    `https://maps.google.com/?q=${encodeURIComponent(settings.contactAddress || 'Bandung')}`
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs font-semibold text-[#1F1F1F] underline hover:opacity-80"
-                >
-                  Buka Google Maps →
-                </a>
+          {/* Right: Quick WhatsApp Message Form */}
+          <div className="lg:col-span-7">
+            <div className="rounded-2xl bg-[#FAFAFA] p-6 sm:p-8 lg:p-10 space-y-6">
+              <div className="space-y-1.5">
+                <h2 className="font-display text-2xl font-semibold text-[#1F1F1F]">
+                  Kirim Pesan Cepat ke WhatsApp
+                </h2>
+                <p className="text-sm text-[#707070]">
+                  Isi pertanyaan singkat di bawah, lalu lanjutkan obrolan langsung di WhatsApp tim kami.
+                </p>
               </div>
+
+              <form onSubmit={handleQuickWhatsappSubmit} noValidate className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="contact-name" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
+                      Nama Lengkap
+                    </label>
+                    <input
+                      id="contact-name"
+                      name="name"
+                      type="text"
+                      autoComplete="name"
+                      value={senderName}
+                      onChange={(e) => {
+                        setSenderName(e.target.value);
+                        if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: undefined }));
+                      }}
+                      aria-invalid={Boolean(formErrors.name)}
+                      aria-describedby={formErrors.name ? 'contact-name-err' : undefined}
+                      placeholder="Contoh: Ahmad Fauzi…"
+                      className={`w-full h-11 px-4 rounded-xl bg-white text-sm text-[#1F1F1F] placeholder:text-[#707070] border transition-colors ${
+                        formErrors.name
+                          ? 'border-[#C62828]'
+                          : 'border-[#D9D9D9] focus:border-[#1F1F1F]'
+                      }`}
+                    />
+                    {formErrors.name && (
+                      <p id="contact-name-err" role="alert" className="mt-1.5 text-xs text-[#C62828]">
+                        {formErrors.name}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="contact-topic" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
+                      Topik Pertanyaan
+                    </label>
+                    <select
+                      id="contact-topic"
+                      name="topic"
+                      value={topic}
+                      onChange={(e) => setTopic(e.target.value)}
+                      className="w-full h-11 px-4 rounded-xl bg-white border border-[#D9D9D9] focus:border-[#1F1F1F] text-sm text-[#1F1F1F]"
+                    >
+                      {CONTACT_TOPICS.map((t) => (
+                        <option key={t} value={t} className="bg-white text-[#1F1F1F]">
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="contact-message" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
+                    Pesan Anda
+                  </label>
+                  <textarea
+                    id="contact-message"
+                    name="message"
+                    rows={4}
+                    value={message}
+                    onChange={(e) => {
+                      setMessage(e.target.value);
+                      if (formErrors.message) setFormErrors((prev) => ({ ...prev, message: undefined }));
+                    }}
+                    aria-invalid={Boolean(formErrors.message)}
+                    aria-describedby={formErrors.message ? 'contact-message-err' : undefined}
+                    placeholder="Tuliskan nama produk, ukuran yang ditanyakan, atau nomor pesanan…"
+                    className={`w-full px-4 py-3 rounded-xl bg-white text-sm text-[#1F1F1F] placeholder:text-[#707070] border transition-colors ${
+                      formErrors.message
+                        ? 'border-[#C62828]'
+                        : 'border-[#D9D9D9] focus:border-[#1F1F1F]'
+                    }`}
+                  />
+                  {formErrors.message && (
+                    <p id="contact-message-err" role="alert" className="mt-1.5 text-xs text-[#C62828]">
+                      {formErrors.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="pt-1 flex flex-wrap items-center gap-4">
+                  <Button type="submit" variant="primary" size="lg">
+                    Kirim via WhatsApp
+                  </Button>
+                  {lastWaUrl && (
+                    <a
+                      href={lastWaUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="min-h-[44px] inline-flex items-center text-xs font-semibold text-[#1F1F1F] underline underline-offset-4"
+                    >
+                      Buka Tautan WhatsApp Secara Manual
+                    </a>
+                  )}
+                </div>
+              </form>
             </div>
           </div>
         </div>
