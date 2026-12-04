@@ -34,7 +34,7 @@ export interface ProductVariant {
 export interface Review {
   id: string;
   productId: string;
-  authorName: string;
+  authorName?: string;
   verified: boolean;
   rating: number;
   body: string;

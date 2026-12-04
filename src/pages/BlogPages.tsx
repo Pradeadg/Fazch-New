@@ -294,8 +294,8 @@ export function BlogDetailPage({ slug }: { slug: string }) {
     .slice(0, 3);
 
   return (
-    <article className="max-w-2xl mx-auto px-4 md:px-6 py-12 md:py-16 space-y-10">
-      <header className="space-y-5">
+    <article className="max-w-5xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-16 space-y-12">
+      <header className="space-y-5 max-w-3xl">
         <Link
           to="/blog"
           className="min-h-[44px] inline-flex items-center gap-2 text-xs font-semibold text-[#4B4B4B] hover:text-[#1F1F1F]"
@@ -313,7 +313,7 @@ export function BlogDetailPage({ slug }: { slug: string }) {
           </span>
         </div>
 
-        <h1 className="font-display text-3xl sm:text-[40px] sm:leading-[46px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance">
+        <h1 className="font-display text-3xl sm:text-[42px] sm:leading-[48px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance">
           {post.title}
         </h1>
         <p className="text-base sm:text-lg text-[#4B4B4B] leading-relaxed text-pretty">
@@ -326,11 +326,15 @@ export function BlogDetailPage({ slug }: { slug: string }) {
           src={post.coverUrl}
           alt={post.title}
           loading="eager"
+          width={1280}
+          height={720}
           className="h-full w-full object-cover object-top"
         />
       </div>
 
-      <SafeMarkdown content={post.bodyMd} />
+      <div className="max-w-2xl mx-auto">
+        <SafeMarkdown content={post.bodyMd} />
+      </div>
 
       {relatedProducts.length > 0 && (
         <section className="pt-10 border-t border-[#E1E1E1] space-y-6">
@@ -346,7 +350,7 @@ export function BlogDetailPage({ slug }: { slug: string }) {
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 md:gap-8">
             {relatedProducts.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}

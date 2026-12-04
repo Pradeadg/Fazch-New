@@ -94,10 +94,10 @@ export function AreaSearchInput({
           placeholder="Ketik kecamatan, kota, atau kode pos (mis. Kebayoran, Bandung, 40114)…"
           className={`w-full ${
             compact ? 'h-11 text-xs sm:text-sm' : 'h-11 text-sm'
-          } pl-10 pr-12 rounded-full bg-white text-[#1F1F1F] placeholder:text-[#707070] border transition-colors ${
+          } pl-10 pr-12 rounded-xl bg-white text-[#1F1F1F] placeholder:text-[#707070] border transition-colors ${
             error
               ? 'border-[#C62828]'
-              : 'border-[#E1E1E1] focus:border-[#1F1F1F]'
+              : 'border-[#D9D9D9] focus:border-[#1F1F1F]'
           }`}
         />
         {loading ? (

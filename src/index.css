@@ -13,7 +13,7 @@
 
   --surface-canvas: #FFFFFF;
   --surface-subtle: #F5F5F5;
-  --surface-cool: #F7F9FB;
+  --surface-elevated: #FAFAFA;
   --surface-control: #EEEEEE;
   --surface-placeholder: #EFEFF0;
   --surface-media: #D9D9D9;
@@ -59,6 +59,17 @@
   /* Eliminate 300ms mobile tap delay on interactive controls */
   a, button, input, select, textarea, summary, [role="button"] {
     touch-action: manipulation;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #595959;
+    opacity: 1;
+  }
+
+  ::selection {
+    background-color: #1F1F1F;
+    color: #FAFAFA;
   }
 
   .tabular-nums {

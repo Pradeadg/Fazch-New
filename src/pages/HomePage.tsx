@@ -189,7 +189,7 @@ export function HomePage() {
         if (r.verified) {
           list.push({
             id: r.id,
-            authorName: r.authorName,
+            authorName: r.authorName || 'Pembeli FAZCH',
             rating: r.rating,
             body: r.body,
             variantLabel: r.variantLabel,
@@ -458,8 +458,8 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Block 4 — True 16:9 (1920x1080) Clean Campaign Video Showcase (zero text/CTA overlays over video) */}
-      <section aria-labelledby="heading-kampanye" className="bg-[#F5F5F5] border-y border-[#EEEEEE]">
+      {/* Block 4 — True 16:9 (1920x1080) Clean Campaign Video Showcase (zero text/CTA overlays or captions) */}
+      <section aria-label="Video Kampanye FAZCH" className="bg-[#F5F5F5] border-y border-[#EEEEEE]">
         <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-16 lg:py-24">
           <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-[#1F1F1F]">
             <VideoBannerMedia
@@ -475,38 +475,6 @@ export function HomePage() {
               showVideoBadge={false}
               controlPositionClass="bottom-4 right-4 z-20"
             />
-          </div>
-
-          <div className="mt-8 lg:mt-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-2xl space-y-2.5">
-              <h2
-                id="heading-kampanye"
-                className="font-display text-3xl sm:text-4xl lg:text-[40px] lg:leading-[46px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance"
-              >
-                {featureCampaignBanner?.title || 'Koleksi Harmoni Keluarga FAZCH'}
-              </h2>
-              <p className="text-sm sm:text-base text-[#4B4B4B] leading-relaxed max-w-[58ch] text-pretty">
-                {featureCampaignBanner?.subtitle ||
-                  'Siluet monokrom bersih dengan material sejuk untuk ibadah, kajian, dan momen kebersamaan keluarga.'}
-              </p>
-            </div>
-            <div className="shrink-0">
-              <Link
-                to={featureCampaignBanner?.ctaUrl || '/katalog'}
-                onClick={() => {
-                  if (featureCampaignBanner) {
-                    track('promo_banner_click', { bannerId: featureCampaignBanner.id });
-                  }
-                }}
-                className="group min-h-[48px] px-8 rounded-full bg-[#1F1F1F] text-[#FAFAFA] hover:bg-black active:scale-[0.98] text-xs font-semibold tracking-[0.02em] inline-flex items-center gap-2.5 transition-[background-color,transform] duration-150"
-              >
-                <span>{featureCampaignBanner?.ctaLabel || 'Jelajahi Kampanye'}</span>
-                <ArrowRight
-                  className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
-                  aria-hidden="true"
-                />
-              </Link>
-            </div>
           </div>
         </div>
       </section>

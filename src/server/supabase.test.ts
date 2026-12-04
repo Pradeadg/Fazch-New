@@ -247,3 +247,69 @@ test('POST and DELETE /api/auth/avatar validate magic bytes, max 5MB, and update
     }
   }
 });
+
+test('POST /api/products/:id/reviews validates, sanitizes, and persists live product reviews', async () => {
+  const storeFile = path.resolve(process.cwd(), 'data', 'fazch-store.json');
+  const origStoreRaw = fs.existsSync(storeFile) ? fs.readFileSync(storeFile, 'utf8') : null;
+  const app = await createApp({ attachFrontend: false });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  let createdReviewId: string | null = null;
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr !== 'string');
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    const badRes = await fetch(`${base}/api/products/prod-arkan/reviews`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ authorName: 'A', rating: 6, body: 'ok' }),
+    });
+    assert.equal(badRes.status, 400);
+
+    const notFoundRes = await fetch(`${base}/api/products/prod-does-not-exist/reviews`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ authorName: 'Zaki', rating: 5, body: 'Produk tidak ditemukan test.' }),
+    });
+    assert.equal(notFoundRes.status, 404);
+
+    const okRes = await fetch(`${base}/api/products/prod-arkan/reviews`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        authorName: 'Zaki <script>Test</script>',
+        rating: 5,
+        body: 'Kain linennya jatuh rapi dan <b>sejuk</b> dipakai.',
+        variantLabel: 'Hitam Arang, L',
+      }),
+    });
+    assert.equal(okRes.status, 201);
+    const created = (await okRes.json()) as {
+      review: { id: string; authorName: string; body: string; rating: number; verified: boolean };
+    };
+    createdReviewId = created.review.id;
+    assert.equal(created.review.rating, 5);
+    assert.equal(created.review.verified, false);
+    assert.ok(!created.review.authorName.includes('<'));
+    assert.ok(!created.review.body.includes('<'));
+
+    const bootRes = await fetch(`${base}/api/bootstrap`);
+    assert.equal(bootRes.status, 200);
+    const boot = (await bootRes.json()) as {
+      products: Array<{ id: string; reviews: Array<{ id: string }> }>;
+    };
+    const arkan = boot.products.find((p) => p.id === 'prod-arkan');
+    assert.ok(arkan?.reviews.some((r) => r.id === created.review.id));
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (createdReviewId) {
+      const arkan = db.getState().products.find((p) => p.id === 'prod-arkan');
+      if (arkan) arkan.reviews = arkan.reviews.filter((r) => r.id !== createdReviewId);
+    }
+    if (origStoreRaw !== null) {
+      fs.writeFileSync(storeFile, origStoreRaw, 'utf8');
+    }
+  }
+});

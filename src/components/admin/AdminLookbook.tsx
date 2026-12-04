@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Edit3, Film, Trash2, Upload, X } from 'lucide-react';
+import { Edit3, Trash2 } from 'lucide-react';
 import { formatRupiah } from '../../utils/format';
 import type { LookbookItem, Product } from '../../types/fazch';
-import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
+import { IMAGE_PRESETS } from './adminTypes';
+import { AdminMediaUploader, AdvancedSettingsAccordion } from './AdminMediaUploader';
 import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primitives';
 
 interface AdminLookbookProps {
@@ -43,8 +44,6 @@ export function AdminLookbook({
   );
   const [sortOrder, setSortOrder] = useState(String(lookbooks.length + 1));
   const [isActive, setIsActive] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [uploadingVideo, setUploadingVideo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LookbookItem | null>(null);
@@ -74,38 +73,6 @@ export function AdminLookbook({
     setError(null);
   };
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploading(true);
-    setError(null);
-    try {
-      const { url } = await uploadAdminMedia(file, adminToken, 'image');
-      setImageUrl(url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal unggah foto lookbook.');
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploadingVideo(true);
-    setError(null);
-    try {
-      const { url } = await uploadAdminMedia(file, adminToken, 'video');
-      setVideoUrl(url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal unggah video lookbook.');
-    } finally {
-      setUploadingVideo(false);
-    }
-  };
-
   const toggleProductTag = (pid: string) => {
     setProductIds((prev) =>
       prev.includes(pid) ? prev.filter((id) => id !== pid) : [...prev, pid]
@@ -116,7 +83,7 @@ export function AdminLookbook({
     e.preventDefault();
     setError(null);
     if (productIds.length === 0) {
-      setError('Pilih minimal 1 produk untuk di-tag pada foto lookbook.');
+      setError('Tandai minimal 1 produk yang dikenakan pada foto atau video ini.');
       return;
     }
 
@@ -144,22 +111,20 @@ export function AdminLookbook({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
-          Lookbook — Shop the Look
-        </h1>
+        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Inspirasi Gaya</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
-          Kelola foto editorial lookbook dan tag produk terkait agar pembeli bisa memilih varian langsung dari foto.
+          Unggah foto atau video pendek gaya berpakaian dan tandai produknya agar pembeli bisa memilih varian langsung dari foto.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-3.5"
+          className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-              {editingId ? 'Edit Lookbook' : 'Tambah Lookbook Baru'}
+              {editingId ? 'Ubah Inspirasi Gaya' : 'Tambah Inspirasi Gaya'}
             </h2>
             {editingId && (
               <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
@@ -174,119 +139,54 @@ export function AdminLookbook({
             </p>
           )}
 
-          <input
+          {/* Media-First Social Composer */}
+          <AdminMediaUploader
+            label="Foto atau Video Gaya"
+            helperText="Unggah foto (5:7) dan opsional tambahkan video pendek MP4/WebM."
+            aspectRatio="5:7"
+            allowAspectSwitch
+            allowVideo
+            imageUrl={imageUrl}
+            onChangeImageUrl={setImageUrl}
+            videoUrl={videoUrl}
+            onChangeVideoUrl={setVideoUrl}
+            adminToken={adminToken}
             required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Judul Look (mis. Jumat Minimalis di Studio)"
-            className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
-          />
-          <textarea
-            required
-            rows={2}
-            value={caption}
-            onChange={(e) => setCaption(e.target.value)}
-            placeholder="Caption editorial look..."
-            className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm"
           />
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#403F3F]">
-                Foto Poster / Fallback (wajib)
-              </label>
-              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{uploading ? 'Mengunggah…' : 'Upload Foto'}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleUpload}
-                  className="sr-only"
-                />
-              </label>
-            </div>
-            <select
-              value={IMAGE_PRESETS.some((p) => p.url === imageUrl) ? imageUrl : ''}
-              onChange={(e) => {
-                if (e.target.value) setImageUrl(e.target.value);
-              }}
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs"
-            >
-              <option value="">Pilih preset studio atau masukkan URL…</option>
-              {IMAGE_PRESETS.map((p) => (
-                <option key={p.url} value={p.url}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <input
-              required
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="/assets/images/... atau https://..."
-              className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-medium text-[#403F3F]">
-                Video URL (MP4/WebM, opsional)
-              </label>
-              <div className="flex items-center gap-3">
-                {videoUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setVideoUrl('')}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C62828] hover:underline cursor-pointer"
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                    <span>Hapus Video</span>
-                  </button>
-                )}
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
-                  <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{uploadingVideo ? 'Mengunggah…' : 'Upload Video'}</span>
-                  <input
-                    type="file"
-                    accept="video/mp4,video/webm"
-                    onChange={handleVideoUpload}
-                    className="sr-only"
-                  />
-                </label>
-              </div>
-            </div>
-            <input
-              value={videoUrl}
-              onChange={(e) => setVideoUrl(e.target.value)}
-              placeholder="/uploads/...mp4 atau https://... (maks. 15 MB)"
-              className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
-            />
-            <div className="rounded-xl border border-[#E1E1E1] bg-[#F5F5F5] p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-[#707070]">
-                <span>Pratinjau Media Lookbook</span>
-                <span>{videoUrl.trim() ? 'Video + Poster' : 'Foto Poster'}</span>
-              </div>
-              <div className="aspect-[4/3] rounded-lg overflow-hidden bg-[#1F1F1F] border border-[#E1E1E1]">
-                <VideoBannerMedia
-                  imageUrl={imageUrl}
-                  videoUrl={videoUrl.trim() || undefined}
-                  alt={title || 'Pratinjau Lookbook FAZCH'}
-                  imageClassName="h-full w-full object-cover object-top"
-                  videoClassName="h-full w-full object-cover object-top"
-                  showVideoBadge={Boolean(videoUrl.trim())}
-                  badgePositionClass="top-2 left-2 z-20"
-                  controlPositionClass="bottom-2 right-2 z-20"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold text-[#1F1F1F]">
-              Tag Produk dalam Foto ({productIds.length} dipilih)
+          <div>
+            <label htmlFor="lookbook-title" className="block text-xs font-medium text-[#403F3F] mb-1">
+              Judul Gaya *
             </label>
+            <input
+              id="lookbook-title"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Contoh: Jumat Minimalis di Studio…"
+              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="lookbook-caption" className="block text-xs font-medium text-[#403F3F] mb-1">
+              Keterangan Gaya *
+            </label>
+            <textarea
+              id="lookbook-caption"
+              required
+              rows={2}
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
+              placeholder="Ceritakan paduan busana yang dikenakan…"
+              className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-[#1F1F1F]">
+              Tandai Produk dalam Foto ({productIds.length} dipilih)
+            </span>
             <div className="max-h-48 overflow-y-auto rounded-xl border border-[#E1E1E1] divide-y divide-[#EEEEEE]">
               {products.map((p) => {
                 const checked = productIds.includes(p.id);
@@ -320,30 +220,35 @@ export function AdminLookbook({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 items-center">
-            <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">Urutan</label>
-              <input
-                type="number"
-                min={0}
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm tabular-nums"
-              />
+          <AdvancedSettingsAccordion>
+            <div className="grid grid-cols-2 gap-3 items-center pt-1">
+              <div>
+                <label htmlFor="lookbook-sort" className="block text-xs font-medium text-[#403F3F] mb-1">
+                  Urutan Tampil
+                </label>
+                <input
+                  id="lookbook-sort"
+                  type="number"
+                  min={0}
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isActive}
+                  onChange={(e) => setIsActive(e.target.checked)}
+                  className="h-4 w-4 accent-[#1F1F1F]"
+                />
+                <span>Tampilkan di Beranda</span>
+              </label>
             </div>
-            <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="h-4 w-4 accent-[#1F1F1F]"
-              />
-              <span>Aktif di Home</span>
-            </label>
-          </div>
+          </AdvancedSettingsAccordion>
 
           <Button type="submit" variant="primary" size="sm" fullWidth loading={saving}>
-            {editingId ? 'Simpan Perubahan Look' : 'Simpan Lookbook'}
+            {editingId ? 'Simpan Perubahan' : 'Simpan Inspirasi Gaya'}
           </Button>
         </form>
 
@@ -373,13 +278,13 @@ export function AdminLookbook({
                       : 'bg-white text-[#707070] border-[#E1E1E1]'
                   }`}
                 >
-                  {look.isActive ? 'Aktif' : 'Nonaktif'}
+                  {look.isActive ? 'Aktif' : 'Disembunyikan'}
                 </button>
               </div>
               <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
                 <div>
-                  <p className="text-[11px] font-mono text-[#707070]">
-                    Urutan #{look.sortOrder} · {look.productIds.length} produk ditag
+                  <p className="text-[11px] font-medium text-[#707070] tabular-nums">
+                    Urutan #{look.sortOrder} · {look.productIds.length} produk ditautkan
                   </p>
                   <h3 className="font-display text-base font-semibold text-[#1F1F1F] mt-0.5">
                     {look.title}
@@ -389,7 +294,7 @@ export function AdminLookbook({
                 <div className="flex items-center gap-2 pt-2 border-t border-[#EEEEEE]">
                   <Button variant="secondary" size="sm" fullWidth onClick={() => startEdit(look)}>
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Edit
+                    Ubah
                   </Button>
                   <button
                     type="button"
@@ -409,9 +314,9 @@ export function AdminLookbook({
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title="Hapus Lookbook?"
-        description={`Item lookbook "${deleteTarget?.title || ''}" akan dihapus dari storefront.`}
-        confirmLabel="Ya, Hapus Lookbook"
+        title="Hapus Inspirasi Gaya?"
+        description={`Inspirasi gaya "${deleteTarget?.title || ''}" akan dihapus dari halaman toko.`}
+        confirmLabel="Ya, Hapus"
         loading={deleting}
         onConfirm={async () => {
           if (!deleteTarget) return;

@@ -508,6 +508,12 @@ var changePasswordSchema = z.object({
 var newsletterSchema = z.object({
   email: z.string().trim().email("Masukkan alamat email yang valid").toLowerCase()
 });
+var reviewCreateSchema = z.object({
+  authorName: z.string().trim().min(2, "Nama minimal 2 karakter").max(80, "Nama maksimal 80 karakter").optional(),
+  rating: z.number().int("Rating harus berupa bilangan bulat").min(1, "Pilih rating 1\u20135 bintang").max(5, "Rating maksimal 5 bintang"),
+  body: z.string().trim().min(5, "Komentar minimal 5 karakter").max(1e3, "Komentar maksimal 1000 karakter"),
+  variantLabel: z.string().trim().max(80).optional().default("")
+});
 
 // src/server/shipping.ts
 var AREAS = [
@@ -1612,12 +1618,12 @@ async function loadStateFromSupabase(client) {
   }
   const reviewsByProduct = /* @__PURE__ */ new Map();
   for (const row of reviewsRes.data ?? []) {
-    if (row.status === "hidden") continue;
+    if (row.status !== "published") continue;
     const list = reviewsByProduct.get(row.product_id) ?? [];
     list.push({
       id: row.id,
       productId: row.product_id,
-      authorName: row.author_name,
+      authorName: row.author_name || "Pembeli FAZCH",
       verified: Boolean(row.verified),
       rating: row.rating,
       body: row.body,
@@ -1988,7 +1994,7 @@ async function syncStateToSupabase(client, prev, next) {
           revDiff.upserts.map((r) => ({
             id: r.id,
             product_id: prod.id,
-            author_name: r.authorName,
+            author_name: r.authorName || "Pembeli FAZCH",
             verified: r.verified,
             rating: r.rating,
             body: r.body,
@@ -2942,6 +2948,69 @@ async function createApp(options = {}) {
       max
     });
     res.json({ products });
+  });
+  const sanitizePlainText = (input) => input.replace(/\0/g, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+  app.post("/api/products/:id/reviews", optionalAuth, async (req, res) => {
+    const ip = getClientIp(req);
+    if (!db.checkRateLimit(`reviews:${ip}`, 10, 6e4)) {
+      res.status(429).json({
+        code: "RATE_LIMITED",
+        message: "Terlalu banyak ulasan dikirim. Tunggu sebentar lalu coba lagi."
+      });
+      return;
+    }
+    const parsed = reviewCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(formatZodError(parsed.error));
+      return;
+    }
+    const state = db.getState();
+    const product = state.products.find(
+      (p) => p.isActive && (p.id === req.params.id || p.slug === req.params.id)
+    );
+    if (!product) {
+      res.status(404).json({ code: "NOT_FOUND", message: "Produk tidak ditemukan." });
+      return;
+    }
+    const authUser = req.session && req.session.role === "user" ? state.users.find((u) => u.id === req.session.sub) : void 0;
+    const cleanBody = sanitizePlainText(parsed.data.body);
+    if (cleanBody.length < 5) {
+      res.status(400).json({
+        code: "VALIDATION_ERROR",
+        message: "Komentar minimal 5 karakter yang valid.",
+        fields: { body: "Komentar minimal 5 karakter yang valid." }
+      });
+      return;
+    }
+    const rawAuthor = parsed.data.authorName ?? authUser?.fullName ?? "Pembeli FAZCH";
+    const cleanAuthor = sanitizePlainText(rawAuthor);
+    if (cleanAuthor.length < 2) {
+      res.status(400).json({
+        code: "VALIDATION_ERROR",
+        message: "Nama minimal 2 karakter yang valid.",
+        fields: { authorName: "Nama minimal 2 karakter yang valid." }
+      });
+      return;
+    }
+    const cleanVariant = sanitizePlainText(parsed.data.variantLabel || "");
+    const isVerifiedBuyer = Boolean(
+      authUser && state.orders.some(
+        (o) => (o.userId === authUser.id || normalizeWhatsapp(o.customerPhone) === normalizeWhatsapp(authUser.phone)) && o.paymentStatus === "settlement" && o.items.some((item) => item.productId === product.id)
+      )
+    );
+    const review = {
+      id: `rev-${crypto3.randomUUID().slice(0, 10)}`,
+      productId: product.id,
+      authorName: cleanAuthor,
+      verified: isVerifiedBuyer,
+      rating: parsed.data.rating,
+      body: cleanBody,
+      variantLabel: cleanVariant || "Pengunjung FAZCH",
+      createdAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    product.reviews.unshift(review);
+    await db.persist();
+    res.status(201).json({ review });
   });
   app.get("/api/shipping/areas", async (req, res) => {
     const q = typeof req.query.q === "string" ? req.query.q : "";

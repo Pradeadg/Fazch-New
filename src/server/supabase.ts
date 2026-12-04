@@ -197,12 +197,12 @@ export async function loadStateFromSupabase(client: SupabaseClient): Promise<Dat
 
   const reviewsByProduct = new Map<string, Review[]>();
   for (const row of reviewsRes.data ?? []) {
-    if (row.status === 'hidden') continue;
+    if (row.status !== 'published') continue;
     const list = reviewsByProduct.get(row.product_id) ?? [];
     list.push({
       id: row.id,
       productId: row.product_id,
-      authorName: row.author_name,
+      authorName: row.author_name || 'Pembeli FAZCH',
       verified: Boolean(row.verified),
       rating: row.rating,
       body: row.body,
@@ -646,7 +646,7 @@ export async function syncStateToSupabase(
           revDiff.upserts.map((r) => ({
             id: r.id,
             product_id: prod.id,
-            author_name: r.authorName,
+            author_name: r.authorName || 'Pembeli FAZCH',
             verified: r.verified,
             rating: r.rating,
             body: r.body,

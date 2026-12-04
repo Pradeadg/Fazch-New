@@ -6,6 +6,16 @@ import {
   isBannerActiveInSlot,
   isPostPubliclyVisible,
 } from './adminMetrics.js';
+import {
+  clampCropOffset,
+  computeCropSourceRect,
+  formatAnalyticsEventLabel,
+  formatOrderStatusLabel,
+  formatPaymentMethodLabel,
+  formatPaymentStatusLabel,
+  formatPostStatusLabel,
+  slugifyIndonesian,
+} from './adminHelpers.js';
 import type { Banner, BlogPost, Order, Product } from '../types/fazch.js';
 
 function makeOrder(overrides: Partial<Order> & { id: string; orderNo: string }): Order {
@@ -203,4 +213,56 @@ test('computeAdminOverviewMetrics computes period KPIs, funnel steps, and region
   const m90 = computeAdminOverviewMetrics({ period: '90d', orders, products, analytics, nowMs });
   assert.equal(m90.totalOrders, 2);
   assert.equal(m90.totalRevenue, 1228000);
+});
+
+test('slugifyIndonesian and Indonesian admin status/event formatters work cleanly', () => {
+  assert.equal(slugifyIndonesian('Set Koko Ayah & Anak (2026)!'), 'set-koko-ayah-anak-2026');
+  assert.equal(slugifyIndonesian('  Kurta   Linen   Arkan  '), 'kurta-linen-arkan');
+
+  assert.equal(formatOrderStatusLabel('pending_payment'), 'Menunggu Pembayaran');
+  assert.equal(formatOrderStatusLabel('expired'), 'Kadaluarsa');
+  assert.equal(formatOrderStatusLabel('processing'), 'Diproses');
+  assert.equal(formatPaymentStatusLabel('settlement'), 'Lunas');
+  assert.equal(formatPaymentMethodLabel('va_bca'), 'Virtual Account BCA');
+  assert.equal(formatPostStatusLabel('draft'), 'Draf');
+  assert.equal(formatAnalyticsEventLabel('view_item'), 'Lihat Produk');
+  assert.equal(formatAnalyticsEventLabel('payment_success'), 'Pembayaran Berhasil');
+});
+
+test('clampCropOffset and computeCropSourceRect keep crop coordinates within natural image bounds', () => {
+  // 2000x1000 image cropped into 1:1 320x320 frame at 1x zoom
+  const clamped = clampCropOffset({
+    naturalWidth: 2000,
+    naturalHeight: 1000,
+    frameWidth: 320,
+    frameHeight: 320,
+    zoom: 1,
+    offsetX: 999,
+    offsetY: 999,
+  });
+  // scale = 320 / 1000 = 0.32 -> drawWidth = 640, drawHeight = 320 -> maxX = 160, maxY = 0
+  assert.equal(clamped.offsetX, 160);
+  assert.equal(clamped.offsetY, 0);
+
+  const centerRect = computeCropSourceRect({
+    naturalWidth: 2000,
+    naturalHeight: 1000,
+    frameWidth: 320,
+    frameHeight: 320,
+    zoom: 1,
+    offsetX: 0,
+    offsetY: 0,
+  });
+  assert.deepEqual(centerRect, { sx: 500, sy: 0, sw: 1000, sh: 1000 });
+
+  const zoomedRect = computeCropSourceRect({
+    naturalWidth: 2000,
+    naturalHeight: 1000,
+    frameWidth: 320,
+    frameHeight: 320,
+    zoom: 2,
+    offsetX: 0,
+    offsetY: 0,
+  });
+  assert.deepEqual(zoomedRect, { sx: 750, sy: 250, sw: 500, sh: 500 });
 });

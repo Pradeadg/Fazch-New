@@ -1,13 +1,15 @@
-import React, { useMemo, useState } from 'react';
-import { Edit3, Film, Plus, Trash2, Upload, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Bold, Edit3, Film, Heading2, Italic, Link2, List, Plus, Trash2 } from 'lucide-react';
 import { formatDateIndo } from '../../utils/format';
+import { formatPostStatusLabel, slugifyIndonesian } from '../../utils/adminHelpers';
 import type { Banner, BannerSlot, BlogPost, Category } from '../../types/fazch';
-import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
+import { IMAGE_PRESETS } from './adminTypes';
+import { AdminMediaUploader, AdvancedSettingsAccordion } from './AdminMediaUploader';
 import { SafeMarkdown } from '../../pages/BlogPages';
 import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primitives';
 
 /* =========================================================
-   1. CATEGORIES CRUD (R18.3)
+   1. KATEGORI
    ========================================================= */
 interface AdminCategoriesProps {
   categories: Category[];
@@ -35,11 +37,11 @@ export function AdminCategories({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState<string>(IMAGE_PRESETS[3].url);
-  const [sortOrder, setSortOrder] = useState('1');
+  const [sortOrder, setSortOrder] = useState(String(categories.length + 1));
   const [isActive, setIsActive] = useState(true);
-  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -48,6 +50,7 @@ export function AdminCategories({
     setEditingId(null);
     setName('');
     setSlug('');
+    setSlugTouched(false);
     setDescription('');
     setImageUrl(IMAGE_PRESETS[3].url);
     setSortOrder(String(categories.length + 1));
@@ -58,33 +61,22 @@ export function AdminCategories({
     setEditingId(cat.id);
     setName(cat.name);
     setSlug(cat.slug);
+    setSlugTouched(true);
     setDescription(cat.description);
     setImageUrl(cat.imageUrl);
     setSortOrder(String(cat.sortOrder));
     setIsActive(cat.isActive);
   };
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploading(true);
-    try {
-      const { url } = await uploadAdminMedia(file, adminToken);
-      setImageUrl(url);
-    } finally {
-      setUploading(false);
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
+      const autoSlug = slug.trim() || slugifyIndonesian(name.trim());
       const ok = await onSaveCategory(
         {
           name: name.trim(),
-          slug: slug.trim() || undefined,
+          slug: autoSlug || undefined,
           description: description.trim(),
           imageUrl: imageUrl.trim(),
           sortOrder: Number(sortOrder) || 1,
@@ -101,20 +93,20 @@ export function AdminCategories({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Manajemen Kategori</h1>
+        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Kategori</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
-          Tambah, ubah, atau atur urutan kategori produk yang tampil di navigasi &amp; filter katalog.
+          Tambah, ubah, atau atur urutan kategori produk yang tampil di menu belanja dan filter katalog.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-3.5"
+          className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-              {editingId ? 'Edit Kategori' : 'Tambah Kategori Baru'}
+              {editingId ? 'Ubah Kategori' : 'Tambah Kategori'}
             </h2>
             {editingId && (
               <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
@@ -123,90 +115,96 @@ export function AdminCategories({
             )}
           </div>
 
-          <input
+          <AdminMediaUploader
+            label="Foto Kategori"
+            aspectRatio="4:3"
+            allowAspectSwitch
+            imageUrl={imageUrl}
+            onChangeImageUrl={setImageUrl}
+            adminToken={adminToken}
             required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Nama Kategori (mis. Couple Ayah & Anak)"
-            className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
           />
-          <input
-            value={slug}
-            onChange={(e) =>
-              setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'))
-            }
-            placeholder="Slug URL (mis. couple-ayah-anak)"
-            className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm font-mono"
-          />
-          <textarea
-            required
-            rows={2}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Deskripsi singkat kategori"
-            className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm"
-          />
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#403F3F]">Gambar Kategori</label>
-              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{uploading ? 'Mengunggah…' : 'Upload File'}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleUpload}
-                  className="sr-only"
-                />
-              </label>
-            </div>
-            <select
-              value={IMAGE_PRESETS.some((p) => p.url === imageUrl) ? imageUrl : ''}
-              onChange={(e) => {
-                if (e.target.value) setImageUrl(e.target.value);
-              }}
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs"
-            >
-              <option value="">Pilih preset studio atau masukkan URL…</option>
-              {IMAGE_PRESETS.map((p) => (
-                <option key={p.url} value={p.url}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+
+          <div>
+            <label htmlFor="cat-name" className="block text-xs font-medium text-[#403F3F] mb-1">
+              Nama Kategori *
+            </label>
             <input
+              id="cat-name"
               required
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="/assets/images/... atau https://..."
-              className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
+              value={name}
+              onChange={(e) => {
+                const val = e.target.value;
+                setName(val);
+                if (!editingId && !slugTouched) setSlug(slugifyIndonesian(val));
+              }}
+              placeholder="Contoh: Couple Ayah & Anak…"
+              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3 items-center">
-            <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">Urutan</label>
-              <input
-                type="number"
-                min={0}
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm tabular-nums"
-              />
-            </div>
-            <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="h-4 w-4 accent-[#1F1F1F]"
-              />
-              <span>Aktif di Storefront</span>
+          <div>
+            <label htmlFor="cat-desc" className="block text-xs font-medium text-[#403F3F] mb-1">
+              Deskripsi Singkat *
             </label>
+            <textarea
+              id="cat-desc"
+              required
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Jelaskan koleksi yang ada di kategori ini…"
+              className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+            />
           </div>
 
+          <AdvancedSettingsAccordion>
+            <div className="space-y-3 pt-1">
+              <div>
+                <label htmlFor="cat-slug" className="block text-xs font-medium text-[#403F3F] mb-1">
+                  Tautan Kategori (otomatis dari nama)
+                </label>
+                <input
+                  id="cat-slug"
+                  value={slug}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
+                  }}
+                  placeholder="couple-ayah-anak"
+                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 items-center">
+                <div>
+                  <label htmlFor="cat-sort" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Urutan Tampil
+                  </label>
+                  <input
+                    id="cat-sort"
+                    type="number"
+                    min={0}
+                    value={sortOrder}
+                    onChange={(e) => setSortOrder(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isActive}
+                    onChange={(e) => setIsActive(e.target.checked)}
+                    className="h-4 w-4 accent-[#1F1F1F]"
+                  />
+                  <span>Tampilkan di Toko</span>
+                </label>
+              </div>
+            </div>
+          </AdvancedSettingsAccordion>
+
           <Button type="submit" variant="primary" size="sm" fullWidth loading={saving}>
-            {editingId ? 'Simpan Perubahan Kategori' : 'Simpan Kategori'}
+            {editingId ? 'Simpan Perubahan' : 'Simpan Kategori'}
           </Button>
         </form>
 
@@ -233,18 +231,16 @@ export function AdminCategories({
                         : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
                     }`}
                   >
-                    {cat.isActive ? 'Aktif' : 'Nonaktif'}
+                    {cat.isActive ? 'Aktif' : 'Disembunyikan'}
                   </span>
                 </div>
-                <p className="text-xs font-mono text-[#707070]">
-                  /{cat.slug} · Urutan #{cat.sortOrder}
-                </p>
+                <p className="text-xs text-[#707070] tabular-nums">Urutan #{cat.sortOrder}</p>
                 <p className="text-xs text-[#4B4B4B] line-clamp-1 mt-0.5">{cat.description}</p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <Button variant="secondary" size="sm" onClick={() => startEdit(cat)}>
                   <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Edit
+                  Ubah
                 </Button>
                 <button
                   type="button"
@@ -264,7 +260,7 @@ export function AdminCategories({
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         title="Hapus Kategori?"
-        description={`Kategori "${deleteTarget?.name || ''}" akan dihapus.`}
+        description={`Kategori "${deleteTarget?.name || ''}" akan dihapus dari katalog.`}
         confirmLabel="Ya, Hapus Kategori"
         loading={deleting}
         onConfirm={async () => {
@@ -283,7 +279,7 @@ export function AdminCategories({
 }
 
 /* =========================================================
-   2. HERO & BANNER SLOT MANAGER (R1, R2, R4, R18.4)
+   2. HERO & BANNER
    ========================================================= */
 interface AdminBannersProps {
   banners: Banner[];
@@ -313,16 +309,16 @@ interface AdminBannersProps {
 
 const SLOT_LABELS: Record<BannerSlot, { label: string; desc: string }> = {
   hero: {
-    label: 'Home Hero',
-    desc: 'Slide utama di bagian paling atas halaman Home (R1.5).',
+    label: 'Hero Utama',
+    desc: 'Foto atau video besar di bagian paling atas halaman Beranda.',
   },
   promo: {
-    label: 'Promo Banner',
-    desc: 'Banner promosi terjadwal di antara Latest Product & Rekomendasi (R4).',
+    label: 'Banner Promo',
+    desc: 'Banner promosi terjadwal dan video kampanye di halaman Beranda.',
   },
   category_tile: {
-    label: 'Category Tiles',
-    desc: 'Kartu kategori Pria / Anak / Couple di bawah Hero Home (R2.7).',
+    label: 'Kartu Kategori',
+    desc: 'Kartu kategori Pria, Anak, atau Keluarga tepat di bawah Hero.',
   },
 };
 
@@ -348,9 +344,6 @@ export function AdminBanners({
   const [endsAt, setEndsAt] = useState('2028-12-31');
   const [sortOrder, setSortOrder] = useState('1');
   const [isActive, setIsActive] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [uploadingVideo, setUploadingVideo] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Banner | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -369,10 +362,13 @@ export function AdminBanners({
     setTitle('');
     setSubtitle('');
     setCtaLabel(nextSlot === 'category_tile' ? 'Lihat Koleksi' : 'Belanja Sekarang');
-    setCtaUrl(nextSlot === 'category_tile' ? `/katalog?kategori=${categories[0]?.slug || 'muslim-pria'}` : '/katalog');
+    setCtaUrl(
+      nextSlot === 'category_tile'
+        ? `/katalog?kategori=${categories[0]?.slug || 'muslim-pria'}`
+        : '/katalog'
+    );
     setImageUrl(nextSlot === 'category_tile' ? IMAGE_PRESETS[3].url : IMAGE_PRESETS[5].url);
     setVideoUrl('');
-    setUploadError(null);
     setCategorySlugMeta(categories[0]?.slug || 'muslim-pria');
     setStartsAt('2026-01-01');
     setEndsAt('2028-12-31');
@@ -390,7 +386,6 @@ export function AdminBanners({
     setCtaUrl(b.ctaUrl);
     setImageUrl(b.imageUrl);
     setVideoUrl(b.videoUrl || '');
-    setUploadError(null);
     setCategorySlugMeta(b.metadata?.categorySlug || 'muslim-pria');
     setStartsAt((b.startsAt || '2026-01-01').slice(0, 10));
     setEndsAt((b.endsAt || '2028-12-31').slice(0, 10));
@@ -398,42 +393,9 @@ export function AdminBanners({
     setIsActive(b.isActive);
   };
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploading(true);
-    setUploadError(null);
-    try {
-      const { url } = await uploadAdminMedia(file, adminToken, 'image');
-      setImageUrl(url);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Gagal mengunggah gambar.');
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploadingVideo(true);
-    setUploadError(null);
-    try {
-      const { url } = await uploadAdminMedia(file, adminToken, 'video');
-      setVideoUrl(url);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Gagal mengunggah video.');
-    } finally {
-      setUploadingVideo(false);
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setUploadError(null);
     try {
       const metadata: Record<string, string> = {};
       if (activeSlot === 'category_tile' && categorySlugMeta) {
@@ -467,11 +429,9 @@ export function AdminBanners({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
-          Hero &amp; Banner Slot Manager
-        </h1>
+        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Hero &amp; Banner</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
-          Ubah gambar, headline, CTA, dan jadwal Home Hero, Promo Banner, serta Category Tiles tanpa mengubah kode.
+          Ubah foto, video, judul, dan tombol ajakan di halaman depan toko tanpa menyentuh kode.
         </p>
       </div>
 
@@ -512,11 +472,11 @@ export function AdminBanners({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-3.5"
+          className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-              {editingId ? `Edit ${SLOT_LABELS[activeSlot].label}` : `Tambah ${SLOT_LABELS[activeSlot].label}`}
+              {editingId ? `Ubah ${SLOT_LABELS[activeSlot].label}` : `Tambah ${SLOT_LABELS[activeSlot].label}`}
             </h2>
             {editingId && (
               <Button type="button" variant="ghost" size="sm" onClick={() => resetForm(activeSlot)}>
@@ -525,218 +485,204 @@ export function AdminBanners({
             )}
           </div>
 
-          <input
-            value={eyebrow}
-            onChange={(e) => setEyebrow(e.target.value)}
-            placeholder="Eyebrow / Label atas (opsional)"
-            className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
-          />
-          <input
+          {/* Media-First Uploader */}
+          <AdminMediaUploader
+            label="Foto & Video Banner"
+            helperText="Unggah foto latar (wajib) dan tambahkan video MP4/WebM bila ingin bergerak."
+            aspectRatio={activeSlot === 'category_tile' ? '4:3' : '16:9'}
+            allowAspectSwitch
+            allowVideo
+            imageUrl={imageUrl}
+            onChangeImageUrl={setImageUrl}
+            videoUrl={videoUrl}
+            onChangeVideoUrl={setVideoUrl}
+            adminToken={adminToken}
             required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Headline / Judul"
-            className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
-          />
-          <textarea
-            required
-            rows={2}
-            value={subtitle}
-            onChange={(e) => setSubtitle(e.target.value)}
-            placeholder="Subjudul / Deskripsi"
-            className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm"
           />
 
-          <div className="grid grid-cols-2 gap-3">
+          {/* Live Text-Over-Media Preview */}
+          {(title.trim() || subtitle.trim()) && (
+            <div className="rounded-xl border border-[#E1E1E1] overflow-hidden bg-[#1F1F1F] relative aspect-[16/9]">
+              <VideoBannerMedia
+                imageUrl={imageUrl}
+                videoUrl={videoUrl.trim() || undefined}
+                alt={title || 'Pratinjau Banner'}
+                imageClassName="h-full w-full object-cover object-top"
+                videoClassName="h-full w-full object-cover object-top"
+                showControls={false}
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-black/65 via-black/25 to-transparent p-4 flex flex-col justify-end text-white">
+                <p className="font-display text-base font-semibold line-clamp-1">{title}</p>
+                {subtitle && <p className="text-xs text-white/85 line-clamp-1 mt-0.5">{subtitle}</p>}
+                {ctaLabel && (
+                  <span className="mt-2 self-start rounded-full bg-white text-[#1F1F1F] px-3 py-1 text-[10px] font-semibold">
+                    {ctaLabel}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="banner-title" className="block text-xs font-medium text-[#403F3F] mb-1">
+              Judul Utama *
+            </label>
             <input
+              id="banner-title"
               required
-              value={ctaLabel}
-              onChange={(e) => setCtaLabel(e.target.value)}
-              placeholder="Label CTA"
-              className="h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Contoh: Koleksi Harmoni Keluarga…"
+              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
             />
-            <input
+          </div>
+
+          <div>
+            <label htmlFor="banner-subtitle" className="block text-xs font-medium text-[#403F3F] mb-1">
+              Subjudul / Deskripsi *
+            </label>
+            <textarea
+              id="banner-subtitle"
               required
-              value={ctaUrl}
-              onChange={(e) => setCtaUrl(e.target.value)}
-              placeholder="/katalog"
-              className="h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm font-mono"
+              rows={2}
+              value={subtitle}
+              onChange={(e) => setSubtitle(e.target.value)}
+              placeholder="Jelaskan pesan singkat untuk pengunjung…"
+              className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="banner-cta-label" className="block text-xs font-medium text-[#403F3F] mb-1">
+                Teks Tombol *
+              </label>
+              <input
+                id="banner-cta-label"
+                required
+                value={ctaLabel}
+                onChange={(e) => setCtaLabel(e.target.value)}
+                placeholder="Contoh: Belanja Sekarang…"
+                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+              />
+            </div>
+            <div>
+              <label htmlFor="banner-cta-url" className="block text-xs font-medium text-[#403F3F] mb-1">
+                Halaman Tujuan *
+              </label>
+              <input
+                id="banner-cta-url"
+                required
+                value={ctaUrl}
+                onChange={(e) => setCtaUrl(e.target.value)}
+                placeholder="/katalog"
+                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+              />
+            </div>
           </div>
 
           {activeSlot === 'category_tile' && (
             <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">
-                Tautkan ke Slug Kategori
+              <label htmlFor="banner-category-link" className="block text-xs font-medium text-[#403F3F] mb-1">
+                Tautkan ke Kategori
               </label>
               <select
+                id="banner-category-link"
                 value={categorySlugMeta}
                 onChange={(e) => {
                   setCategorySlugMeta(e.target.value);
                   setCtaUrl(`/katalog?kategori=${e.target.value}`);
                 }}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
               >
                 {categories.map((c) => (
                   <option key={c.id} value={c.slug}>
-                    {c.name} ({c.slug})
+                    {c.name}
                   </option>
                 ))}
-                <option value="couple-ayah-anak">Couple Ayah &amp; Anak (ekstra R2.6)</option>
+                <option value="couple-ayah-anak">Couple Ayah &amp; Anak</option>
               </select>
             </div>
           )}
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#403F3F]">
-                Gambar Poster / Fallback (wajib)
-              </label>
-              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{uploading ? 'Mengunggah…' : 'Upload Gambar'}</span>
+          <AdvancedSettingsAccordion>
+            <div className="space-y-3 pt-1">
+              <div>
+                <label htmlFor="banner-eyebrow" className="block text-xs font-medium text-[#403F3F] mb-1">
+                  Label Kecil Atas (opsional)
+                </label>
                 <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleUpload}
-                  className="sr-only"
+                  id="banner-eyebrow"
+                  value={eyebrow}
+                  onChange={(e) => setEyebrow(e.target.value)}
+                  placeholder="Contoh: Koleksi Terbaru FAZCH…"
+                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
                 />
-              </label>
-            </div>
-            <select
-              value={IMAGE_PRESETS.some((p) => p.url === imageUrl) ? imageUrl : ''}
-              onChange={(e) => {
-                if (e.target.value) setImageUrl(e.target.value);
-              }}
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs"
-            >
-              <option value="">Pilih preset studio atau masukkan URL…</option>
-              {IMAGE_PRESETS.map((p) => (
-                <option key={p.url} value={p.url}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <input
-              required
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="/assets/images/... atau https://..."
-              className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
-            />
-          </div>
+              </div>
 
-          <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-medium text-[#403F3F]">
-                Video URL (MP4/WebM, opsional)
-              </label>
-              <div className="flex items-center gap-3">
-                {videoUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setVideoUrl('')}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C62828] hover:underline cursor-pointer"
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                    <span>Hapus Video</span>
-                  </button>
-                )}
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
-                  <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{uploadingVideo ? 'Mengunggah…' : 'Upload Video'}</span>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="banner-starts" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Mulai Tayang
+                  </label>
                   <input
-                    type="file"
-                    accept="video/mp4,video/webm"
-                    onChange={handleVideoUpload}
-                    className="sr-only"
+                    id="banner-starts"
+                    type="date"
+                    value={startsAt}
+                    onChange={(e) => setStartsAt(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
                   />
+                </div>
+                <div>
+                  <label htmlFor="banner-ends" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Selesai Tayang
+                  </label>
+                  <input
+                    id="banner-ends"
+                    type="date"
+                    value={endsAt}
+                    onChange={(e) => setEndsAt(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 items-center">
+                <div>
+                  <label htmlFor="banner-sort" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Urutan Tampil
+                  </label>
+                  <input
+                    id="banner-sort"
+                    type="number"
+                    min={0}
+                    value={sortOrder}
+                    onChange={(e) => setSortOrder(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isActive}
+                    onChange={(e) => setIsActive(e.target.checked)}
+                    className="h-4 w-4 accent-[#1F1F1F]"
+                  />
+                  <span>Tampilkan di Toko</span>
                 </label>
               </div>
             </div>
-            <input
-              value={videoUrl}
-              onChange={(e) => setVideoUrl(e.target.value)}
-              placeholder="/uploads/...mp4 atau https://... (maks. 15 MB)"
-              className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
-            />
-            {uploadError && (
-              <p role="alert" className="text-xs font-medium text-[#C62828]">
-                {uploadError}
-              </p>
-            )}
-            <div className="rounded-xl border border-[#E1E1E1] bg-[#F5F5F5] p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-[#707070]">
-                <span>Pratinjau Media Langsung</span>
-                <span>{videoUrl.trim() ? 'Video + Poster' : 'Gambar Poster'}</span>
-              </div>
-              <div className="aspect-[16/9] rounded-lg overflow-hidden bg-[#1F1F1F] border border-[#E1E1E1]">
-                <VideoBannerMedia
-                  imageUrl={imageUrl}
-                  videoUrl={videoUrl.trim() || undefined}
-                  alt={title || 'Pratinjau Banner FAZCH'}
-                  imageClassName="h-full w-full object-cover object-top"
-                  videoClassName="h-full w-full object-cover object-top"
-                  showVideoBadge={Boolean(videoUrl.trim())}
-                  badgePositionClass="top-2 left-2 z-20"
-                  controlPositionClass="bottom-2 right-2 z-20"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">Mulai</label>
-              <input
-                type="date"
-                value={startsAt}
-                onChange={(e) => setStartsAt(e.target.value)}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">Selesai</label>
-              <input
-                type="date"
-                value={endsAt}
-                onChange={(e) => setEndsAt(e.target.value)}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs tabular-nums"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 items-center">
-            <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">Urutan</label>
-              <input
-                type="number"
-                min={0}
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm tabular-nums"
-              />
-            </div>
-            <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="h-4 w-4 accent-[#1F1F1F]"
-              />
-              <span>Aktif</span>
-            </label>
-          </div>
+          </AdvancedSettingsAccordion>
 
           <Button type="submit" variant="primary" size="sm" fullWidth loading={saving}>
-            {editingId ? 'Simpan Perubahan Banner' : 'Simpan Banner'}
+            {editingId ? 'Simpan Perubahan' : 'Simpan Banner'}
           </Button>
         </form>
 
         <div className="lg:col-span-7 space-y-3">
           {slotBanners.length === 0 ? (
             <div className="rounded-2xl border border-[#E1E1E1] bg-white p-8 text-center text-sm text-[#707070]">
-              Belum ada banner di slot {SLOT_LABELS[activeSlot].label}.
+              Belum ada banner di bagian {SLOT_LABELS[activeSlot].label}.
             </div>
           ) : (
             slotBanners.map((b) => (
@@ -761,7 +707,7 @@ export function AdminBanners({
                           : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
                       }`}
                     >
-                      {b.isActive ? 'Aktif' : 'Nonaktif'}
+                      {b.isActive ? 'Aktif' : 'Disembunyikan'}
                     </span>
                     {b.videoUrl && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA]">
@@ -772,17 +718,17 @@ export function AdminBanners({
                   </div>
                   <p className="text-xs text-[#4B4B4B] line-clamp-2 mt-0.5">{b.subtitle}</p>
                   <p className="text-[11px] text-[#707070] mt-1 tabular-nums">
-                    Urutan #{b.sortOrder} · {b.ctaLabel} → {b.ctaUrl} · Jadwal:{' '}
-                    {b.startsAt.slice(0, 10)} s/d {b.endsAt.slice(0, 10)}
+                    Urutan #{b.sortOrder} · Tombol &ldquo;{b.ctaLabel}&rdquo; · {formatDateIndo(b.startsAt)} s.d.{' '}
+                    {formatDateIndo(b.endsAt)}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Button variant="ghost" size="sm" onClick={() => void onToggleBanner(b)}>
-                    {b.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                    {b.isActive ? 'Sembunyikan' : 'Tampilkan'}
                   </Button>
                   <Button variant="secondary" size="sm" onClick={() => startEdit(b)}>
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Edit
+                    Ubah
                   </Button>
                   <button
                     type="button"
@@ -803,7 +749,7 @@ export function AdminBanners({
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         title="Hapus Banner?"
-        description={`Banner "${deleteTarget?.title || ''}" akan dihapus dari slot ${deleteTarget?.slot || ''}.`}
+        description={`Banner "${deleteTarget?.title || ''}" akan dihapus dari halaman toko.`}
         confirmLabel="Ya, Hapus Banner"
         loading={deleting}
         onConfirm={async () => {
@@ -822,7 +768,7 @@ export function AdminBanners({
 }
 
 /* =========================================================
-   3. BLOG MARKDOWN EDITOR (R6.4, R18.4)
+   3. ARTIKEL BLOG
    ========================================================= */
 interface AdminBlogProps {
   posts: BlogPost[];
@@ -849,6 +795,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [category, setCategory] = useState('Panduan Bahan');
   const [excerpt, setExcerpt] = useState('');
   const [bodyMd, setBodyMd] = useState('');
@@ -858,15 +805,17 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
   const [metaTitle, setMetaTitle] = useState('');
   const [metaDesc, setMetaDesc] = useState('');
   const [showPreview, setShowPreview] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<BlogPost | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const resetForm = () => {
     setEditingId(null);
     setTitle('');
     setSlug('');
+    setSlugTouched(false);
     setCategory('Panduan Bahan');
     setExcerpt('');
     setBodyMd('');
@@ -875,12 +824,14 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
     setCoverUrl(IMAGE_PRESETS[3].url);
     setMetaTitle('');
     setMetaDesc('');
+    setShowPreview(false);
   };
 
   const startEdit = (post: BlogPost) => {
     setEditingId(post.id);
     setTitle(post.title);
     setSlug(post.slug);
+    setSlugTouched(true);
     setCategory(post.category);
     setExcerpt(post.excerpt);
     setBodyMd(post.bodyMd);
@@ -889,29 +840,36 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
     setCoverUrl(post.coverUrl);
     setMetaTitle(post.metaTitle || '');
     setMetaDesc(post.metaDesc || '');
+    setShowPreview(false);
   };
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setUploading(true);
-    try {
-      const { url } = await uploadAdminMedia(file, adminToken);
-      setCoverUrl(url);
-    } finally {
-      setUploading(false);
+  const applyFormat = (prefix: string, suffix = '', placeholder = 'teks') => {
+    const el = bodyRef.current;
+    if (!el) {
+      setBodyMd((prev) => `${prev}${prev ? '\n' : ''}${prefix}${placeholder}${suffix}`);
+      return;
     }
+    const start = el.selectionStart ?? bodyMd.length;
+    const end = el.selectionEnd ?? bodyMd.length;
+    const selected = bodyMd.slice(start, end) || placeholder;
+    const next = bodyMd.slice(0, start) + prefix + selected + suffix + bodyMd.slice(end);
+    setBodyMd(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      const cursorStart = start + prefix.length;
+      el.setSelectionRange(cursorStart, cursorStart + selected.length);
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
+      const autoSlug = slug.trim() || slugifyIndonesian(title.trim());
       const ok = await onSavePost(
         {
           title: title.trim(),
-          slug: slug.trim() || undefined,
+          slug: autoSlug || undefined,
           category: category.trim(),
           excerpt: excerpt.trim(),
           bodyMd: bodyMd.trim(),
@@ -933,17 +891,15 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
-            Blog &amp; Jurnal Markdown
-          </h1>
+          <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Artikel Blog</h1>
           <p className="text-xs sm:text-sm text-[#707070]">
-            Tulis artikel Markdown dengan pratinjau langsung, atur status draft/terjadwal/publish, dan metadata SEO.
+            Tulis artikel panduan bahan, tips berpakaian, dan cerita merek dengan pratinjau langsung.
           </p>
         </div>
         {editingId && (
           <Button variant="secondary" size="sm" onClick={resetForm}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Buat Artikel Baru
+            Tulis Artikel Baru
           </Button>
         )}
       </div>
@@ -955,145 +911,226 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-              {editingId ? 'Edit Artikel' : 'Tulis Artikel Baru'}
+              {editingId ? 'Ubah Artikel' : 'Tulis Artikel Baru'}
             </h2>
             <button
               type="button"
               onClick={() => setShowPreview((v) => !v)}
-              className="text-xs font-semibold px-3 py-1.5 rounded-full border border-[#E1E1E1] hover:border-[#1F1F1F] cursor-pointer"
+              className="text-xs font-semibold px-3.5 py-1.5 rounded-full border border-[#E1E1E1] hover:border-[#1F1F1F] cursor-pointer"
             >
-              {showPreview ? 'Mode Editor' : 'Pratinjau Markdown'}
+              {showPreview ? 'Kembali Menulis' : 'Lihat Pratinjau'}
             </button>
           </div>
 
+          <AdminMediaUploader
+            label="Foto Sampul Artikel"
+            aspectRatio="16:9"
+            allowAspectSwitch
+            imageUrl={coverUrl}
+            onChangeImageUrl={setCoverUrl}
+            adminToken={adminToken}
+            required
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Judul Artikel *"
-              className="h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
-            />
-            <input
-              value={slug}
-              onChange={(e) =>
-                setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'))
-              }
-              placeholder="Slug URL (opsional)"
-              className="h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm font-mono"
-            />
-            <input
-              required
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="Kategori (mis. Panduan Bahan)"
-              className="h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as BlogPost['status'])}
-                className="h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs font-medium"
-              >
-                <option value="published">Published</option>
-                <option value="scheduled">Terjadwal (Scheduled)</option>
-                <option value="draft">Draft</option>
-              </select>
+            <div className="sm:col-span-2">
+              <label htmlFor="blog-title" className="block text-xs font-medium text-[#403F3F] mb-1">
+                Judul Artikel *
+              </label>
               <input
-                type="datetime-local"
-                value={publishedAt}
-                onChange={(e) => setPublishedAt(e.target.value)}
-                className="h-10 px-2.5 rounded-lg bg-[#EEEEEE] text-xs tabular-nums"
+                id="blog-title"
+                required
+                value={title}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setTitle(val);
+                  if (!editingId && !slugTouched) setSlug(slugifyIndonesian(val));
+                }}
+                placeholder="Contoh: Panduan Memilih Bahan Koko yang Sejuk…"
+                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
               />
+            </div>
+
+            <div>
+              <label htmlFor="blog-category" className="block text-xs font-medium text-[#403F3F] mb-1">
+                Topik / Kategori *
+              </label>
+              <input
+                id="blog-category"
+                required
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="Contoh: Panduan Bahan…"
+                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="blog-status" className="block text-xs font-medium text-[#403F3F] mb-1">
+                  Status Terbit
+                </label>
+                <select
+                  id="blog-status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as BlogPost['status'])}
+                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs font-medium text-[#1F1F1F]"
+                >
+                  <option value="published">Terbit</option>
+                  <option value="scheduled">Terjadwal</option>
+                  <option value="draft">Draf</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="blog-published-at" className="block text-xs font-medium text-[#403F3F] mb-1">
+                  Waktu Terbit
+                </label>
+                <input
+                  id="blog-published-at"
+                  type="datetime-local"
+                  value={publishedAt}
+                  onChange={(e) => setPublishedAt(e.target.value)}
+                  className="w-full h-10 px-2.5 rounded-lg bg-[#EEEEEE] text-xs tabular-nums text-[#1F1F1F]"
+                />
+              </div>
             </div>
           </div>
 
-          <input
-            required
-            value={excerpt}
-            onChange={(e) => setExcerpt(e.target.value)}
-            placeholder="Ringkasan singkat artikel (excerpt)"
-            className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
-          />
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#403F3F]">Cover Artikel</label>
-              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{uploading ? 'Mengunggah…' : 'Upload Cover'}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleUpload}
-                  className="sr-only"
-                />
-              </label>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <select
-                value={IMAGE_PRESETS.some((p) => p.url === coverUrl) ? coverUrl : ''}
-                onChange={(e) => {
-                  if (e.target.value) setCoverUrl(e.target.value);
-                }}
-                className="h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs"
-              >
-                <option value="">Pilih preset studio…</option>
-                {IMAGE_PRESETS.map((p) => (
-                  <option key={p.url} value={p.url}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-              <input
-                required
-                value={coverUrl}
-                onChange={(e) => setCoverUrl(e.target.value)}
-                className="h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
-              />
-            </div>
+          <div>
+            <label htmlFor="blog-excerpt" className="block text-xs font-medium text-[#403F3F] mb-1">
+              Ringkasan Singkat *
+            </label>
+            <input
+              id="blog-excerpt"
+              required
+              value={excerpt}
+              onChange={(e) => setExcerpt(e.target.value)}
+              placeholder="1–2 kalimat pengantar yang tampil di daftar artikel…"
+              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+            />
           </div>
 
           {showPreview ? (
-            <div className="rounded-xl border border-[#E1E1E1] bg-[#FAFAFA] p-5 min-h-[220px]">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#707070] mb-3">
-                Pratinjau Artikel
-              </p>
-              <SafeMarkdown content={bodyMd || '_Belum ada isi artikel Markdown._'} />
+            <div className="rounded-xl border border-[#E1E1E1] bg-[#FAFAFA] p-5 min-h-[240px]">
+              <p className="text-xs font-semibold text-[#707070] mb-3">Pratinjau Artikel</p>
+              <SafeMarkdown content={bodyMd || '_Belum ada isi artikel._'} />
             </div>
           ) : (
-            <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">
-                Isi Artikel (Markdown: `## Subjudul`, `- daftar`, `**tebal**`) *
-              </label>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="blog-body" className="text-xs font-medium text-[#403F3F]">
+                  Isi Artikel *
+                </label>
+                <div className="flex items-center gap-1" role="toolbar" aria-label="Format teks artikel">
+                  <button
+                    type="button"
+                    onClick={() => applyFormat('\n## ', '', 'Subjudul Bagian')}
+                    title="Subjudul"
+                    aria-label="Sisipkan Subjudul"
+                    className="h-8 px-2.5 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Heading2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Subjudul</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyFormat('**', '**', 'teks tebal')}
+                    title="Tebal"
+                    aria-label="Cetak Tebal"
+                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <Bold className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyFormat('*', '*', 'teks miring')}
+                    title="Miring"
+                    aria-label="Cetak Miring"
+                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <Italic className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyFormat('\n- ', '', 'Poin penting')}
+                    title="Daftar Poin"
+                    aria-label="Sisipkan Daftar Poin"
+                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <List className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyFormat('[', '](/katalog)', 'Lihat Koleksi')}
+                    title="Tautan"
+                    aria-label="Sisipkan Tautan"
+                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
               <textarea
+                id="blog-body"
+                ref={bodyRef}
                 required
-                rows={8}
+                rows={9}
                 value={bodyMd}
                 onChange={(e) => setBodyMd(e.target.value)}
-                placeholder="Tulis isi artikel Markdown di sini..."
-                className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm font-mono"
+                placeholder="Tulis cerita atau panduan lengkap untuk pembaca FAZCH di sini…"
+                className="w-full p-3.5 rounded-xl bg-[#EEEEEE] text-sm text-[#1F1F1F] leading-relaxed"
               />
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#EEEEEE]">
-            <input
-              value={metaTitle}
-              onChange={(e) => setMetaTitle(e.target.value)}
-              placeholder="SEO Meta Title (opsional)"
-              className="h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs"
-            />
-            <input
-              value={metaDesc}
-              onChange={(e) => setMetaDesc(e.target.value)}
-              placeholder="SEO Meta Description (opsional)"
-              className="h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs"
-            />
-          </div>
+          <AdvancedSettingsAccordion>
+            <div className="space-y-3 pt-1">
+              <div>
+                <label htmlFor="blog-slug" className="block text-xs font-medium text-[#403F3F] mb-1">
+                  Tautan Artikel (otomatis dari judul)
+                </label>
+                <input
+                  id="blog-slug"
+                  value={slug}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
+                  }}
+                  placeholder="otomatis-dari-judul-artikel"
+                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="blog-meta-title" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Judul Pencarian Google (opsional)
+                  </label>
+                  <input
+                    id="blog-meta-title"
+                    value={metaTitle}
+                    onChange={(e) => setMetaTitle(e.target.value)}
+                    placeholder="Kosongkan untuk pakai judul artikel…"
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="blog-meta-desc" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Deskripsi Pencarian Google (opsional)
+                  </label>
+                  <input
+                    id="blog-meta-desc"
+                    value={metaDesc}
+                    onChange={(e) => setMetaDesc(e.target.value)}
+                    placeholder="Kosongkan untuk pakai ringkasan…"
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                  />
+                </div>
+              </div>
+            </div>
+          </AdvancedSettingsAccordion>
 
           <Button type="submit" variant="primary" size="sm" fullWidth loading={saving}>
-            {editingId ? 'Simpan Perubahan Artikel' : 'Simpan Artikel'}
+            {editingId ? 'Simpan Perubahan' : 'Simpan Artikel'}
           </Button>
         </form>
 
@@ -1120,7 +1157,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                             : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
                       }`}
                     >
-                      {post.status}
+                      {formatPostStatusLabel(post.status)}
                     </span>
                     <span className="text-[11px] text-[#707070]">{post.category}</span>
                   </div>
@@ -1135,7 +1172,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
               <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-[#EEEEEE]">
                 <Button variant="secondary" size="sm" onClick={() => startEdit(post)}>
                   <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Edit
+                  Ubah
                 </Button>
                 <button
                   type="button"

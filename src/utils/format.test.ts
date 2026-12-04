@@ -22,6 +22,7 @@ import {
   detectMediaExtension,
   isValidVideoUrl,
   optionalVideoUrlSchema,
+  reviewCreateSchema,
   VIDEO_UPLOAD_MAX_BYTES,
 } from './schemas.js';
 import type { Banner, Bundle, LookbookItem, Product, SiteSettings } from '../types/fazch.js';
@@ -432,4 +433,25 @@ test('hydrateDatabaseState preserves backward compatibility for legacy banners a
   assert.ok(hLegacyLook);
   assert.equal(hLegacyLook.videoUrl, undefined);
   assert.equal(hVideoLook?.videoUrl, '/uploads/fazch-look.webm');
+});
+
+test('reviewCreateSchema validates authorName, rating bounds (1-5), and comment body length', () => {
+  const valid = reviewCreateSchema.safeParse({
+    authorName: 'Ahmad Fauzi',
+    rating: 5,
+    body: 'Bahannya adem sekali dan jahitan sangat rapi.',
+    variantLabel: 'Hitam Arang, L',
+  });
+  assert.equal(valid.success, true);
+
+  const withoutAuthor = reviewCreateSchema.safeParse({
+    rating: 4,
+    body: 'Potongan nyaman dipakai ke kajian.',
+  });
+  assert.equal(withoutAuthor.success, true);
+
+  assert.equal(reviewCreateSchema.safeParse({ authorName: 'A', rating: 5, body: 'Bagus sekali!' }).success, false);
+  assert.equal(reviewCreateSchema.safeParse({ authorName: 'Budi', rating: 0, body: 'Bagus sekali!' }).success, false);
+  assert.equal(reviewCreateSchema.safeParse({ authorName: 'Budi', rating: 6, body: 'Bagus sekali!' }).success, false);
+  assert.equal(reviewCreateSchema.safeParse({ authorName: 'Budi', rating: 5, body: 'Ok' }).success, false);
 });

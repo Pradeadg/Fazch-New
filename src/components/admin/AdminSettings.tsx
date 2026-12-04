@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Edit3, Shield, Trash2, Upload } from 'lucide-react';
+import { Edit3, Shield, Trash2 } from 'lucide-react';
 import { formatDateIndo } from '../../utils/format';
 import type { AdminUserSummary, FaqItem, SiteSettings } from '../../types/fazch';
-import { IMAGE_PRESETS, uploadAdminMedia } from './adminTypes';
-import { Button, ConfirmDialog, SafeImage } from '../ui/Primitives';
+import { IMAGE_PRESETS } from './adminTypes';
+import { AdminMediaUploader } from './AdminMediaUploader';
+import { Button, ConfirmDialog } from '../ui/Primitives';
 
 interface AdminSettingsProps {
   settings: SiteSettings;
@@ -33,7 +34,7 @@ export function AdminSettings({
   const [deleteFaqTarget, setDeleteFaqTarget] = useState<FaqItem | null>(null);
   const [deletingFaq, setDeletingFaq] = useState(false);
 
-  // Announcement & Material Craftsmanship state
+  // Announcement & Material Highlights state
   const [announcementText, setAnnouncementText] = useState(settings.announcementText || '');
   const [matEyebrow, setMatEyebrow] = useState(
     settings.materialHighlight?.eyebrow || 'Material & Jahitan Studio FAZCH'
@@ -53,7 +54,6 @@ export function AdminSettings({
     settings.materialHighlight?.ctaLabel || 'Pelajari Filosofi Bahan'
   );
   const [matCtaUrl, setMatCtaUrl] = useState(settings.materialHighlight?.ctaUrl || '/tentang');
-  const [uploadingMat, setUploadingMat] = useState(false);
   const [savingEditorial, setSavingEditorial] = useState(false);
 
   // Store Settings state
@@ -77,7 +77,7 @@ export function AdminSettings({
   const [editingFaqId, setEditingFaqId] = useState<string | null>(null);
   const [faqQ, setFaqQ] = useState('');
   const [faqA, setFaqA] = useState('');
-  const [faqOrder, setFaqOrder] = useState('1');
+  const [faqOrder, setFaqOrder] = useState(String(faqs.length + 1));
   const [faqActive, setFaqActive] = useState(true);
   const [savingFaq, setSavingFaq] = useState(false);
 
@@ -134,21 +134,19 @@ export function AdminSettings({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
-          Pengaturan Toko, FAQ &amp; Users
-        </h1>
+        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pengaturan Toko</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
-          Konfigurasi keputusan default D1–D3 (free ongkir, kebijakan tukar ukuran, adapter kurir), FAQ, dan peran admin.
+          Atur promo gratis ongkir, kebijakan tukar ukuran, pengiriman, pengumuman, tanya jawab, dan tim admin.
         </p>
       </div>
 
       {/* Sub-tabs */}
       <div className="flex flex-wrap gap-2">
         {[
-          { id: 'store' as const, label: 'Toko & Pengiriman (D1–D3)' },
-          { id: 'editorial' as const, label: 'Announcement & Material' },
-          { id: 'faq' as const, label: `FAQ (${faqs.length})` },
-          { id: 'users' as const, label: `Users & Role (${users.length})` },
+          { id: 'store' as const, label: 'Toko & Ongkir' },
+          { id: 'editorial' as const, label: 'Pengumuman & Bahan' },
+          { id: 'faq' as const, label: `Tanya Jawab (${faqs.length})` },
+          { id: 'users' as const, label: `Tim Admin (${users.length})` },
         ].map((t) => (
           <button
             key={t.id}
@@ -173,7 +171,7 @@ export function AdminSettings({
         >
           <div className="lg:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-              Ongkir, Tukar Ukuran &amp; Adapter Kurir
+              Ongkos Kirim &amp; Tukar Ukuran
             </h2>
 
             <div className="rounded-xl bg-[#F5F5F5] p-3.5 space-y-2.5">
@@ -184,13 +182,17 @@ export function AdminSettings({
                   onChange={(e) => setFreeEnabled(e.target.checked)}
                   className="h-4 w-4 accent-[#1F1F1F]"
                 />
-                <span>Aktifkan Progress &amp; Ambang Free Ongkir (D1)</span>
+                <span>Aktifkan Gratis Ongkir</span>
               </label>
               <div>
-                <label className="block text-xs font-medium text-[#403F3F] mb-1">
-                  Ambang Free Ongkir (Rp)
+                <label
+                  htmlFor="set-free-threshold"
+                  className="block text-xs font-medium text-[#403F3F] mb-1"
+                >
+                  Minimum Belanja Gratis Ongkir (Rp)
                 </label>
                 <input
+                  id="set-free-threshold"
                   type="number"
                   min={0}
                   value={freeThreshold}
@@ -208,12 +210,18 @@ export function AdminSettings({
                   onChange={(e) => setExchangeEnabled(e.target.checked)}
                   className="h-4 w-4 accent-[#1F1F1F]"
                 />
-                <span>Tampilkan Badge Kebijakan Tukar Ukuran di PDP (D2)</span>
+                <span>Tampilkan Info Tukar Ukuran di Halaman Produk</span>
               </label>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-xs font-medium text-[#403F3F] mb-1">Hari</label>
+                  <label
+                    htmlFor="set-exchange-days"
+                    className="block text-xs font-medium text-[#403F3F] mb-1"
+                  >
+                    Batas Hari
+                  </label>
                   <input
+                    id="set-exchange-days"
                     type="number"
                     min={1}
                     max={30}
@@ -223,52 +231,73 @@ export function AdminSettings({
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-xs font-medium text-[#403F3F] mb-1">
-                    Label Ringkas PDP
+                  <label
+                    htmlFor="set-exchange-summary"
+                    className="block text-xs font-medium text-[#403F3F] mb-1"
+                  >
+                    Ringkasan di Halaman Produk
                   </label>
                   <input
+                    id="set-exchange-summary"
                     value={exchangeSummary}
                     onChange={(e) => setExchangeSummary(e.target.value)}
                     className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs"
                   />
                 </div>
               </div>
-              <textarea
-                rows={2}
-                value={exchangeTerms}
-                onChange={(e) => setExchangeTerms(e.target.value)}
-                placeholder="Syarat klaim tukar ukuran..."
-                className="w-full p-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs"
-              />
+              <div>
+                <label
+                  htmlFor="set-exchange-terms"
+                  className="block text-xs font-medium text-[#403F3F] mb-1"
+                >
+                  Syarat Tukar Ukuran
+                </label>
+                <textarea
+                  id="set-exchange-terms"
+                  rows={2}
+                  value={exchangeTerms}
+                  onChange={(e) => setExchangeTerms(e.target.value)}
+                  placeholder="Jelaskan syarat pengajuan tukar ukuran…"
+                  className="w-full p-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs"
+                />
+              </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">
-                Adapter Penyedia Ongkir Default (D3)
+              <label
+                htmlFor="set-shipping-mode"
+                className="block text-xs font-medium text-[#403F3F] mb-1"
+              >
+                Layanan Hitung Ongkos Kirim
               </label>
               <select
+                id="set-shipping-mode"
                 value={shippingMode}
                 onChange={(e) => setShippingMode(e.target.value as typeof shippingMode)}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
               >
-                <option value="mock">Mock IndonesiaShippingProvider (Staging / Default)</option>
-                <option value="biteship">Biteship Adapter (Siap Integrasi Kunci API)</option>
-                <option value="rajaongkir">RajaOngkir Adapter (Siap Integrasi Kunci API)</option>
+                <option value="mock">Tarif Standar Bawaan Toko</option>
+                <option value="biteship">Biteship (Tarif Kurir Otomatis)</option>
+                <option value="rajaongkir">RajaOngkir (Tarif Kurir Otomatis)</option>
               </select>
             </div>
           </div>
 
           <div className="lg:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-              Kontak, Alamat &amp; Peta Toko
+              Kontak &amp; Lokasi Toko
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#403F3F] mb-1">
-                  WhatsApp CS (tanpa +)
+                <label
+                  htmlFor="set-wa"
+                  className="block text-xs font-medium text-[#403F3F] mb-1"
+                >
+                  WhatsApp Layanan Pelanggan (tanpa tanda +)
                 </label>
                 <input
+                  id="set-wa"
                   required
                   value={contactWhatsapp}
                   onChange={(e) => setContactWhatsapp(e.target.value)}
@@ -276,10 +305,14 @@ export function AdminSettings({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#403F3F] mb-1">
+                <label
+                  htmlFor="set-email"
+                  className="block text-xs font-medium text-[#403F3F] mb-1"
+                >
                   Email Toko
                 </label>
                 <input
+                  id="set-email"
                   required
                   type="email"
                   value={contactEmail}
@@ -290,10 +323,11 @@ export function AdminSettings({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">
+              <label htmlFor="set-hours" className="block text-xs font-medium text-[#403F3F] mb-1">
                 Jam Operasional
               </label>
               <input
+                id="set-hours"
                 value={contactHours}
                 onChange={(e) => setContactHours(e.target.value)}
                 className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
@@ -301,10 +335,11 @@ export function AdminSettings({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">
+              <label htmlFor="set-address" className="block text-xs font-medium text-[#403F3F] mb-1">
                 Alamat Lengkap Studio
               </label>
               <textarea
+                id="set-address"
                 rows={2}
                 value={contactAddress}
                 onChange={(e) => setContactAddress(e.target.value)}
@@ -313,14 +348,15 @@ export function AdminSettings({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">
+              <label htmlFor="set-map" className="block text-xs font-medium text-[#403F3F] mb-1">
                 Tautan Google Maps
               </label>
               <input
+                id="set-map"
                 value={contactMapUrl}
                 onChange={(e) => setContactMapUrl(e.target.value)}
-                placeholder="https://maps.google.com/?q=..."
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
+                placeholder="https://maps.google.com/?q=…"
+                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs text-[#1F1F1F]"
               />
             </div>
 
@@ -331,7 +367,7 @@ export function AdminSettings({
         </form>
       )}
 
-      {/* 1B. Announcement Bar & Material Craftsmanship */}
+      {/* 1B. Announcement & Material Highlights */}
       {subTab === 'editorial' && (
         <form
           onSubmit={async (e) => {
@@ -365,88 +401,56 @@ export function AdminSettings({
           <div className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-                Announcement Bar (Top Chrome)
+                Bilah Pengumuman Atas
               </h2>
               <p className="text-xs text-[#707070] mt-1">
-                Bar pengumuman tipis #1F1F1F di atas Header. Kosongkan untuk menampilkan teks otomatis dari ambang free ongkir (D1).
+                Teks tipis di bagian paling atas halaman toko. Kosongkan jika ingin menampilkan info gratis ongkir secara otomatis.
               </p>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">
-                Teks Pengumuman Kustom (opsional)
+              <label
+                htmlFor="set-announcement"
+                className="block text-xs font-medium text-[#403F3F] mb-1"
+              >
+                Teks Pengumuman Khusus (opsional)
               </label>
               <input
+                id="set-announcement"
                 value={announcementText}
                 onChange={(e) => setAnnouncementText(e.target.value)}
-                placeholder="Kosongkan untuk otomatis dari ambang free ongkir D1"
+                placeholder="Kosongkan untuk info gratis ongkir otomatis…"
                 className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
               />
             </div>
 
-            <div className="pt-3 border-t border-[#EEEEEE] space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-[#403F3F]">Foto Seksi Material</label>
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline cursor-pointer">
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{uploadingMat ? 'Mengunggah…' : 'Upload File'}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (!file) return;
-                      setUploadingMat(true);
-                      try {
-                        const { url } = await uploadAdminMedia(file, adminToken);
-                        setMatImageUrl(url);
-                      } finally {
-                        setUploadingMat(false);
-                      }
-                    }}
-                    className="sr-only"
-                  />
-                </label>
-              </div>
-              <div className="aspect-[4/3] rounded-xl overflow-hidden bg-[#F5F5F5] border border-[#E1E1E1]">
-                <SafeImage
-                  src={matImageUrl}
-                  alt={matTitle}
-                  className="h-full w-full object-cover object-top"
-                />
-              </div>
-              <select
-                value={IMAGE_PRESETS.some((p) => p.url === matImageUrl) ? matImageUrl : ''}
-                onChange={(e) => {
-                  if (e.target.value) setMatImageUrl(e.target.value);
-                }}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs"
-              >
-                <option value="">Pilih preset studio atau masukkan URL…</option>
-                {IMAGE_PRESETS.map((p) => (
-                  <option key={p.url} value={p.url}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-              <input
+            <div className="pt-3 border-t border-[#EEEEEE]">
+              <AdminMediaUploader
+                label="Foto Bahan & Jahitan"
+                aspectRatio="4:3"
+                allowAspectSwitch
+                imageUrl={matImageUrl}
+                onChangeImageUrl={setMatImageUrl}
+                adminToken={adminToken}
                 required
-                value={matImageUrl}
-                onChange={(e) => setMatImageUrl(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg bg-[#EEEEEE] text-xs font-mono"
               />
             </div>
           </div>
 
           <div className="lg:col-span-7 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-              Blok Value &amp; Material Craftsmanship (Home Blok 4)
+              Sorotan Bahan &amp; Jahitan (Halaman Tentang Kami)
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#403F3F] mb-1">Eyebrow</label>
+                <label
+                  htmlFor="mat-eyebrow"
+                  className="block text-xs font-medium text-[#403F3F] mb-1"
+                >
+                  Label Atas
+                </label>
                 <input
+                  id="mat-eyebrow"
                   required
                   value={matEyebrow}
                   onChange={(e) => setMatEyebrow(e.target.value)}
@@ -454,8 +458,11 @@ export function AdminSettings({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#403F3F] mb-1">Judul Utama</label>
+                <label htmlFor="mat-title" className="block text-xs font-medium text-[#403F3F] mb-1">
+                  Judul Utama
+                </label>
                 <input
+                  id="mat-title"
                   required
                   value={matTitle}
                   onChange={(e) => setMatTitle(e.target.value)}
@@ -465,8 +472,14 @@ export function AdminSettings({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">Subjudul</label>
+              <label
+                htmlFor="mat-subtitle"
+                className="block text-xs font-medium text-[#403F3F] mb-1"
+              >
+                Subjudul
+              </label>
               <textarea
+                id="mat-subtitle"
                 required
                 rows={2}
                 value={matSubtitle}
@@ -476,8 +489,11 @@ export function AdminSettings({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">Paragraf Penjelasan</label>
+              <label htmlFor="mat-body" className="block text-xs font-medium text-[#403F3F] mb-1">
+                Paragraf Penjelasan
+              </label>
               <textarea
+                id="mat-body"
                 required
                 rows={3}
                 value={matBody}
@@ -487,10 +503,14 @@ export function AdminSettings({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#403F3F] mb-1">
+              <label
+                htmlFor="mat-highlights"
+                className="block text-xs font-medium text-[#403F3F] mb-1"
+              >
                 Poin Keunggulan (satu poin per baris, maks. 5)
               </label>
               <textarea
+                id="mat-highlights"
                 required
                 rows={3}
                 value={matHighlightsText}
@@ -501,8 +521,14 @@ export function AdminSettings({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#403F3F] mb-1">Label CTA</label>
+                <label
+                  htmlFor="mat-cta-label"
+                  className="block text-xs font-medium text-[#403F3F] mb-1"
+                >
+                  Teks Tombol
+                </label>
                 <input
+                  id="mat-cta-label"
                   required
                   value={matCtaLabel}
                   onChange={(e) => setMatCtaLabel(e.target.value)}
@@ -510,18 +536,24 @@ export function AdminSettings({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#403F3F] mb-1">URL Tujuan CTA</label>
+                <label
+                  htmlFor="mat-cta-url"
+                  className="block text-xs font-medium text-[#403F3F] mb-1"
+                >
+                  Halaman Tujuan Tombol
+                </label>
                 <input
+                  id="mat-cta-url"
                   required
                   value={matCtaUrl}
                   onChange={(e) => setMatCtaUrl(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm font-mono"
+                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
                 />
               </div>
             </div>
 
             <Button type="submit" variant="primary" size="md" fullWidth loading={savingEditorial}>
-              Simpan Konten Announcement &amp; Material
+              Simpan Pengumuman &amp; Info Bahan
             </Button>
           </div>
         </form>
@@ -536,7 +568,7 @@ export function AdminSettings({
           >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
-                {editingFaqId ? 'Edit FAQ' : 'Tambah FAQ Baru'}
+                {editingFaqId ? 'Ubah Tanya Jawab' : 'Tambah Tanya Jawab'}
               </h2>
               {editingFaqId && (
                 <Button type="button" variant="ghost" size="sm" onClick={resetFaq}>
@@ -544,25 +576,40 @@ export function AdminSettings({
                 </Button>
               )}
             </div>
-            <input
-              required
-              value={faqQ}
-              onChange={(e) => setFaqQ(e.target.value)}
-              placeholder="Pertanyaan FAQ"
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
-            />
-            <textarea
-              required
-              rows={3}
-              value={faqA}
-              onChange={(e) => setFaqA(e.target.value)}
-              placeholder="Jawaban lengkap FAQ"
-              className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm"
-            />
+            <div>
+              <label htmlFor="faq-question" className="block text-xs font-medium text-[#403F3F] mb-1">
+                Pertanyaan *
+              </label>
+              <input
+                id="faq-question"
+                required
+                value={faqQ}
+                onChange={(e) => setFaqQ(e.target.value)}
+                placeholder="Contoh: Apakah bisa tukar ukuran jika kebesaran?…"
+                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="faq-answer" className="block text-xs font-medium text-[#403F3F] mb-1">
+                Jawaban Lengkap *
+              </label>
+              <textarea
+                id="faq-answer"
+                required
+                rows={3}
+                value={faqA}
+                onChange={(e) => setFaqA(e.target.value)}
+                placeholder="Tulis jawaban yang jelas dan membantu pembeli…"
+                className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm"
+              />
+            </div>
             <div className="grid grid-cols-2 gap-3 items-center">
               <div>
-                <label className="block text-xs font-medium text-[#403F3F] mb-1">Urutan</label>
+                <label htmlFor="faq-order" className="block text-xs font-medium text-[#403F3F] mb-1">
+                  Urutan Tampil
+                </label>
                 <input
+                  id="faq-order"
                   type="number"
                   min={0}
                   value={faqOrder}
@@ -577,11 +624,11 @@ export function AdminSettings({
                   onChange={(e) => setFaqActive(e.target.checked)}
                   className="h-4 w-4 accent-[#1F1F1F]"
                 />
-                <span>Aktif</span>
+                <span>Tampilkan</span>
               </label>
             </div>
             <Button type="submit" variant="primary" size="sm" fullWidth loading={savingFaq}>
-              {editingFaqId ? 'Simpan Perubahan FAQ' : 'Tambah FAQ'}
+              {editingFaqId ? 'Simpan Perubahan' : 'Tambah Tanya Jawab'}
             </Button>
           </form>
 
@@ -596,7 +643,7 @@ export function AdminSettings({
                     <p className="text-sm font-semibold text-[#1F1F1F]">{f.question}</p>
                     {!f.isActive && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F5F5F5] text-[#707070]">
-                        Nonaktif
+                        Disembunyikan
                       </span>
                     )}
                   </div>
@@ -615,12 +662,12 @@ export function AdminSettings({
                     }}
                   >
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Edit
+                    Ubah
                   </Button>
                   <button
                     type="button"
                     onClick={() => setDeleteFaqTarget(f)}
-                    aria-label={`Hapus FAQ ${f.question}`}
+                    aria-label={`Hapus pertanyaan ${f.question}`}
                     className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -632,17 +679,17 @@ export function AdminSettings({
         </div>
       )}
 
-      {/* 3. Users & Role Management */}
+      {/* 3. Team & Admin Access Management */}
       {subTab === 'users' && (
         <div className="rounded-2xl border border-[#E1E1E1] bg-white overflow-hidden">
           <div className="p-5 border-b border-[#E1E1E1] flex items-center gap-2.5">
             <Shield className="h-4 w-4 text-[#1F1F1F]" aria-hidden="true" />
             <div>
               <h2 className="font-display text-base font-semibold text-[#1F1F1F]">
-                Kelola Peran Pengguna (`profiles.role`)
+                Kelola Tim &amp; Peran Akun
               </h2>
               <p className="text-xs text-[#707070]">
-                Pengguna yang mendaftar di storefront muncul di sini dan dapat diberi atau dicabut akses role admin.
+                Akun yang mendaftar di toko tampil di sini dan dapat diberi atau dicabut akses pengelola toko.
               </p>
             </div>
           </div>
@@ -654,9 +701,9 @@ export function AdminSettings({
                   <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Nama</th>
                   <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Email &amp; WA</th>
                   <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Terdaftar</th>
-                  <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Role</th>
+                  <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Peran</th>
                   <th className="py-3 px-4 text-xs font-semibold text-[#403F3F] text-right">
-                    Ubah Role
+                    Ubah Akses
                   </th>
                 </tr>
               </thead>
@@ -664,7 +711,7 @@ export function AdminSettings({
                 {users.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-10 text-center text-sm text-[#707070]">
-                      Belum ada pengguna terdaftar (pesanan tamu tetap tercatat di menu Pelanggan).
+                      Belum ada akun terdaftar (pembeli tanpa akun tetap tercatat di menu Pelanggan).
                     </td>
                   </tr>
                 ) : (
@@ -686,7 +733,7 @@ export function AdminSettings({
                               : 'bg-[#F5F5F5] text-[#4B4B4B] border-[#E1E1E1]'
                           }`}
                         >
-                          {u.role}
+                          {u.role === 'admin' ? 'Admin' : 'Pelanggan'}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">
@@ -697,7 +744,7 @@ export function AdminSettings({
                             void onUpdateUserRole(u.id, u.role === 'admin' ? 'user' : 'admin')
                           }
                         >
-                          {u.role === 'admin' ? 'Jadikan User' : 'Jadikan Admin'}
+                          {u.role === 'admin' ? 'Jadikan Pelanggan' : 'Jadikan Admin'}
                         </Button>
                       </td>
                     </tr>
@@ -712,9 +759,9 @@ export function AdminSettings({
       <ConfirmDialog
         open={Boolean(deleteFaqTarget)}
         onClose={() => setDeleteFaqTarget(null)}
-        title="Hapus FAQ?"
+        title="Hapus Pertanyaan?"
         description={`Pertanyaan "${deleteFaqTarget?.question || ''}" akan dihapus dari halaman Tentang Kami.`}
-        confirmLabel="Ya, Hapus FAQ"
+        confirmLabel="Ya, Hapus"
         loading={deletingFaq}
         onConfirm={async () => {
           if (!deleteFaqTarget) return;

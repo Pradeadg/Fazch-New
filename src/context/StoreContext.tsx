@@ -21,6 +21,7 @@ import type {
   Order,
   Product,
   ProductVariant,
+  Review,
   ShippingArea,
   ShippingRate,
   SiteSettings,
@@ -87,6 +88,10 @@ interface StoreContextValue {
   sizeCharts: SizeChart[];
   settings: SiteSettings;
   refreshBootstrap: () => Promise<void>;
+  submitProductReview: (
+    productId: string,
+    input: { authorName: string; rating: number; body: string; variantLabel?: string }
+  ) => Promise<{ ok: boolean; error?: string; fields?: Record<string, string>; review?: Review }>;
 
   // Cart & shipping preview (shared between CartPanel and Checkout so totals stay identical — R9.10)
   cart: LocalCartItem[];
@@ -236,6 +241,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     }
   }, []);
+
+  const submitProductReview = useCallback(
+    async (
+      productId: string,
+      input: { authorName: string; rating: number; body: string; variantLabel?: string }
+    ) => {
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (authToken) headers.Authorization = `Bearer ${authToken}`;
+        const res = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(input),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: data.message || 'Gagal mengirim ulasan.',
+            fields: data.fields,
+          };
+        }
+        const created = data.review as Review;
+        setBootstrap((prev) => ({
+          ...prev,
+          products: prev.products.map((p) =>
+            p.id === productId ? { ...p, reviews: [created, ...(p.reviews || [])] } : p
+          ),
+        }));
+        showToast('Terima kasih! Ulasan Anda sudah ditampilkan.', 'success');
+        return { ok: true, review: created };
+      } catch {
+        return { ok: false, error: 'Koneksi bermasalah saat mengirim ulasan. Coba lagi.' };
+      }
+    },
+    [authToken, showToast]
+  );
 
   useEffect(() => {
     void refreshBootstrap();
@@ -694,6 +736,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         sizeCharts: bootstrap.sizeCharts,
         settings: bootstrap.settings,
         refreshBootstrap,
+        submitProductReview,
         cart,
         resolvedCart,
         cartCount,

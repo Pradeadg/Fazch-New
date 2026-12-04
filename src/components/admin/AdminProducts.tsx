@@ -19,7 +19,7 @@ interface AdminProductsProps {
   onQuickStockSave: (
     productId: string,
     variantStocks: Array<{ variantId: string; stock: number }>
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onToggleActive: (product: Product) => Promise<void>;
 }
 
@@ -41,8 +41,14 @@ export function AdminProducts({
   const [catFilter, setCatFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'draft' | 'low'>('all');
   const [stockDrafts, setStockDrafts] = useState<Record<string, number>>({});
+  const [savingStockProductId, setSavingStockProductId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const categoryNameMap = useMemo(
+    () => new Map(categories.map((c) => [c.slug, c.name])),
+    [categories]
+  );
 
   const filtered = useMemo(() => {
     let list = products;
@@ -69,10 +75,10 @@ export function AdminProducts({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
-            Produk &amp; Varian ({products.length})
+            Produk ({products.length})
           </h1>
           <p className="text-xs sm:text-sm text-[#707070]">
-            Kelola katalog, varian warna &amp; ukuran, edit stok cepat inline, dan multi-gambar.
+            Kelola foto, harga, varian warna &amp; ukuran, serta perbarui stok dengan cepat.
           </p>
         </div>
 
@@ -85,42 +91,59 @@ export function AdminProducts({
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
+          <label htmlFor="admin-products-search" className="sr-only">
+            Cari produk
+          </label>
           <Search
             className="h-4 w-4 text-[#707070] absolute left-3.5 top-1/2 -translate-y-1/2"
             aria-hidden="true"
           />
           <input
+            id="admin-products-search"
+            name="productQuery"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari nama produk, koleksi, atau SKU..."
-            className="w-full h-10 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm"
+            placeholder="Cari nama produk, koleksi, atau kode SKU…"
+            className="w-full h-10 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
           />
         </div>
 
-        <select
-          value={catFilter}
-          onChange={(e) => setCatFilter(e.target.value)}
-          className="h-10 px-3.5 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F]"
-        >
-          <option value="">Semua Kategori</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.slug}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        <div>
+          <label htmlFor="admin-products-category" className="sr-only">
+            Filter kategori
+          </label>
+          <select
+            id="admin-products-category"
+            value={catFilter}
+            onChange={(e) => setCatFilter(e.target.value)}
+            className="h-10 px-3.5 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F]"
+          >
+            <option value="">Semua Kategori</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.slug}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-          className="h-10 px-3.5 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F]"
-        >
-          <option value="all">Semua Status</option>
-          <option value="active">Aktif</option>
-          <option value="draft">Draft</option>
-          <option value="low">Stok Tipis (≤ 3)</option>
-        </select>
+        <div>
+          <label htmlFor="admin-products-status" className="sr-only">
+            Filter status produk
+          </label>
+          <select
+            id="admin-products-status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+            className="h-10 px-3.5 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F]"
+          >
+            <option value="all">Semua Status</option>
+            <option value="active">Aktif</option>
+            <option value="draft">Draf</option>
+            <option value="low">Stok Menipis (≤ 3)</option>
+          </select>
+        </div>
       </div>
 
       {/* Products List */}
@@ -139,6 +162,7 @@ export function AdminProducts({
             const dirtyCount = p.variants.filter(
               (v) => stockDrafts[v.id] !== undefined && stockDrafts[v.id] !== v.stock
             ).length;
+            const categoryName = categoryNameMap.get(p.categorySlug) ?? p.categorySlug;
 
             return (
               <div
@@ -163,16 +187,16 @@ export function AdminProducts({
                             : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
                         }`}
                       >
-                        {p.isActive ? 'Aktif' : 'Draft'}
+                        {p.isActive ? 'Aktif' : 'Draf'}
                       </span>
                       {hasLow && (
                         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#FFF7E6] text-[#B26A00] border border-[#F3D8A8]">
-                          Stok Tipis
+                          Stok Menipis
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-[#707070] mt-0.5">
-                      {p.collectionLabel} · {p.categorySlug} ·{' '}
+                      {p.collectionLabel} · {categoryName} ·{' '}
                       <span className="font-semibold text-[#1F1F1F] tabular-nums">
                         {formatRupiah(p.basePrice)}
                       </span>{' '}
@@ -183,11 +207,11 @@ export function AdminProducts({
 
                   <div className="flex flex-wrap items-center gap-2">
                     <Button variant="ghost" size="sm" onClick={() => void onToggleActive(p)}>
-                      {p.isActive ? 'Jadikan Draft' : 'Aktifkan'}
+                      {p.isActive ? 'Simpan ke Draf' : 'Tampilkan'}
                     </Button>
                     <Button variant="secondary" size="sm" onClick={() => onOpenEdit(p)}>
                       <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Edit
+                      Ubah
                     </Button>
                     <button
                       type="button"
@@ -200,17 +224,17 @@ export function AdminProducts({
                   </div>
                 </div>
 
-                {/* Quick Inline Stock Editor per Variant */}
+                {/* Quick Stock Editor per Variant */}
                 <div className="pt-3 border-t border-[#EEEEEE] flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#707070] mr-1">
-                    Stok Cepat:
+                  <span className="text-xs font-semibold text-[#707070] mr-1">
+                    Stok Varian:
                   </span>
                   {p.variants.map((v) => {
                     const currentVal = stockDrafts[v.id] ?? v.stock;
                     return (
                       <label
                         key={v.id}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] px-2 py-1 text-xs"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] px-2.5 py-1 text-xs"
                       >
                         <span
                           className="h-2.5 w-2.5 rounded-full border border-black/15 shrink-0"
@@ -230,7 +254,7 @@ export function AdminProducts({
                             }))
                           }
                           aria-label={`Stok ${p.name} ${v.colorName} ${v.size}`}
-                          className="w-12 h-7 px-1.5 rounded bg-white border border-[#E1E1E1] text-center font-semibold tabular-nums"
+                          className="w-14 h-7 px-1.5 rounded bg-white border border-[#E1E1E1] text-center font-semibold tabular-nums"
                         />
                       </label>
                     );
@@ -240,12 +264,25 @@ export function AdminProducts({
                     <Button
                       variant="primary"
                       size="sm"
+                      loading={savingStockProductId === p.id}
                       onClick={async () => {
-                        const updates = p.variants.map((v) => ({
-                          variantId: v.id,
-                          stock: stockDrafts[v.id] ?? v.stock,
-                        }));
-                        await onQuickStockSave(p.id, updates);
+                        setSavingStockProductId(p.id);
+                        try {
+                          const updates = p.variants.map((v) => ({
+                            variantId: v.id,
+                            stock: stockDrafts[v.id] ?? v.stock,
+                          }));
+                          const ok = await onQuickStockSave(p.id, updates);
+                          if (ok) {
+                            setStockDrafts((prev) => {
+                              const next = { ...prev };
+                              for (const v of p.variants) delete next[v.id];
+                              return next;
+                            });
+                          }
+                        } finally {
+                          setSavingStockProductId(null);
+                        }
                       }}
                     >
                       Simpan Stok ({dirtyCount})
@@ -274,7 +311,7 @@ export function AdminProducts({
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         title="Hapus Produk?"
-        description={`Produk "${deleteTarget?.name || ''}" beserta seluruh varian stoknya akan dihapus permanen dari katalog.`}
+        description={`Produk "${deleteTarget?.name || ''}" beserta seluruh stok variannya akan dihapus permanen dari katalog.`}
         confirmLabel="Ya, Hapus Produk"
         loading={deleting}
         onConfirm={async () => {

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Heart, Minus, Plus, Ruler, ShieldCheck, Star } from 'lucide-react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
+import { reviewCreateSchema } from '../utils/schemas';
 import {
   formatDateIndo,
   formatRupiah,
@@ -27,6 +28,8 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     isWishlisted,
     toggleWishlist,
     recordProductView,
+    userProfile,
+    submitProductReview,
   } = useStore();
 
   const product = useMemo(() => products.find((p) => p.slug === slug) ?? null, [products, slug]);
@@ -39,6 +42,18 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [exchangeModalOpen, setExchangeModalOpen] = useState(false);
   const [visibleReviewsCount, setVisibleReviewsCount] = useState(3);
+  const [reviewAuthor, setReviewAuthor] = useState(userProfile?.fullName || '');
+  const [reviewRating, setReviewRating] = useState(5);
+  const [hoverRating, setHoverRating] = useState<number | null>(null);
+  const [reviewBody, setReviewBody] = useState('');
+  const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({});
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (userProfile?.fullName && !reviewAuthor) {
+      setReviewAuthor(userProfile.fullName);
+    }
+  }, [userProfile?.fullName]);
 
   const colors = useMemo(() => {
     if (!product) return [];
@@ -512,9 +527,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           </section>
         )}
 
-        {/* Ulasan Pembeli (hidden when 0 reviews per D7) */}
-        {count > 0 && (
-          <section aria-labelledby="heading-ulasan" className="mt-16 pt-12 border-t border-[#EEEEEE]">
+        {/* Ulasan & Komentar Pembeli (daftar tampil saat count > 0 per D7; form live review selalu tersedia) */}
+        <section
+          id="ulasan"
+          aria-labelledby="heading-ulasan"
+          className="mt-16 pt-12 border-t border-[#EEEEEE] scroll-mt-28 space-y-10"
+        >
+          {count > 0 && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
               {/* Left: Rating Breakdown with #DDC018 bars */}
               <div className="lg:col-span-4 space-y-4">
@@ -564,11 +583,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 </div>
               </div>
 
-              {/* Right: Clean Reviewer Feed matching Figma */}
+              {/* Right: Clean Reviewer Feed */}
               <div className="lg:col-span-8 divide-y divide-[#EEEEEE]">
                 {product.reviews.slice(0, visibleReviewsCount).map((rev) => {
-                  const initials = rev.authorName
+                  const displayAuthor = rev.authorName || 'Pembeli FAZCH';
+                  const initials = displayAuthor
                     .split(' ')
+                    .filter(Boolean)
                     .map((w) => w[0])
                     .slice(0, 2)
                     .join('')
@@ -578,10 +599,17 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
                           <div className="h-9 w-9 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold flex items-center justify-center shrink-0">
-                            {initials}
+                            {initials || 'FZ'}
                           </div>
                           <div>
-                            <p className="text-sm font-semibold text-[#1F1F1F]">{rev.authorName}</p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-sm font-semibold text-[#1F1F1F]">{displayAuthor}</p>
+                              {rev.verified && (
+                                <span className="text-[11px] font-medium text-[#2E7D5B]">
+                                  Pembeli Terverifikasi
+                                </span>
+                              )}
+                            </div>
                             <div className="flex items-center gap-1.5 mt-0.5">
                               <div className="flex items-center gap-0.5" aria-label={`${rev.rating} dari 5 bintang`}>
                                 {[1, 2, 3, 4, 5].map((i) => (
@@ -594,15 +622,17 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                                   />
                                 ))}
                               </div>
-                              <span className="text-xs text-[#707070]">· {rev.variantLabel}</span>
+                              {rev.variantLabel && (
+                                <span className="text-xs text-[#707070]">· {rev.variantLabel}</span>
+                              )}
                             </div>
                           </div>
                         </div>
-                        <time className="text-xs text-[#707070]" dateTime={rev.createdAt}>
+                        <time className="text-xs text-[#707070] tabular-nums" dateTime={rev.createdAt}>
                           {formatDateIndo(rev.createdAt)}
                         </time>
                       </div>
-                      <p className="text-sm text-[#4B4B4B] leading-relaxed pl-12">{rev.body}</p>
+                      <p className="text-sm text-[#4B4B4B] leading-relaxed pl-12 break-words">{rev.body}</p>
                     </article>
                   );
                 })}
@@ -612,7 +642,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                     <button
                       type="button"
                       onClick={() => setVisibleReviewsCount((c) => c + 5)}
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1F1F1F] hover:underline cursor-pointer"
+                      className="min-h-[44px] inline-flex items-center gap-1.5 text-sm font-semibold text-[#1F1F1F] hover:underline cursor-pointer"
                     >
                       <span>Lihat Lebih Banyak</span>
                       <ChevronDown className="h-4 w-4" aria-hidden="true" />
@@ -621,8 +651,199 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 )}
               </div>
             </div>
-          </section>
-        )}
+          )}
+
+          {/* Live Review / Comment Form (always available for guests & authenticated users) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+            <div className="lg:col-span-4 space-y-2">
+              {count === 0 && (
+                <h2 id="heading-ulasan" className="font-display text-2xl font-semibold text-[#1F1F1F]">
+                  Ulasan &amp; Komentar
+                </h2>
+              )}
+              <h3 className="font-display text-lg font-semibold text-[#1F1F1F]">
+                Tulis Ulasan Anda
+              </h3>
+              <p className="text-sm text-[#707070] leading-relaxed">
+                {count === 0
+                  ? 'Belum ada ulasan untuk produk ini. Bagikan kesan atau pertanyaan Anda mengenai bahan dan ukuran.'
+                  : 'Sudah mencoba produk ini atau ingin bertanya soal potongan dan bahan? Tulis komentar di sini.'}
+              </p>
+            </div>
+
+            <form
+              noValidate
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setReviewErrors({});
+
+                const cleanName = reviewAuthor.trim();
+                const parsed = reviewCreateSchema.safeParse({
+                  authorName: cleanName,
+                  rating: reviewRating,
+                  body: reviewBody,
+                  variantLabel: [selectedColor, selectedSize].filter(Boolean).join(', '),
+                });
+
+                const fieldErrors: Record<string, string> = {};
+                if (cleanName.length < 2) {
+                  fieldErrors.authorName = 'Nama minimal 2 karakter';
+                }
+                if (!parsed.success) {
+                  for (const issue of parsed.error.issues) {
+                    const key = String(issue.path[0] || 'form');
+                    if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+                  }
+                }
+                if (Object.keys(fieldErrors).length > 0) {
+                  setReviewErrors(fieldErrors);
+                  return;
+                }
+
+                setReviewSubmitting(true);
+                const result = await submitProductReview(product.id, {
+                  authorName: cleanName,
+                  rating: reviewRating,
+                  body: reviewBody.trim(),
+                  variantLabel: [selectedColor, selectedSize].filter(Boolean).join(', '),
+                });
+                setReviewSubmitting(false);
+
+                if (!result.ok) {
+                  setReviewErrors(result.fields || { form: result.error || 'Gagal mengirim ulasan.' });
+                  return;
+                }
+
+                setReviewBody('');
+                setReviewRating(5);
+                if (!userProfile?.fullName) setReviewAuthor('');
+                setVisibleReviewsCount((c) => Math.max(c, 3));
+              }}
+              className="lg:col-span-8 p-6 sm:p-7 rounded-2xl bg-[#FAFAFA] space-y-5"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                <div>
+                  <label htmlFor="review-author" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
+                    Nama
+                  </label>
+                  <input
+                    id="review-author"
+                    name="authorName"
+                    type="text"
+                    autoComplete="name"
+                    value={reviewAuthor}
+                    onChange={(e) => {
+                      setReviewAuthor(e.target.value);
+                      if (reviewErrors.authorName) {
+                        setReviewErrors((prev) => ({ ...prev, authorName: '' }));
+                      }
+                    }}
+                    aria-invalid={Boolean(reviewErrors.authorName)}
+                    aria-describedby={reviewErrors.authorName ? 'review-author-err' : undefined}
+                    placeholder="Contoh: Ahmad Fauzi…"
+                    className={`w-full h-11 px-4 rounded-xl bg-white text-sm text-[#1F1F1F] placeholder:text-[#707070] border transition-colors ${
+                      reviewErrors.authorName
+                        ? 'border-[#C62828]'
+                        : 'border-[#D9D9D9] focus:border-[#1F1F1F]'
+                    }`}
+                  />
+                  {reviewErrors.authorName && (
+                    <p id="review-author-err" role="alert" className="mt-1.5 text-xs text-[#C62828]">
+                      {reviewErrors.authorName}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
+                    Rating ({reviewRating}/5)
+                  </span>
+                  <div className="flex items-center gap-1" role="radiogroup" aria-label="Pilih rating 1 sampai 5 bintang">
+                    {[1, 2, 3, 4, 5].map((star) => {
+                      const activeStar = (hoverRating ?? reviewRating) >= star;
+                      return (
+                        <button
+                          key={star}
+                          type="button"
+                          role="radio"
+                          aria-checked={reviewRating === star}
+                          aria-label={`${star} bintang`}
+                          onMouseEnter={() => setHoverRating(star)}
+                          onMouseLeave={() => setHoverRating(null)}
+                          onClick={() => {
+                            setReviewRating(star);
+                            if (reviewErrors.rating) {
+                              setReviewErrors((prev) => ({ ...prev, rating: '' }));
+                            }
+                          }}
+                          className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center hover:bg-[#EEEEEE] transition-colors cursor-pointer"
+                        >
+                          <Star
+                            className={`h-5 w-5 transition-colors ${
+                              activeStar ? 'fill-[#DDC018] text-[#DDC018]' : 'text-[#CACACA]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {reviewErrors.rating && (
+                    <p role="alert" className="mt-1 text-xs text-[#C62828]">
+                      {reviewErrors.rating}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="review-body" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
+                  Komentar
+                </label>
+                <textarea
+                  id="review-body"
+                  name="body"
+                  rows={3}
+                  value={reviewBody}
+                  onChange={(e) => {
+                    setReviewBody(e.target.value);
+                    if (reviewErrors.body) {
+                      setReviewErrors((prev) => ({ ...prev, body: '' }));
+                    }
+                  }}
+                  aria-invalid={Boolean(reviewErrors.body)}
+                  aria-describedby={reviewErrors.body ? 'review-body-err' : undefined}
+                  placeholder="Tulis pengalaman bahan, jahitan, ukuran, atau pertanyaan Anda…"
+                  className={`w-full px-4 py-3 rounded-xl bg-white text-sm text-[#1F1F1F] placeholder:text-[#707070] border transition-colors ${
+                    reviewErrors.body
+                      ? 'border-[#C62828]'
+                      : 'border-[#D9D9D9] focus:border-[#1F1F1F]'
+                  }`}
+                />
+                {reviewErrors.body && (
+                  <p id="review-body-err" role="alert" className="mt-1.5 text-xs text-[#C62828]">
+                    {reviewErrors.body}
+                  </p>
+                )}
+              </div>
+
+              {reviewErrors.form && (
+                <p role="alert" className="text-xs text-[#C62828] font-medium">
+                  {reviewErrors.form}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[#707070]">
+                  Ulasan akan tampil langsung di halaman produk ini.
+                </p>
+                <Button type="submit" variant="primary" size="md" loading={reviewSubmitting}>
+                  Kirim Ulasan
+                </Button>
+              </div>
+            </form>
+          </div>
+        </section>
       </div>
 
       <div className="mt-14">
