@@ -154,7 +154,7 @@
 3. WHEN Midtrans mengirim notifikasi (webhook) THEN server SHALL memverifikasi `signature_key`, lalu memperbarui status order secara idempoten.
 4. WHEN pembayaran berhasil THEN halaman SHALL berganti ke layar sukses otomatis (realtime/polling) tanpa pengguna reload.
 5. WHEN batas waktu pembayaran habis (`expired`) THEN sistem SHALL menampilkan status kedaluwarsa dengan penanda amber hangat `#B26A00` (bukan merah error `#C62828`), opsi "Buat kode bayar baru" 1 ketukan, ganti metode, serta tautan kembali ke `/katalog` dan CS WhatsApp tanpa mengisi ulang data (EC-3).
-6. Stok SHALL ditahan selama pembayaran berlangsung (reservasi) dan dilepas saat expired/dibatalkan.
+6. Stok SHALL ditahan selama pembayaran berlangsung (reservasi) dan dilepas saat expired/dibatalkan; setiap perubahan status pesanan (webhook, sandbox, sweeper, maupun Admin) SHALL mengikuti mesin state stok tunggal pada R22.1 sehingga stok tidak pernah bocor di `reserved` atau hilang tanpa restock.
 7. WHEN pembayaran gagal/ditolak (`failed`) THEN sistem SHALL menampilkan status error `#C62828` dengan alasan yang dapat dipahami, opsi coba ulang/ganti metode, tautan kembali ke `/katalog`, dan CS WhatsApp.
 8. Server key SHALL hanya ada di server; client hanya memakai client key.
 9. Halaman sukses (`settlement`) SHALL menampilkan konfirmasi monokrom yang tegas, nomor pesanan, ringkasan, tautan Track Order, serta kartu opsional "Simpan riwayat pesanan" dengan input yang konsisten (`#F5F5F5` / `#FAFAFA`, tanpa `#F7F9FB`); WHERE WA notifikasi aktif THEN faktur & resi dikirim ke WhatsApp. [SHOULD]
@@ -259,6 +259,37 @@ Setiap layar/modal SHALL memiliki jalur keluar (tutup, kembali, atau batal), fok
 1. Sistem SHALL mencatat event funnel: `view_item`, `add_to_cart`, `wishlist_add`, `view_cart`, `begin_checkout`, `add_shipping_info`, `payment_initiated`, `payment_success`, `payment_expired`, `promo_banner_click`, `blog_view`.
 2. Dashboard Admin **Ringkasan Toko** SHALL menyediakan pemilih periode (`7 Hari` / `30 Hari` / `90 Hari`), kartu metrik ringkas (**Total Pendapatan**, **Pesanan Masuk**, **Tingkat Konversi**, **Rata-Rata Belanja**), serta grafik interaktif monokrom berbasis **Recharts** untuk **Alur Konversi** (*Lihat Produk → Tambah ke Keranjang → Mulai Checkout → Pembayaran Berhasil*) dan tren pesanan/pendapatan, daftar produk terlaris, ringkasan aktivitas pengunjung berlabel Bahasa Indonesia yang mudah dibaca, dan distribusi wilayah (kota/provinsi) tanpa data pribadi.
 3. Analytics SHALL tidak mengirim atau menyimpan data pribadi (nama, WA, alamat).
+
+## R22 — Perbaikan Audit Menyeluruh 2026-12-05 (Nielsen 29/40 → Target ≥ 36/40) [MUST]
+**User story:** Sebagai pemilik toko, saya ingin seluruh temuan audit (Critical, Major, Minor) diperbaiki agar stok akurat, konten bersih, error terlihat jelas, dan situs nyaman dipakai di mobile maupun keyboard sebelum rilis.
+
+Sumber: laporan audit `audit-fazch-2026-12-05.md` (Item #19). Prioritas: **Critical** (22.1–22.5) wajib sebelum rilis, **Major** (22.6–22.10), **Minor** (22.11–22.14).
+
+### 22A Critical
+1. **Mesin state stok pesanan.** Setiap status pesanan SHALL dipetakan ke satu fase stok: `reserved` (`pending_payment`), `committed` (`paid`, `processing`, `shipped`, `delivered`, `completed`), atau `released` (`expired`, `cancelled`, `failed`). WHEN status berubah THEN server SHALL menerapkan efek stok berdasarkan perpindahan fase (bukan nilai status tunggal): `reserved → committed` = commit (kurangi `reserved` & `stock`, tambah `soldCount`); `reserved → released` = lepas reservasi; `committed → released` = restock (tambah `stock`, kurangi `soldCount`); fase sama = tanpa efek stok (idempoten). Perpindahan dari fase `released` ke fase lain melalui `PATCH /api/admin/orders/:id` SHALL ditolak `409` dengan pesan Bahasa Indonesia yang jelas (pesanan tertutup dibuat ulang lewat alur pembayaran, bukan dihidupkan ulang).
+2. **Nomor pesanan tahan tabrakan.** `orderNo` SHALL tetap berformat `FZC-YYYYMMDD-NNN` dengan urutan harian dihitung dari **nomor tertinggi pada tanggal yang sama + 1** (bukan `orders.length + 1`) dan diverifikasi unik sebelum disimpan, sehingga penghapusan/sweep pesanan tidak pernah menghasilkan nomor ganda.
+3. **Konten uji tidak boleh tayang.** Artikel uji `post-21a9e088` (`"wfssfdfdsfds"`) SHALL dihapus dari data/seed yang tayang; seluruh konten publik SHALL bebas teks acak/placeholder (R17.6).
+4. **Prosa aman dari overflow.** Renderer `SafeMarkdown` (`BlogPages.tsx`) dan seluruh teks bebas kiriman admin/pengguna (judul artikel, ulasan, catatan pesanan) SHALL memakai `break-words [overflow-wrap:anywhere]` sehingga token panjang tanpa spasi tidak pernah membuat halaman lebih lebar dari viewport `375px`.
+5. **Konfirmasi & error eksplisit.** Pembatalan pesanan di Admin (`AdminOrders.tsx`) SHALL memakai `ConfirmDialog` (judul, dampak stok/pelanggan, tombol `Batalkan Pesanan` destruktif + `Kembali`). Setiap mutasi jaringan di `AccountPage.tsx`, `PaymentPage.tsx`, `AdminPage.tsx`, dan komponen Admin SHALL memiliki blok `catch` yang menampilkan pesan error Bahasa Indonesia yang dapat ditindaklanjuti (toast `aria-live` atau pesan inline) dan memulihkan state tombol; tidak boleh ada `try/finally` tanpa `catch` yang menelan error.
+
+### 22B Major
+6. **Code-splitting Admin.** `AdminPage` (beserta Recharts) SHALL dimuat lewat `React.lazy` + `Suspense` (fallback skeleton monokrom) sehingga bundel awal Storefront turun di bawah ambang peringatan `500 kB` minified tanpa mengubah perilaku `/admin`.
+7. **Fokus keyboard terlihat.** Input yang memakai `outline-none` (`Header.tsx`, `Footer.tsx`, `AccountPage.tsx`, dll.) SHALL punya pengganti fokus terlihat (`focus-visible:ring-2` atau `focus-within` pada pembungkus); kartu/tautan di dalam wadah `overflow-hidden` (`HomePage.tsx`, `LookbookSection.tsx`) SHALL memakai `focus-visible:ring-inset` agar cincin fokus tidak terpotong.
+8. **Semantik ARIA.** Kontrol tab/segmented di Storefront & Admin SHALL memakai `role="tablist"`/`role="tab"` + `aria-selected` (atau `aria-pressed` untuk toggle), rating bintang SHALL memakai `role="img"` + `aria-label` (mis. `"Rating 4,5 dari 5"`), dan baris tabel pesanan SHALL memiliki tepat satu elemen fokus (tanpa `tabIndex={0}` ganda pada `<tr>` dan tombol di dalamnya).
+9. **Tes integrasi kritis.** Suite test SHALL mencakup: validasi keranjang & pembuatan order (harga dihitung ulang server, reservasi), webhook Midtrans (signature valid/invalid, idempoten), seluruh transisi mesin state stok R22.1 + keunikan `orderNo` R22.2, sweeper expired, auth admin & rate limit, serta validasi upload media (MIME/magic-byte/ukuran). Test yang memakai store SHALL berjalan di direktori data sementara terisolasi (env `FAZCH_DATA_DIR` atau setara) dan **tidak pernah menulis** ke `data/fazch-store.json` workspace.
+10. **Guard perubahan belum disimpan.** Editor/drawer Admin (Produk, Pesanan, Konten/Blog/Banner, Paket Hemat, Pengaturan) SHALL meminta konfirmasi (`ConfirmDialog`: `Buang perubahan?`) saat ditutup, berpindah tab, atau berpindah rute ketika form kotor, serta memasang `beforeunload` selama form kotor.
+
+### 22C Minor
+11. **Touch target.** Seluruh kontrol interaktif yang teridentifikasi `< 44×44 px` (tombol `Panduan Ukuran`, swatch warna PDP, breadcrumbs, tautan footer, tombol ikon `AdminShell`, input stok cepat `AdminProducts`, aksi galeri `AdminMediaUploader`, filter/periode Admin) SHALL memiliki area sentuh efektif `≥ 44×44 px` (padding/`min-h`/pseudo-element hit area) tanpa mengubah ukuran visual yang tidak perlu (R20.2).
+12. **Tipografi & kontras.** Teks UI minimal `12px` (badge countdown, `Pembeli Terverifikasi`, dll.); teks di atas gambar SHALL punya dasar gelap (gradien/scrim lokal) sehingga kontras tetap ≥ 4,5:1 bahkan saat gambar gagal dimuat (fallback `#efeff0`/`#eaeaea`); paragraf pendek memakai `text-wrap: pretty` untuk menghindari kata yatim (*straggler*).
+13. **Sapaan konsisten.** Copy Storefront SHALL memakai sapaan **"Kamu"** secara konsisten (termasuk `Footer`, `AccountPage`, `OrderTrackingPanel`, `InfoPages`); ganti seluruh kemunculan "Anda" menjadi "Kamu" kecuali istilah formal yang tidak alami diubah (mis. label hukum/privasi baku).
+14. **Foto warna bersama.** WHEN beberapa varian warna berbagi foto yang sama (pemilihan swatch tidak mengubah gambar) THEN PDP SHALL menampilkan keterangan singkat (mis. `"Foto menampilkan warna Hitam Arang; warna lain memiliki model yang sama."`).
+
+### 22D Kriteria Penerimaan Audit
+- `npm run lint`, `npm test` (termasuk test integrasi baru), dan `npm run build` lulus; bundel awal Storefront `< 500 kB` minified.
+- Playwright Desktop `1440×900` & Mobile `375×812`: 0 overflow horizontal, 0 `console.error`/`pageerror`, 0 respons HTTP `>= 400` di seluruh rute utama; kontrol yang diaudit `≥ 44×44 px`.
+- `impeccable detect` pada `src/` bersih dan temuan live (`tiny-text`, kontras overlay) tertangani.
+- Nol `font-mono` di Admin tetap terjaga; palet monokrom (`#1F1F1F`, Urbanist + DM Sans) tidak berubah (eksplorasi palet baru masih di-hold).
 
 ---
 

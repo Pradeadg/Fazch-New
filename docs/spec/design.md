@@ -510,7 +510,7 @@ Kunci `site_settings` standar:
 | `/api/admin/bundles` / `[id]` | POST / PATCH / DELETE | CRUD paket hemat / Bundle Ayah & Anak | R5.3, R18.3 |
 | `/api/admin/lookbooks` / `[id]` | POST / PATCH / DELETE | CRUD editorial Lookbook ("Shop the Look") | R5.4, R18.4 |
 | `/api/admin/categories` / `[id]` | POST / PATCH / DELETE | CRUD kategori | R18.3 |
-| `/api/admin/orders/[id]` | PATCH | Update status + resi → tulis `order_events` | R18.2 |
+| `/api/admin/orders/[id]` | PATCH | Update status + resi → tulis `order_events`; efek stok lewat mesin state fase `reserved/committed/released` (§7A); transisi dari fase `released` ditolak `409` | R18.2, R22.1 |
 | `/api/admin/banners` / `[id]` | POST / PATCH / DELETE | Kelola slot `hero`, `promo`, `category_tile` | R1, R2, R4, R18.4 |
 | `/api/admin/posts` / `[id]` | POST / PATCH / DELETE | Kelola artikel Markdown (`draft`/`scheduled`/`published`) | R6.4, R18.4 |
 | `/api/admin/faqs` / `[id]` | POST / PATCH / DELETE | Kelola FAQ | R17.3, R18.4 |
@@ -544,6 +544,28 @@ sequenceDiagram
 
 Expired: job terjadwal (Supabase cron / Vercel cron / sweeper server) melepas reservasi dan menandai `expired`. Webhook yang datang terlambat diproses idempoten.
 
+## 7A. Mesin State Stok & Nomor Pesanan (R12.6, R22.1–22.2)
+
+Satu helper murni `stockPhaseOf(status)` + `applyOrderStatusTransition(order, nextStatus)` di `src/server/store.ts` dipakai oleh **semua** jalur perubahan status (webhook `/api/payments/notify`, `sandbox-action`, `sweepExpiredOrders`, dan `PATCH /api/admin/orders/:id`) agar tidak ada logika stok yang tersebar.
+
+| Status | Fase stok |
+|---|---|
+| `pending_payment` | `reserved` |
+| `paid`, `processing`, `shipped`, `delivered`, `completed` | `committed` |
+| `expired`, `cancelled`, `failed` | `released` |
+
+| Fase lama → baru | Efek | Contoh |
+|---|---|---|
+| `reserved → committed` | `commitOrderStock`: `reserved -= qty`, `stock -= qty`, `soldCount += qty` | Admin lompat `pending_payment → shipped` |
+| `reserved → released` | `releaseOrderStock`: `reserved -= qty` | Expired / batal sebelum bayar |
+| `committed → released` | `restockOrder`: `stock += qty`, `soldCount -= qty` (min 0) | Batal dari `paid`/`processing` |
+| sama → sama | Tanpa efek (idempoten) | `paid → processing → shipped` |
+| `released → *` (Admin) | Tolak `409 ORDER_CLOSED` | Menghidupkan ulang pesanan batal |
+
+`order_events` mencatat setiap transisi; event restock menulis catatan `"Stok dikembalikan ke inventori."`.
+
+**`orderNo`:** `nextOrderNo(date)` memindai pesanan dengan prefiks `FZC-YYYYMMDD-`, mengambil sekuens numerik tertinggi + 1 (padding 3 digit, boleh > 999), lalu memastikan tidak ada duplikat sebelum dipakai. Karena store berjalan single-thread per proses, pembuatan nomor + insert dilakukan dalam satu langkah sinkron tanpa `await` di antaranya; di Supabase kolom `order_no` tetap `unique` sebagai pengaman terakhir.
+
 ## 8. Persistensi Lokal (R11)
 
 Kunci `fazch:v1:*`, nilai JSON dengan `{version, updatedAt, data}`:
@@ -569,6 +591,18 @@ Aturan: tulis dengan debounce 500 ms; bungkus try/catch; skema usang → migrasi
 | EC-6 404 | `notFound()` | Halaman 404 | Back To Home + search |
 | EC-7 stok berubah | `/cart/validate` | Pesan per item | Kurangi/hapus, lanjut |
 | EC-8 area di luar jangkauan | Rate API kosong | Pesan + layanan lain | Pilih layanan reguler |
+| EC-9 mutasi gagal (R22.5) | `catch` pada setiap `fetch`/aksi | Toast `aria-live` error + pesan inline bila ada field | Tombol kembali aktif, data form utuh, opsi `Coba Lagi` |
+| EC-10 perubahan belum disimpan (R22.10) | Form Admin `isDirty` | `ConfirmDialog` "Buang perubahan?" + `beforeunload` | `Lanjut Mengedit` / `Buang` |
+| EC-11 token teks panjang (R22.4) | — | `break-words [overflow-wrap:anywhere]` | Tidak ada overflow horizontal |
+
+Aturan error UI: dilarang `try { ... } finally { ... }` tanpa `catch` pada mutasi. Pola standar:
+
+```ts
+setBusy(true);
+try { await action(); showToast('Berhasil disimpan.'); }
+catch (err) { showToast(getErrorMessage(err, 'Gagal menyimpan. Periksa koneksi lalu coba lagi.'), 'error'); }
+finally { setBusy(false); }
+```
 
 ## 10. Keamanan (R19)
 
@@ -588,6 +622,11 @@ Aturan: tulis dengan debounce 500 ms; bungkus try/catch; skema usang → migrasi
 - `next/image` / `SafeImage` + `sizes` + `loading="lazy"`; font Urbanist & DM Sans dengan `display: swap`.
 - Skeleton memakai `--surface-placeholder`. Sistem gerak 4 lapis (`motion/react` + `MotionConfig reducedMotion="user"`, kurva `[0.16, 1, 0.3, 1]`, durasi ≤ 200 ms): (1) transisi halaman ~180 ms (`AnimatePresence` + `opacity` / `y: 6→0`), (2) indikator tab & navigasi geser (`layoutId`), (3) animasi flyout, drawer, dialog, & accordion halus, dan (4) mikro-interaksi taktil (`whileTap={{ scale: 0.98 }}`, zoom gambar `1.03×`, denyut ikon hati wishlist). Seluruh animasi menghormati `prefers-reduced-motion`.
 - Semantik HTML, label form, `aria-live` untuk toast/timer/status, `aria-expanded` untuk accordion/dropdown, urutan fokus logis, kontras ≥ 4,5:1.
+- **Code-splitting (R22.6):** `const AdminPage = React.lazy(() => import('./pages/AdminPage'))` di `App.tsx` dibungkus `<Suspense fallback={<AdminLoadingSkeleton />}>`; Recharts hanya ikut di chunk Admin. Target bundel awal Storefront `< 500 kB` minified.
+- **Fokus (R22.7):** pengganti `outline-none` = `focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2`; di dalam `overflow-hidden` pakai `focus-visible:ring-inset`; input di dalam pembungkus pill pakai `focus-within:ring-2` pada pembungkus.
+- **ARIA (R22.8):** tab/segmented = `role="tablist"` > `role="tab"` + `aria-selected` + `aria-controls`; toggle filter = `aria-pressed`; rating = `<div role="img" aria-label="Rating 4,5 dari 5">` dengan ikon `aria-hidden`; baris tabel pesanan: `<tr>` tidak fokusabel, cukup satu tombol/tautan `Lihat detail` per baris (klik baris tetap membuka drawer untuk mouse).
+- **Touch target (R22.11):** utilitas `.hit-44` (`position: relative` + `::after { inset: min(0px, calc((44px - 100%) / 2)) }`) atau `min-h-11 min-w-11` agar area sentuh ≥ 44×44 px tanpa memperbesar visual.
+- **Tipografi (R22.12):** ukuran minimum `text-xs` (12px) — hapus `text-[11px]`/`text-[10px]`; overlay teks di atas gambar memakai gradien lokal `bg-gradient-to-t from-black/60` pada pembungkus berwarna dasar `#1F1F1F` (bukan `#efeff0`) sehingga teks putih tetap terbaca saat gambar gagal; `p { text-wrap: pretty }` di `index.css`.
 
 ## 12. Analytics (R21)
 
@@ -597,8 +636,8 @@ Event dikirim lewat util tunggal `track(event, payload)` (`src/utils/analytics.t
 
 | Level | Cakupan | Alat |
 |---|---|---|
-| Unit | Kalkulasi total/ongkir, validasi WA, migrasi skema lokal, rekomendasi, agregasi funnel/customer | Node test / Vitest |
-| Integrasi | Webhook idempoten, RLS (user A tidak bisa baca order user B), reservasi stok, upload validasi & role guard admin | Vitest + Supabase local / supertest |
+| Unit | Kalkulasi total/ongkir, validasi WA, migrasi skema lokal, rekomendasi, agregasi funnel/customer, `stockPhaseOf`/`applyOrderStatusTransition`, `nextOrderNo` | Node test (`tsx --test`) |
+| Integrasi | `POST /api/cart/validate` & `POST /api/orders` (harga server, reservasi), webhook Midtrans (signature valid/invalid, idempoten), `sandbox-action`, `PATCH /api/admin/orders/:id` (seluruh transisi fase + `409` dari `released`), sweeper expired, login admin + rate limit + `requireAdmin`, upload media (MIME/magic-byte/ukuran), RLS (target Supabase) | `node:test` + `createApp()` di port acak, store di `FAZCH_DATA_DIR` sementara (`fs.mkdtempSync(os.tmpdir())`), tanpa menyentuh `data/fazch-store.json` |
 | E2E | Tamu: katalog → PDP → cart → checkout → bayar (sandbox) → track; wishlist; EC-2/3/5; Admin CRUD & order status | Playwright |
 | A11y | Axe pada halaman utama & admin, navigasi keyboard (`⌘K`, modal, focus ring) | axe + manual |
 | Uji pengguna nyata | 5 pengguna per putaran setelah staging siap, task = alur beli tamu | Moderated, skrip dari dokumen Phase 5 |
