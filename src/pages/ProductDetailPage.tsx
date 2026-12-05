@@ -272,7 +272,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               {/* Verified Rating (hidden if 0 reviews — D7) */}
               {count > 0 && (
                 <div className="mt-2.5 flex items-center gap-2 text-sm">
-                  <div className="flex items-center gap-0.5" aria-label={`Rating ${avg} dari 5`}>
+                  <div className="flex items-center gap-0.5" role="img" aria-label={`Rating ${String(avg).replace('.', ',')} dari 5`}>
                     {[1, 2, 3, 4, 5].map((i) => (
                       <Star
                         key={i}
@@ -544,7 +544,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   Ulasan Pembeli
                 </h2>
                 <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-0.5" aria-label={`Rating ${avg} dari 5`}>
+                  <div className="flex items-center gap-0.5" role="img" aria-label={`Rating ${String(avg).replace('.', ',')} dari 5`}>
                     {[1, 2, 3, 4, 5].map((i) => (
                       <Star
                         key={i}

@@ -387,7 +387,7 @@ export function AccountPage() {
   // Unauthenticated view (R14.1 — Minimal D2C sign-in/join flow)
   if (!userProfile) {
     const minimalInputClass = (hasError?: boolean) =>
-      `w-full h-11 px-3.5 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none ${
+      `w-full h-11 px-3.5 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25 focus-visible:ring-offset-0 ${
         hasError ? 'border-[#C62828] focus:border-[#C62828]' : 'border-[#D9D9D9] focus:border-[#1F1F1F]'
       }`;
 
@@ -570,7 +570,7 @@ export function AccountPage() {
                 toggleLabel="kata sandi"
                 aria-invalid={Boolean(authFieldErrors.password)}
                 aria-describedby={authFieldErrors.password ? 'acc-password-err' : undefined}
-                inputClassName={`w-full h-11 pl-3.5 pr-12 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none ${
+                inputClassName={`w-full h-11 pl-3.5 pr-12 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25 focus-visible:ring-offset-0 ${
                   authFieldErrors.password
                     ? 'border-[#C62828] focus:border-[#C62828]'
                     : 'border-[#D9D9D9] focus:border-[#1F1F1F]'

@@ -697,7 +697,7 @@ export function Header() {
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Cari koko linen, kurta, atau baju anak…"
-                  className="flex-1 min-w-0 h-11 bg-transparent text-sm text-[#1F1F1F] placeholder:text-[#707070] appearance-none focus:outline-none focus-visible:outline-none"
+                  className="flex-1 min-w-0 h-11 bg-transparent text-sm text-[#1F1F1F] placeholder:text-[#707070] appearance-none rounded-md focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 focus-visible:ring-offset-white"
                 />
                 <button
                   type="submit"

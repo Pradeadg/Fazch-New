@@ -16,6 +16,7 @@ import {
   type ProductGalleryImage,
 } from './AdminMediaUploader';
 import { Button, SafeImage, useFocusTrap } from '../ui/Primitives';
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 
 export interface ProductSavePayload {
   name: string;
@@ -63,7 +64,6 @@ export function AdminProductEditor({
   onSave,
 }: AdminProductEditorProps) {
   const modalRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(open, modalRef, onClose);
 
   const [name, setName] = useState(product?.name || '');
   const [slug, setSlug] = useState(product?.slug || '');
@@ -138,6 +138,33 @@ export function AdminProductEditor({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Unsaved-changes guard (R22.10, EC-10): compare the live form against its mount snapshot
+  const formSnapshot = JSON.stringify({
+    name,
+    slug,
+    categorySlug,
+    collectionLabel,
+    isActive,
+    basePrice,
+    comparePrice,
+    weightGrams,
+    occasions,
+    modelNote,
+    description,
+    material,
+    care,
+    images,
+    variants,
+  });
+  const [initialSnapshot] = useState(formSnapshot);
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({
+    isDirty: open && formSnapshot !== initialSnapshot,
+    confirmBody:
+      'Perubahan produk ini belum disimpan. Tutup editor dan buang perubahan yang baru saja kamu buat?',
+  });
+  const requestClose = () => confirmDiscard(onClose);
+  useFocusTrap(open, modalRef, requestClose);
 
   const previewTotalStock = useMemo(
     () => variants.reduce((sum, v) => sum + Math.max(0, Number(v.stock) || 0), 0),
@@ -240,7 +267,7 @@ export function AdminProductEditor({
       aria-label={product ? `Ubah ${product.name}` : 'Tambah Produk Baru'}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/50"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
@@ -260,7 +287,7 @@ export function AdminProductEditor({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Tutup editor produk"
             className="h-11 w-11 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
           >
@@ -826,7 +853,7 @@ export function AdminProductEditor({
           </div>
 
           <div className="mt-6 pt-4 border-t border-[#E1E1E1] flex items-center justify-end gap-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={requestClose}>
               Batal
             </Button>
             <Button type="submit" variant="primary" loading={saving}>
@@ -835,6 +862,7 @@ export function AdminProductEditor({
           </div>
         </form>
       </div>
+      {DiscardDialog}
     </div>
   );
 }

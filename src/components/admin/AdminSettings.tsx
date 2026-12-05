@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useFormDirtySnapshot, useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 import { Edit3, Shield, Trash2 } from 'lucide-react';
 import { formatDateIndo } from '../../utils/format';
 import type { AdminUserSummary, FaqItem, SiteSettings } from '../../types/fazch';
@@ -81,11 +82,57 @@ export function AdminSettings({
   const [faqActive, setFaqActive] = useState(true);
   const [savingFaq, setSavingFaq] = useState(false);
 
+  // Unsaved-changes guards (R22.10, EC-10): each settings form tracks its own baseline
+  const [storeVersion, setStoreVersion] = useState(0);
+  const isStoreDirty = useFormDirtySnapshot(
+    {
+      freeEnabled,
+      freeThreshold,
+      exchangeEnabled,
+      exchangeDays,
+      exchangeSummary,
+      exchangeTerms,
+      shippingMode,
+      contactWhatsapp,
+      contactEmail,
+      contactAddress,
+      contactHours,
+      contactMapUrl,
+    },
+    storeVersion
+  );
+  useUnsavedChangesGuard({ isDirty: isStoreDirty });
+
+  const [editorialVersion, setEditorialVersion] = useState(0);
+  const isEditorialDirty = useFormDirtySnapshot(
+    {
+      announcementText,
+      matEyebrow,
+      matTitle,
+      matSubtitle,
+      matBody,
+      matImageUrl,
+      matHighlightsText,
+      matCtaLabel,
+      matCtaUrl,
+    },
+    editorialVersion
+  );
+  useUnsavedChangesGuard({ isDirty: isEditorialDirty });
+
+  const [faqVersion, setFaqVersion] = useState(0);
+  const isFaqDirty = useFormDirtySnapshot({ faqQ, faqA, faqOrder, faqActive }, faqVersion);
+  const { confirmDiscard: confirmDiscardFaq, DiscardDialog: FaqDiscardDialog } =
+    useUnsavedChangesGuard({
+      isDirty: isFaqDirty,
+      confirmBody: 'Tanya jawab ini belum disimpan. Buang perubahan?',
+    });
+
   const handleSaveStore = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingSettings(true);
     try {
-      await onSaveSettings({
+      const ok = await onSaveSettings({
         freeShippingEnabled: freeEnabled,
         freeShippingThreshold: Number(freeThreshold) || 0,
         exchangePolicyEnabled: exchangeEnabled,
@@ -99,12 +146,14 @@ export function AdminSettings({
         contactHours: contactHours.trim(),
         contactMapUrl: contactMapUrl.trim(),
       });
+      if (ok) setStoreVersion((v) => v + 1);
     } finally {
       setSavingSettings(false);
     }
   };
 
   const resetFaq = () => {
+    setFaqVersion((v) => v + 1);
     setEditingFaqId(null);
     setFaqQ('');
     setFaqA('');
@@ -133,6 +182,7 @@ export function AdminSettings({
 
   return (
     <div className="space-y-5">
+      {FaqDiscardDialog}
       <div>
         <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pengaturan Toko</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
@@ -141,7 +191,7 @@ export function AdminSettings({
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Bagian pengaturan">
         {[
           { id: 'store' as const, label: 'Toko & Ongkir' },
           { id: 'editorial' as const, label: 'Pengumuman & Bahan' },
@@ -151,8 +201,10 @@ export function AdminSettings({
           <button
             key={t.id}
             type="button"
+            role="tab"
+            aria-selected={subTab === t.id}
             onClick={() => setSubTab(t.id)}
-            className={`min-h-[38px] px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+            className={`min-h-11 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none ${
               subTab === t.id
                 ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                 : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F]'
@@ -379,7 +431,7 @@ export function AdminSettings({
                 .map((l) => l.trim())
                 .filter(Boolean)
                 .slice(0, 5);
-              await onSaveSettings({
+              const ok = await onSaveSettings({
                 announcementText: announcementText.trim(),
                 materialHighlight: {
                   eyebrow: matEyebrow.trim(),
@@ -392,6 +444,7 @@ export function AdminSettings({
                   ctaUrl: matCtaUrl.trim().startsWith('/') ? matCtaUrl.trim() : '/tentang',
                 },
               });
+              if (ok) setEditorialVersion((v) => v + 1);
             } finally {
               setSavingEditorial(false);
             }
@@ -570,8 +623,13 @@ export function AdminSettings({
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
                 {editingFaqId ? 'Ubah Tanya Jawab' : 'Tambah Tanya Jawab'}
               </h2>
-              {editingFaqId && (
-                <Button type="button" variant="ghost" size="sm" onClick={resetFaq}>
+              {(editingFaqId || isFaqDirty) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => confirmDiscardFaq(resetFaq)}
+                >
                   Batal
                 </Button>
               )}
@@ -653,13 +711,16 @@ export function AdminSettings({
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => {
-                      setEditingFaqId(f.id);
-                      setFaqQ(f.question);
-                      setFaqA(f.answer);
-                      setFaqOrder(String(f.sortOrder));
-                      setFaqActive(f.isActive);
-                    }}
+                    onClick={() =>
+                      confirmDiscardFaq(() => {
+                        setFaqVersion((v) => v + 1);
+                        setEditingFaqId(f.id);
+                        setFaqQ(f.question);
+                        setFaqA(f.answer);
+                        setFaqOrder(String(f.sortOrder));
+                        setFaqActive(f.isActive);
+                      })
+                    }
                   >
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     Ubah

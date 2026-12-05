@@ -225,15 +225,17 @@ export function AdminOrders({
       </div>
 
       {/* Quick Filter Tabs */}
-      <div className="no-print flex flex-wrap gap-2">
+      <div className="no-print flex flex-wrap gap-2" role="tablist" aria-label="Filter status pesanan">
         {filterTabs.map((t) => {
           const active = filterTab === t.id;
           return (
             <button
               key={t.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setFilterTab(t.id)}
-              className={`inline-flex items-center gap-2 min-h-[38px] px-4 rounded-full text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
+              className={`inline-flex items-center gap-2 min-h-11 px-4 rounded-full text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
                 active
                   ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                   : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F] hover:text-[#1F1F1F]'
@@ -241,7 +243,7 @@ export function AdminOrders({
             >
               <span>{t.label}</span>
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                className={`px-1.5 py-0.5 rounded-full text-xs tabular-nums ${
                   active ? 'bg-white/20 text-white' : 'bg-[#F5F5F5] text-[#403F3F]'
                 }`}
               >

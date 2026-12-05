@@ -254,7 +254,7 @@ export function AdminProducts({
                             }))
                           }
                           aria-label={`Stok ${p.name} ${v.colorName} ${v.size}`}
-                          className="w-14 h-7 px-1.5 rounded bg-white border border-[#E1E1E1] text-center font-semibold tabular-nums"
+                          className="w-14 h-11 px-1.5 rounded bg-white border border-[#E1E1E1] text-center text-sm font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none"
                         />
                       </label>
                     );

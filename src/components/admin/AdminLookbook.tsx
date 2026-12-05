@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useFormDirtySnapshot, useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 import { Edit3, Trash2 } from 'lucide-react';
 import { formatRupiah } from '../../utils/format';
 import type { LookbookItem, Product } from '../../types/fazch';
@@ -49,7 +50,19 @@ export function AdminLookbook({
   const [deleteTarget, setDeleteTarget] = useState<LookbookItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Unsaved-changes guard (R22.10, EC-10): baseline resets on every resetForm / startEdit
+  const [formVersion, setFormVersion] = useState(0);
+  const isDirty = useFormDirtySnapshot(
+    { title, caption, imageUrl, videoUrl, productIds, sortOrder, isActive },
+    formVersion
+  );
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({
+    isDirty,
+    confirmBody: 'Perubahan inspirasi gaya ini belum disimpan. Buang perubahan?',
+  });
+
   const resetForm = () => {
+    setFormVersion((v) => v + 1);
     setEditingId(null);
     setTitle('');
     setCaption('');
@@ -62,6 +75,7 @@ export function AdminLookbook({
   };
 
   const startEdit = (item: LookbookItem) => {
+    setFormVersion((v) => v + 1);
     setEditingId(item.id);
     setTitle(item.title);
     setCaption(item.caption);
@@ -110,6 +124,7 @@ export function AdminLookbook({
 
   return (
     <div className="space-y-5">
+      {DiscardDialog}
       <div>
         <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Inspirasi Gaya</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
@@ -126,8 +141,13 @@ export function AdminLookbook({
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               {editingId ? 'Ubah Inspirasi Gaya' : 'Tambah Inspirasi Gaya'}
             </h2>
-            {editingId && (
-              <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
+            {(editingId || isDirty) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => confirmDiscard(resetForm)}
+              >
                 Batal
               </Button>
             )}
@@ -292,7 +312,12 @@ export function AdminLookbook({
                   <p className="text-xs text-[#4B4B4B] line-clamp-2 mt-1">{look.caption}</p>
                 </div>
                 <div className="flex items-center gap-2 pt-2 border-t border-[#EEEEEE]">
-                  <Button variant="secondary" size="sm" fullWidth onClick={() => startEdit(look)}>
+                  <Button
+                variant="secondary"
+                size="sm"
+                fullWidth
+                onClick={() => confirmDiscard(() => startEdit(look))}
+              >
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     Ubah
                   </Button>

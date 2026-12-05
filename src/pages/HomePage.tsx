@@ -389,7 +389,7 @@ export function HomePage() {
                   <Link
                     to={tile.ctaUrl}
                     aria-label={`${tile.title} — ${tile.ctaLabel}`}
-                    className="absolute inset-0 z-10"
+                    className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1F1F1F]"
                   />
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-6 sm:p-7 flex items-end justify-between gap-4 text-[#FAFAFA]">
                     <div>
@@ -676,7 +676,7 @@ export function HomePage() {
                         to={card.ctaUrl}
                         onClick={() => track('promo_banner_click', { bannerId: card.id })}
                         aria-label={`${card.title} — ${card.ctaLabel}`}
-                        className="absolute inset-0 z-10"
+                        className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1F1F1F]"
                       />
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-6 sm:p-8 flex flex-col justify-end gap-2 text-[#FAFAFA]">
                         {cardBadge && (
@@ -807,7 +807,7 @@ export function HomePage() {
                   key={post.id}
                   className="group bg-white rounded-2xl overflow-hidden flex flex-col transition-shadow duration-200 hover:fazch-media-shadow"
                 >
-                  <Link to={`/blog/${post.slug}`} className="block aspect-[4/3] bg-[#EAEAEA] overflow-hidden">
+                  <Link to={`/blog/${post.slug}`} className="block aspect-[4/3] bg-[#EAEAEA] overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1F1F1F]">
                     <SafeImage
                       src={post.coverUrl}
                       alt={post.title}

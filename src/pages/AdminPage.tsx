@@ -15,6 +15,7 @@ import type { ProductSavePayload } from '../components/admin/AdminProductEditor'
 import { AdminCustomers } from '../components/admin/AdminCustomers';
 import { AdminBanners, AdminBlog, AdminCategories } from '../components/admin/AdminContent';
 import { AdminSettings } from '../components/admin/AdminSettings';
+import { useNavigationGuard } from '../components/admin/useUnsavedChangesGuard';
 
 const VALID_ADMIN_VIEWS: AdminView[] = [
   'overview',
@@ -72,12 +73,19 @@ export function AdminPage() {
     setSelectedOrderIdState(orderParam);
   }, [orderParam]);
 
+  // Navigation guard (R22.10, EC-10): any admin form with unsaved edits asks before leaving
+  const { confirmDiscard: confirmNavigate, DiscardDialog: NavigationDiscardDialog } =
+    useNavigationGuard();
+
   const setActiveView = useCallback(
     (view: AdminView) => {
-      setActiveViewState(view);
-      setQueryParams({ tab: view, ...(view !== 'orders' ? { order: null } : {}) }, true);
+      if (view === activeView) return;
+      confirmNavigate(() => {
+        setActiveViewState(view);
+        setQueryParams({ tab: view, ...(view !== 'orders' ? { order: null } : {}) }, true);
+      });
     },
-    [setQueryParams]
+    [activeView, confirmNavigate, setQueryParams]
   );
 
   const setSelectedOrderId = useCallback(
@@ -255,25 +263,33 @@ export function AdminPage() {
   }
 
   return (
-    <AdminShell
-      activeView={activeView}
-      onSelectView={setActiveView}
-      onQuickCreateProduct={() => {
-        setActiveView('products');
-        setEditingProduct(null);
-        setProductEditorOpen(true);
-      }}
-      onInspectOrder={(orderId) => {
-        setActiveViewState('orders');
-        setSelectedOrderIdState(orderId);
-        setQueryParams({ tab: 'orders', order: orderId }, true);
-      }}
-      onLogout={() => {
-        setAdminToken(null);
-        setOverview(null);
-      }}
-      overview={overview}
-    >
+    <>
+      <AdminShell
+        activeView={activeView}
+        onSelectView={setActiveView}
+        onQuickCreateProduct={() => {
+          confirmNavigate(() => {
+            setActiveViewState('products');
+            setQueryParams({ tab: 'products', order: null }, true);
+            setEditingProduct(null);
+            setProductEditorOpen(true);
+          });
+        }}
+        onInspectOrder={(orderId) => {
+          confirmNavigate(() => {
+            setActiveViewState('orders');
+            setSelectedOrderIdState(orderId);
+            setQueryParams({ tab: 'orders', order: orderId }, true);
+          });
+        }}
+        onLogout={() => {
+          confirmNavigate(() => {
+            setAdminToken(null);
+            setOverview(null);
+          });
+        }}
+        overview={overview}
+      >
       {loadingData && !overview ? (
         <div className="space-y-4">
           <Skeleton className="h-24 w-full" />
@@ -563,6 +579,8 @@ export function AdminPage() {
           </>
         )
       )}
-    </AdminShell>
+      </AdminShell>
+      {NavigationDiscardDialog}
+    </>
   );
 }

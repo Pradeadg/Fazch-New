@@ -28,6 +28,15 @@ export default defineConfig(() => {
               if (id.includes('motion')) {
                 return 'motion';
               }
+              // Charts are admin-only: keep Recharts + d3 out of the admin page chunk (R22.6)
+              if (
+                id.includes('recharts') ||
+                id.includes('/d3-') ||
+                id.includes('/victory-vendor/') ||
+                id.includes('internmap')
+              ) {
+                return 'charts';
+              }
             }
           },
         },

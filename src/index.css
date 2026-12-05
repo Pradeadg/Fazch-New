@@ -113,6 +113,26 @@
   text-wrap: balance;
 }
 
+/* Prose avoids single-word last lines (R22.12) */
+@utility text-pretty {
+  text-wrap: pretty;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* 44x44 px hit area without enlarging the visual control (R22.12, design §11).
+   The element must be positioned (add `relative` for static elements). */
+@utility hit-44 {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((44px - 100%) / 2));
+    border-radius: 9999px;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;

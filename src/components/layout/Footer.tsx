@@ -169,7 +169,7 @@ export function Footer() {
                   placeholder="Email Kamu…"
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? 'footer-newsletter-err' : undefined}
-                  className="flex-1 min-w-0 h-11 bg-transparent py-1.5 text-sm text-[#1F1F1F] placeholder:text-[#707070] focus:outline-none focus-visible:outline-none"
+                  className="flex-1 min-w-0 h-11 bg-transparent py-1.5 text-sm text-[#1F1F1F] placeholder:text-[#707070] rounded-md focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2"
                 />
                 <button
                   type="submit"

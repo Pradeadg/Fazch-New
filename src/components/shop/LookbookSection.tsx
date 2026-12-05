@@ -117,7 +117,7 @@ export function LookbookSection() {
                 type="button"
                 onClick={() => setSelectedLook(look)}
                 aria-label={`Lihat produk dalam ${look.title}`}
-                className="absolute inset-0 z-10 cursor-pointer"
+                className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1F1F1F]"
               />
               <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-4 text-[#FAFAFA]">
                 <h3 className="font-display text-base sm:text-lg font-semibold leading-snug">
