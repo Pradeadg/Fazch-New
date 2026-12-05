@@ -72,9 +72,21 @@
     color: #FAFAFA;
   }
 
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
+  p {
+    text-wrap: pretty;
   }
+}
+
+/* Touch target hit area (design §11 / R22.11) */
+.hit-44 {
+  position: relative;
+}
+.hit-44::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((44px - 100%) / 2));
+  min-width: 44px;
+  min-height: 44px;
 }
 
 /* Motion preferences (R20 / design.md §11) */

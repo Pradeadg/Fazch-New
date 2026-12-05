@@ -17,7 +17,24 @@ import { WishlistPage } from './pages/WishlistPage';
 import { AccountPage } from './pages/AccountPage';
 import { BlogDetailPage, BlogListPage } from './pages/BlogPages';
 import { AboutPage, ContactPage, NotFoundPage, PrivacyPage } from './pages/InfoPages';
-import { AdminPage } from './pages/AdminPage';
+
+const AdminPage = React.lazy(() =>
+  import('./pages/AdminPage').then((module) => ({ default: module.AdminPage }))
+);
+
+function AdminLoadingSkeleton() {
+  return (
+    <div className="min-h-screen bg-[#F5F5F5] flex flex-col p-6 animate-pulse" role="status" aria-label="Memuat panel admin...">
+      <div className="h-12 bg-[#EFEFF0] rounded-lg mb-6 w-full max-w-xs" />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="h-28 bg-[#EFEFF0] rounded-xl" />
+        <div className="h-28 bg-[#EFEFF0] rounded-xl" />
+        <div className="h-28 bg-[#EFEFF0] rounded-xl" />
+      </div>
+      <div className="h-96 bg-[#EFEFF0] rounded-xl w-full" />
+    </div>
+  );
+}
 
 function PageView() {
   const { pathname } = useRouter();
@@ -43,8 +60,13 @@ function PageView() {
   } else if (clean === '/tentang') content = <AboutPage />;
   else if (clean === '/kontak') content = <ContactPage />;
   else if (clean === '/privasi') content = <PrivacyPage />;
-  else if (clean === '/admin') content = <AdminPage />;
-  else content = <NotFoundPage />;
+  else if (clean === '/admin') {
+    content = (
+      <React.Suspense fallback={<AdminLoadingSkeleton />}>
+        <AdminPage />
+      </React.Suspense>
+    );
+  } else content = <NotFoundPage />;
 
   return (
     <AnimatePresence mode="wait" initial={false}>
@@ -78,7 +100,9 @@ function StorefrontShell() {
     return (
       <div className="min-h-screen flex flex-col bg-[#F5F5F5] text-[#1F1F1F]">
         <OfflineBanner offline={offline} onRetry={() => void refreshBootstrap()} />
-        <AdminPage />
+        <React.Suspense fallback={<AdminLoadingSkeleton />}>
+          <AdminPage />
+        </React.Suspense>
         <ToastViewport toasts={toasts} onDismiss={dismissToast} />
       </div>
     );

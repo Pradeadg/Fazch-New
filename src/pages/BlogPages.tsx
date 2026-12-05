@@ -28,14 +28,14 @@ function renderInlineBold(text: string): React.ReactNode {
 export function SafeMarkdown({ content }: { content: string }) {
   const blocks = content.split(/\n{2,}/).filter(Boolean);
   return (
-    <div className="space-y-6 text-[16.5px] leading-[1.78] text-[#403F3F] text-pretty">
+    <div className="space-y-6 text-[16.5px] leading-[1.78] text-[#403F3F] text-pretty break-words [overflow-wrap:anywhere] min-w-0">
       {blocks.map((block, idx) => {
         const trimmed = block.trim();
         if (trimmed.startsWith('## ')) {
           return (
             <h2
               key={idx}
-              className="font-display text-2xl sm:text-[26px] sm:leading-[34px] tracking-[-0.015em] font-semibold text-[#1F1F1F] pt-5"
+              className="font-display text-2xl sm:text-[26px] sm:leading-[34px] tracking-[-0.015em] font-semibold text-[#1F1F1F] pt-5 break-words [overflow-wrap:anywhere]"
             >
               {trimmed.slice(3)}
             </h2>
@@ -45,7 +45,7 @@ export function SafeMarkdown({ content }: { content: string }) {
           return (
             <h3
               key={idx}
-              className="font-display text-xl font-semibold text-[#1F1F1F] pt-3"
+              className="font-display text-xl font-semibold text-[#1F1F1F] pt-3 break-words [overflow-wrap:anywhere]"
             >
               {trimmed.slice(4)}
             </h3>
@@ -54,14 +54,14 @@ export function SafeMarkdown({ content }: { content: string }) {
         const lines = trimmed.split('\n').map((l) => l.trim());
         if (lines.every((l) => l.startsWith('- ') || l.startsWith('* '))) {
           return (
-            <ul key={idx} className="list-disc pl-5 space-y-2 marker:text-[#707070]">
+            <ul key={idx} className="list-disc pl-5 space-y-2 marker:text-[#707070] break-words [overflow-wrap:anywhere]">
               {lines.map((l, li) => (
-                <li key={li}>{renderInlineBold(l.slice(2))}</li>
+                <li key={li} className="break-words [overflow-wrap:anywhere]">{renderInlineBold(l.slice(2))}</li>
               ))}
             </ul>
           );
         }
-        return <p key={idx}>{renderInlineBold(trimmed)}</p>;
+        return <p key={idx} className="break-words [overflow-wrap:anywhere]">{renderInlineBold(trimmed)}</p>;
       })}
     </div>
   );
@@ -172,8 +172,8 @@ export function BlogListPage() {
                   <span className="tabular-nums">{estimateReadTime(leadPost.bodyMd)} mnt baca</span>
                 </div>
 
-                <h2 className="font-display text-2xl sm:text-3xl lg:text-[34px] lg:leading-[40px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance">
-                  <Link to={`/blog/${leadPost.slug}`} className="hover:underline underline-offset-4">
+                <h2 className="font-display text-2xl sm:text-3xl lg:text-[34px] lg:leading-[40px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance break-words [overflow-wrap:anywhere] min-w-0">
+                  <Link to={`/blog/${leadPost.slug}`} className="hover:underline underline-offset-4 break-words [overflow-wrap:anywhere]">
                     {leadPost.title}
                   </Link>
                 </h2>
@@ -220,8 +220,8 @@ export function BlogListPage() {
                       <time dateTime={post.publishedAt}>{formatDateIndo(post.publishedAt)}</time>
                     </div>
 
-                    <h2 className="font-display text-xl font-semibold text-[#1F1F1F] leading-snug text-balance">
-                      <Link to={`/blog/${post.slug}`} className="hover:underline underline-offset-4">
+                    <h2 className="font-display text-xl font-semibold text-[#1F1F1F] leading-snug text-balance break-words [overflow-wrap:anywhere] min-w-0">
+                      <Link to={`/blog/${post.slug}`} className="hover:underline underline-offset-4 break-words [overflow-wrap:anywhere]">
                         {post.title}
                       </Link>
                     </h2>
@@ -313,7 +313,7 @@ export function BlogDetailPage({ slug }: { slug: string }) {
           </span>
         </div>
 
-        <h1 className="font-display text-3xl sm:text-[42px] sm:leading-[48px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance">
+        <h1 className="font-display text-3xl sm:text-[42px] sm:leading-[48px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance break-words [overflow-wrap:anywhere] min-w-0">
           {post.title}
         </h1>
         <p className="text-base sm:text-lg text-[#4B4B4B] leading-relaxed text-pretty">

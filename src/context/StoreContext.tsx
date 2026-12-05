@@ -270,7 +270,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             p.id === productId ? { ...p, reviews: [created, ...(p.reviews || [])] } : p
           ),
         }));
-        showToast('Terima kasih! Ulasan Anda sudah ditampilkan.', 'success');
+        showToast('Terima kasih! Ulasan kamu sudah ditampilkan.', 'success');
         return { ok: true, review: created };
       } catch {
         return { ok: false, error: 'Koneksi bermasalah saat mengirim ulasan. Coba lagi.' };

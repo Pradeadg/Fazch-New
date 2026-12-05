@@ -140,7 +140,7 @@ export function AdminPage() {
       setPasswordInput('');
       showToast('Selamat datang di Pengelola Toko FAZCH.', 'success');
     } catch {
-      setAuthError('Koneksi bermasalah. Periksa internet Anda lalu coba lagi.');
+      setAuthError('Koneksi bermasalah. Periksa internet kamu lalu coba lagi.');
     } finally {
       setAuthLoading(false);
     }
@@ -164,14 +164,18 @@ export function AdminPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(data.message || 'Perubahan belum dapat disimpan. Silakan coba lagi.', 'error');
+        const message =
+          data.code === 'ORDER_CLOSED' || data.message
+            ? data.message
+            : 'Perubahan belum dapat disimpan. Silakan coba lagi.';
+        showToast(message, 'error');
         return false;
       }
       if (successMsg) showToast(successMsg, 'success');
       await Promise.all([loadOverview(adminToken, period), refreshBootstrap()]);
       return true;
     } catch {
-      showToast('Koneksi terputus saat menghubungi server.', 'error');
+      showToast('Koneksi terputus saat menghubungi server. Periksa koneksi internet lalu coba lagi.', 'error');
       return false;
     }
   };

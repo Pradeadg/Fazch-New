@@ -584,7 +584,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               </div>
 
               {/* Right: Clean Reviewer Feed */}
-              <div className="lg:col-span-8 divide-y divide-[#EEEEEE]">
+              <div className="lg:col-span-8 divide-y divide-[#EEEEEE] min-w-0">
                 {product.reviews.slice(0, visibleReviewsCount).map((rev) => {
                   const displayAuthor = rev.authorName || 'Pembeli FAZCH';
                   const initials = displayAuthor
@@ -595,23 +595,23 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                     .join('')
                     .toUpperCase();
                   return (
-                    <article key={rev.id} className="py-5 first:pt-0 space-y-2.5">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
+                    <article key={rev.id} className="py-5 first:pt-0 space-y-2.5 min-w-0">
+                      <div className="flex items-center justify-between gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
                           <div className="h-9 w-9 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold flex items-center justify-center shrink-0">
                             {initials || 'FZ'}
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-[#1F1F1F]">{displayAuthor}</p>
+                              <p className="text-sm font-semibold text-[#1F1F1F] break-words [overflow-wrap:anywhere]">{displayAuthor}</p>
                               {rev.verified && (
-                                <span className="text-[11px] font-medium text-[#2E7D5B]">
+                                <span className="text-xs font-medium text-[#2E7D5B]">
                                   Pembeli Terverifikasi
                                 </span>
                               )}
                             </div>
                             <div className="flex items-center gap-1.5 mt-0.5">
-                              <div className="flex items-center gap-0.5" aria-label={`${rev.rating} dari 5 bintang`}>
+                              <div className="flex items-center gap-0.5" role="img" aria-label={`Rating ${rev.rating} dari 5 bintang`}>
                                 {[1, 2, 3, 4, 5].map((i) => (
                                   <Star
                                     key={i}
@@ -623,16 +623,16 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                                 ))}
                               </div>
                               {rev.variantLabel && (
-                                <span className="text-xs text-[#707070]">· {rev.variantLabel}</span>
+                                <span className="text-xs text-[#707070] break-words [overflow-wrap:anywhere]">· {rev.variantLabel}</span>
                               )}
                             </div>
                           </div>
                         </div>
-                        <time className="text-xs text-[#707070] tabular-nums" dateTime={rev.createdAt}>
+                        <time className="text-xs text-[#707070] tabular-nums shrink-0" dateTime={rev.createdAt}>
                           {formatDateIndo(rev.createdAt)}
                         </time>
                       </div>
-                      <p className="text-sm text-[#4B4B4B] leading-relaxed pl-12 break-words">{rev.body}</p>
+                      <p className="text-sm text-[#4B4B4B] leading-relaxed pl-12 break-words [overflow-wrap:anywhere] min-w-0">{rev.body}</p>
                     </article>
                   );
                 })}
