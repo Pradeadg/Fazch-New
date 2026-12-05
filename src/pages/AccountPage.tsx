@@ -234,6 +234,8 @@ export function AccountPage() {
       }
       setUserProfile(data.profile);
       showToast('Foto profil dihapus.', 'info');
+    } catch {
+      showToast('Foto profil belum terhapus. Periksa koneksi internet lalu coba lagi.', 'error');
     } finally {
       setAvatarLoading(false);
     }
@@ -259,6 +261,8 @@ export function AccountPage() {
       }
       setUserProfile(data.profile);
       showToast('Profil berhasil diperbarui.', 'success');
+    } catch {
+      showToast('Profil belum tersimpan. Periksa koneksi internet lalu coba lagi.', 'error');
     } finally {
       setSavingProfile(false);
     }
@@ -300,6 +304,8 @@ export function AccountPage() {
       setAddrArea(null);
       setAddrStreet('');
       showToast('Alamat baru tersimpan.', 'success');
+    } catch {
+      showToast('Alamat belum tersimpan. Periksa koneksi internet lalu coba lagi; isian kamu tetap di sini.', 'error');
     } finally {
       setAddingAddr(false);
     }
@@ -320,6 +326,8 @@ export function AccountPage() {
       } else {
         showToast(data.message || 'Gagal menghapus alamat.', 'error');
       }
+    } catch {
+      showToast('Alamat belum terhapus. Periksa koneksi internet lalu coba lagi.', 'error');
     } finally {
       setDeletingAddr(false);
       setConfirmDeleteAddrId(null);
@@ -360,6 +368,8 @@ export function AccountPage() {
       setNewPass('');
       setConfirmPass('');
       showToast('Kata sandi berhasil diperbarui.', 'success');
+    } catch {
+      showToast('Kata sandi belum berubah. Periksa koneksi internet lalu coba lagi.', 'error');
     } finally {
       setChangingPass(false);
     }
@@ -393,7 +403,7 @@ export function AccountPage() {
               </h1>
               <p className="text-sm text-[#707070]">
                 {authMode === 'login'
-                  ? 'Akses riwayat pesanan, alamat, dan wishlist Anda.'
+                  ? 'Akses riwayat pesanan, alamat, dan wishlist kamu.'
                   : 'Simpan wishlist, alamat, dan riwayat pesanan di satu akun.'}
               </p>
             </div>
@@ -556,7 +566,7 @@ export function AccountPage() {
                   setPassword(e.target.value);
                   clearAuthFieldError('password');
                 }}
-                placeholder={authMode === 'login' ? 'Kata sandi Anda…' : 'Min. 8 karakter…'}
+                placeholder={authMode === 'login' ? 'Kata sandi kamu…' : 'Min. 8 karakter…'}
                 toggleLabel="kata sandi"
                 aria-invalid={Boolean(authFieldErrors.password)}
                 aria-describedby={authFieldErrors.password ? 'acc-password-err' : undefined}
@@ -590,7 +600,7 @@ export function AccountPage() {
           </form>
 
           <p className="text-xs text-[#707070]">
-            Dengan melanjutkan, Anda menyetujui{' '}
+            Dengan melanjutkan, kamu menyetujui{' '}
             <Link to="/privasi" className="text-[#1F1F1F] underline underline-offset-2 hover:opacity-75">
               Kebijakan Privasi
             </Link>
@@ -1063,7 +1073,7 @@ export function AccountPage() {
             <div className="space-y-4">
               <div>
                 <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pesanan Saya</h1>
-                <p className="text-xs text-[#707070] mt-1">Riwayat transaksi yang terhubung dengan akun Anda.</p>
+                <p className="text-xs text-[#707070] mt-1">Riwayat transaksi yang terhubung dengan akun kamu.</p>
               </div>
               {loadingOrders ? (
                 <div className="space-y-3" aria-busy="true" aria-label="Memuat riwayat pesanan">
@@ -1081,7 +1091,7 @@ export function AccountPage() {
               ) : myOrders.length === 0 ? (
                 <EmptyState
                   title="Belum Ada Pesanan"
-                  description="Pesanan yang Anda buat menggunakan akun atau nomor WhatsApp ini akan muncul di sini."
+                  description="Pesanan yang kamu buat menggunakan akun atau nomor WhatsApp ini akan muncul di sini."
                   actionLabel="Mulai Belanja"
                   onAction={() => navigate('/katalog')}
                 />
@@ -1148,14 +1158,14 @@ export function AccountPage() {
                 <p className="text-xs text-[#707070] mt-1">
                   {savedWishlistProducts.length > 0
                     ? `Daftar busana pilihanmu (${savedWishlistProducts.length} produk tersimpan).`
-                    : 'Simpan busana favorit Anda untuk dibeli kapan saja.'}
+                    : 'Simpan busana favorit kamu untuk dibeli kapan saja.'}
                 </p>
               </div>
               {savedWishlistProducts.length === 0 ? (
                 <EmptyState
                   icon={<Heart className="h-9 w-9 stroke-[1.5]" aria-hidden="true" />}
                   title="Wishlist Masih Kosong"
-                  description="Ketuk ikon hati pada produk yang Anda sukai agar mudah ditemukan kembali nanti."
+                  description="Ketuk ikon hati pada produk yang kamu sukai agar mudah ditemukan kembali nanti."
                   actionLabel="Jelajahi Koleksi"
                   onAction={() => navigate('/katalog')}
                 />

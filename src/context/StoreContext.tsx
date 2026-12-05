@@ -702,7 +702,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const logoutUser = useCallback(() => {
     setAuthToken(null);
     setUserProfile(null);
-    showToast('Anda telah keluar dari akun.', 'info');
+    showToast('Kamu telah keluar dari akun.', 'info');
   }, [showToast]);
 
   const promoBanners = useMemo(

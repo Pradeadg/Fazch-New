@@ -167,7 +167,7 @@ export function ImageCropModal({
 
       if (!blob) {
         throw new Error(
-          'Gambar dari tautan eksternal ini tidak dapat dipotong langsung. Unggah file gambar dari perangkat Anda untuk memotongnya.'
+          'Gambar dari tautan eksternal ini tidak dapat dipotong langsung. Unggah file gambar dari perangkat kamu untuk memotongnya.'
         );
       }
 

@@ -90,7 +90,7 @@ export function OrderTrackingPanel({
       }
       setOrder(data.order);
     } catch {
-      setError('Gagal menghubungi server. Periksa koneksi Anda dan coba lagi.');
+      setError('Gagal menghubungi server. Periksa koneksi kamu dan coba lagi.');
     } finally {
       setLoading(false);
     }
@@ -133,7 +133,7 @@ export function OrderTrackingPanel({
           Lacak Pesanan
         </h1>
         <p className={embedded ? 'text-xs text-[#707070]' : 'text-sm text-[#707070]'}>
-          Lacak paket pesanan yang sudah Anda buat menggunakan nomor pesanan dan nomor WhatsApp — tanpa perlu login.
+          Lacak paket pesanan yang sudah kamu buat menggunakan nomor pesanan dan nomor WhatsApp — tanpa perlu login.
         </p>
       </div>
 
@@ -363,7 +363,7 @@ export function OrderTrackingPanel({
                 <div className="pt-4 border-t border-[#EEEEEE] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-sm text-[#1F1F1F]">
                     <Package className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Ukuran kurang pas? Anda dapat mengajukan tukar ukuran dalam {settings.exchangePolicyDays} hari.</span>
+                    <span>Ukuran kurang pas? Kamu dapat mengajukan tukar ukuran dalam {settings.exchangePolicyDays} hari.</span>
                   </div>
                   <a
                     href={`https://wa.me/${settings.contactWhatsapp}?text=${encodeURIComponent(

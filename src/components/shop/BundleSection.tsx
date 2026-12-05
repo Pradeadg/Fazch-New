@@ -104,7 +104,7 @@ export function BundleSection() {
             id="heading-bundle"
             className="font-display text-3xl md:text-[38px] md:leading-[44px] font-semibold text-[#1F1F1F]"
           >
-            Rakit Paket Hemat Anda
+            Rakit Paket Hemat Kamu
           </h2>
           <p className="text-sm sm:text-base text-[#707070] leading-relaxed">
             Padukan busana muslim pria dan anak dalam satu set serasi — hemat lebih besar dengan potongan otomatis di keranjang.
@@ -373,7 +373,7 @@ export function BundleSection() {
               </div>
               {pricing.savings > 0 && (
                 <span className="text-xs font-semibold text-[#2E7D5B] tabular-nums">
-                  Anda hemat {formatRupiah(pricing.savings)}
+                  Kamu hemat {formatRupiah(pricing.savings)}
                 </span>
               )}
             </div>

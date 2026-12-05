@@ -651,7 +651,7 @@ export function OfflineBanner({
         <div className="flex items-center gap-2.5">
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Koneksi terputus. Draf keranjang dan formulir Anda tetap aman tersimpan di perangkat ini.
+            Koneksi terputus. Draf keranjang dan formulir kamu tetap aman tersimpan di perangkat ini.
           </span>
         </div>
         <button

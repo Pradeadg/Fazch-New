@@ -132,7 +132,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4">
         <h1 className="font-display text-3xl font-semibold text-[#1F1F1F]">Produk Tidak Ditemukan</h1>
         <p className="text-sm text-[#707070]">
-          Produk yang Anda cari mungkin sudah tidak tersedia atau alamat tautannya berubah.
+          Produk yang kamu cari mungkin sudah tidak tersedia atau alamat tautannya berubah.
         </p>
         <Button variant="primary" onClick={() => navigate('/katalog')}>
           Kembali ke Katalog
@@ -662,11 +662,11 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 </h2>
               )}
               <h3 className="font-display text-lg font-semibold text-[#1F1F1F]">
-                Tulis Ulasan Anda
+                Tulis Ulasan kamu
               </h3>
               <p className="text-sm text-[#707070] leading-relaxed">
                 {count === 0
-                  ? 'Belum ada ulasan untuk produk ini. Bagikan kesan atau pertanyaan Anda mengenai bahan dan ukuran.'
+                  ? 'Belum ada ulasan untuk produk ini. Bagikan kesan atau pertanyaan kamu mengenai bahan dan ukuran.'
                   : 'Sudah mencoba produk ini atau ingin bertanya soal potongan dan bahan? Tulis komentar di sini.'}
               </p>
             </div>
@@ -813,7 +813,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   }}
                   aria-invalid={Boolean(reviewErrors.body)}
                   aria-describedby={reviewErrors.body ? 'review-body-err' : undefined}
-                  placeholder="Tulis pengalaman bahan, jahitan, ukuran, atau pertanyaan Anda…"
+                  placeholder="Tulis pengalaman bahan, jahitan, ukuran, atau pertanyaan kamu…"
                   className={`w-full px-4 py-3 rounded-xl bg-white text-sm text-[#1F1F1F] placeholder:text-[#707070] border transition-colors ${
                     reviewErrors.body
                       ? 'border-[#C62828]'

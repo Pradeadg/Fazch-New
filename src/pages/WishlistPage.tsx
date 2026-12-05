@@ -26,7 +26,7 @@ export function WishlistPage() {
         <p className="text-sm text-[#707070] mt-1">
           {savedProducts.length > 0
             ? `Daftar busana pilihanmu (${savedProducts.length} produk tersimpan).`
-            : 'Simpan busana favorit Anda untuk dibeli kapan saja.'}
+            : 'Simpan busana favorit kamu untuk dibeli kapan saja.'}
         </p>
       </div>
 
@@ -34,7 +34,7 @@ export function WishlistPage() {
         <EmptyState
           icon={<Heart className="h-9 w-9 stroke-[1.5]" aria-hidden="true" />}
           title="Wishlist Masih Kosong"
-          description="Ketuk ikon hati pada produk yang Anda sukai agar mudah ditemukan kembali nanti."
+          description="Ketuk ikon hati pada produk yang kamu sukai agar mudah ditemukan kembali nanti."
           actionLabel="Jelajahi Koleksi"
           onAction={() => navigate('/katalog')}
         />

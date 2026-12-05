@@ -42,7 +42,7 @@ export function TrustBand() {
             Kami Membangun Produk Yang Terpercaya
           </h2>
           <p className="text-sm text-white/75 mt-2.5 leading-relaxed">
-            Bisnis yang tumbuh dimulai dengan kepercayaan. Kami berkomitmen menjadi mitra busana muslim yang dapat Anda andalkan.
+            Bisnis yang tumbuh dimulai dengan kepercayaan. Kami berkomitmen menjadi mitra busana muslim yang bisa kamu andalkan.
           </p>
         </div>
 

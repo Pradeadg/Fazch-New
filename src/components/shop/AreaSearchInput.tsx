@@ -49,7 +49,7 @@ export function AreaSearchInput({
         const data = (await res.json()) as { areas: ShippingArea[] };
         setResults(data.areas);
       } catch {
-        setFetchErr('Gagal memuat daftar area. Periksa koneksi Anda.');
+        setFetchErr('Gagal memuat daftar area. Periksa koneksi kamu.');
       } finally {
         setLoading(false);
       }

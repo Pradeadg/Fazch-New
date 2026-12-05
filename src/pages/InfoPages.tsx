@@ -272,7 +272,7 @@ export function ContactPage() {
     const cleanName = senderName.trim();
     const cleanMessage = message.trim();
     const nextErr: { name?: string; message?: string } = {};
-    if (cleanName.length < 2) nextErr.name = 'Masukkan nama Anda (minimal 2 karakter).';
+    if (cleanName.length < 2) nextErr.name = 'Masukkan nama kamu (minimal 2 karakter).';
     if (cleanMessage.length < 5) nextErr.message = 'Tulis pesan minimal 5 karakter.';
     if (nextErr.name || nextErr.message) {
       setFormErrors(nextErr);
@@ -283,7 +283,7 @@ export function ContactPage() {
     const text = `Halo FAZCH, saya ${cleanName}.\nTopik: ${topic}\n\n${cleanMessage}`;
     const url = `https://wa.me/${settings.contactWhatsapp}?text=${encodeURIComponent(text)}`;
     setLastWaUrl(url);
-    showToast('Membuka WhatsApp dengan pesan Anda…', 'success');
+    showToast('Membuka WhatsApp dengan pesan kamu…', 'success');
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
@@ -437,7 +437,7 @@ export function ContactPage() {
 
                 <div>
                   <label htmlFor="contact-message" className="block text-xs font-medium text-[#4B4B4B] mb-1.5">
-                    Pesan Anda
+                    Pesan kamu
                   </label>
                   <textarea
                     id="contact-message"
@@ -507,7 +507,7 @@ export function PrivacyPage() {
             1. Penggunaan Nomor WhatsApp &amp; Alamat
           </h2>
           <p>
-            Nama penerima, nomor WhatsApp, dan alamat pengiriman yang Anda masukkan saat checkout digunakan semata-mata untuk memproses pesanan, verifikasi pelacakan pesanan, serta pengiriman informasi nomor resi. Kami tidak mengirimkan pesan promosi ke nomor WhatsApp Anda tanpa persetujuan terpisah.
+            Nama penerima, nomor WhatsApp, dan alamat pengiriman yang kamu masukkan saat checkout digunakan semata-mata untuk memproses pesanan, verifikasi pelacakan pesanan, serta pengiriman informasi nomor resi. Kami tidak mengirimkan pesan promosi ke nomor WhatsApp kamu tanpa persetujuan terpisah.
           </p>
         </section>
 
@@ -516,7 +516,7 @@ export function PrivacyPage() {
             2. Penyimpanan Data Lokal di Perangkat (localStorage)
           </h2>
           <p>
-            Untuk kenyamanan belanja tanpa wajib membuat akun, FAZCH menyimpan keranjang belanja, wishlist, daftar produk terakhir dilihat, serta draf alamat Anda di penyimpanan lokal browser (<code>fazch:v1:*</code>). Kami tidak pernah menyimpan data pembayaran (nomor kartu, PIN, atau kredensial bank) di perangkat Anda.
+            Untuk kenyamanan belanja tanpa wajib membuat akun, FAZCH menyimpan keranjang belanja, wishlist, daftar produk terakhir dilihat, serta draf alamat kamu di penyimpanan lokal browser (<code>fazch:v1:*</code>). Kami tidak pernah menyimpan data pembayaran (nomor kartu, PIN, atau kredensial bank) di perangkat kamu.
           </p>
         </section>
 
@@ -525,7 +525,7 @@ export function PrivacyPage() {
             3. Analitik Tanpa Data Pribadi
           </h2>
           <p>
-            Data analitik toko hanya mencatat peristiwa navigasi dan pembelian secara agregat tanpa menyertakan nama, nomor WhatsApp, email, ataupun alamat Anda.
+            Data analitik toko hanya mencatat peristiwa navigasi dan pembelian secara agregat tanpa menyertakan nama, nomor WhatsApp, email, ataupun alamat kamu.
           </p>
         </section>
 
@@ -572,7 +572,7 @@ export function NotFoundPage() {
             Halaman Tidak Ditemukan
           </h1>
           <p className="text-sm text-[#707070]">
-            Pencarian atau halaman yang Anda tuju tidak bisa ditemukan saat ini.
+            Pencarian atau halaman yang kamu tuju tidak bisa ditemukan saat ini.
           </p>
         </div>
 
