@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import path from 'node:path';
-import { getSupabaseConfig } from './supabase.js';
-import { db, hydrateDatabaseState } from './store.js';
-import { createApp } from '../../server.js';
-import handler from './vercelHandler.js';
+import { useTempDataDir } from './testDataDir.js';
+
+// Isolate the store before any module that resolves the data dir is loaded (R22.9).
+useTempDataDir();
+
+const { getSupabaseConfig } = await import('./supabase.js');
+const { db, hydrateDatabaseState } = await import('./store.js');
+const { createApp } = await import('../../server.js');
+const { default: handler } = await import('./vercelHandler.js');
 
 test('getSupabaseConfig returns null when unconfigured and prefers service role key when set', () => {
   const prevUrl = process.env.SUPABASE_URL;
@@ -171,8 +174,6 @@ test('Vercel serverless handler serves /api/bootstrap and 404 routes cleanly und
 });
 
 test('POST and DELETE /api/auth/avatar validate magic bytes, max 5MB, and update profile avatarUrl', async () => {
-  const storeFile = path.resolve(process.cwd(), 'data', 'fazch-store.json');
-  const origStoreRaw = fs.existsSync(storeFile) ? fs.readFileSync(storeFile, 'utf8') : null;
   const app = await createApp({ attachFrontend: false });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -242,15 +243,11 @@ test('POST and DELETE /api/auth/avatar validate magic bytes, max 5MB, and update
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     db.getState().users = db.getState().users.filter((u) => !u.email.endsWith('@fazch.test'));
-    if (origStoreRaw !== null) {
-      fs.writeFileSync(storeFile, origStoreRaw, 'utf8');
-    }
+    await db.persist();
   }
 });
 
 test('POST /api/products/:id/reviews validates, sanitizes, and persists live product reviews', async () => {
-  const storeFile = path.resolve(process.cwd(), 'data', 'fazch-store.json');
-  const origStoreRaw = fs.existsSync(storeFile) ? fs.readFileSync(storeFile, 'utf8') : null;
   const app = await createApp({ attachFrontend: false });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -308,8 +305,6 @@ test('POST /api/products/:id/reviews validates, sanitizes, and persists live pro
       const arkan = db.getState().products.find((p) => p.id === 'prod-arkan');
       if (arkan) arkan.reviews = arkan.reviews.filter((r) => r.id !== createdReviewId);
     }
-    if (origStoreRaw !== null) {
-      fs.writeFileSync(storeFile, origStoreRaw, 'utf8');
-    }
+    await db.persist();
   }
 });

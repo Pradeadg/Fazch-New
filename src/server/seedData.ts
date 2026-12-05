@@ -530,7 +530,7 @@ export function createSeedPosts(): BlogPost[] {
 Serat linen memiliki rongga alami yang mengalirkan udara lebih cepat dibanding poliester. Ketika dipadukan dengan katun, teksturnya menjadi lebih lembut di kulit dan tidak kaku.
 
 ## 2. Katun Toyobo Fodu untuk Tampilan Formal
-Jika Anda membutuhkan koko yang jatuh rapi tanpa mudah kusut untuk acara akad atau rapat, Toyobo Fodu memberikan ketebalan ideal yang tidak menerawang.
+Jika kamu membutuhkan koko yang jatuh rapi tanpa mudah kusut untuk acara akad atau rapat, Toyobo Fodu memberikan ketebalan ideal yang tidak menerawang.
 
 ## 3. Perhatikan Detail Kerah dan Jahitan Dalam
 Kerah mandarin yang terlalu tinggi sering menimbulkan rasa gerah di leher. Pilih kerah dengan tinggi proporsional 2,5–3 cm dan jahitan obras dalam yang halus.`,
@@ -613,7 +613,7 @@ export function createSeedFaqs(): FaqItem[] {
       id: 'faq-3',
       question: 'Apakah tersedia metode pembayaran COD (Bayar di Tempat)?',
       answer:
-        'Saat ini FAZCH belum melayani COD agar proses verifikasi dan pengiriman dalam 24 jam tetap cepat. Anda dapat membayar instan dan aman via QRIS, Virtual Account (BCA, Mandiri, BRI, BNI), GoPay, ShopeePay, atau DANA.',
+        'Saat ini FAZCH belum melayani COD agar proses verifikasi dan pengiriman dalam 24 jam tetap cepat. Kamu dapat membayar instan dan aman via QRIS, Virtual Account (BCA, Mandiri, BRI, BNI), GoPay, ShopeePay, atau DANA.',
       sortOrder: 3,
       isActive: true,
     },
@@ -621,7 +621,7 @@ export function createSeedFaqs(): FaqItem[] {
       id: 'faq-4',
       question: 'Apakah harus membuat akun dulu untuk berbelanja?',
       answer:
-        'Tidak perlu. Anda dapat langsung berbelanja sebagai tamu cukup dengan nama, nomor WhatsApp untuk update resi, dan alamat pengiriman. Data Anda dapat disimpan secara lokal di perangkat agar belanja berikutnya lebih cepat.',
+        'Tidak perlu. Kamu dapat langsung berbelanja sebagai tamu cukup dengan nama, nomor WhatsApp untuk update resi, dan alamat pengiriman. Data kamu dapat disimpan secara lokal di perangkat agar belanja berikutnya lebih cepat.',
       sortOrder: 4,
       isActive: true,
     },
@@ -629,7 +629,7 @@ export function createSeedFaqs(): FaqItem[] {
       id: 'faq-5',
       question: 'Bagaimana kebijakan tukar ukuran jika kebesaran atau kekecilan?',
       answer:
-        'Anda dapat mengajukan tukar ukuran maksimal 7 hari sejak paket diterima selama hangtag masih terpasang, pakaian belum dicuci/dipakai, dan stok ukuran pengganti tersedia. Hubungi CS WhatsApp kami dengan menyertakan nomor pesanan.',
+        'Kamu dapat mengajukan tukar ukuran maksimal 7 hari sejak paket diterima selama hangtag masih terpasang, pakaian belum dicuci/dipakai, dan stok ukuran pengganti tersedia. Hubungi CS WhatsApp kami dengan menyertakan nomor pesanan.',
       sortOrder: 5,
       isActive: true,
     },

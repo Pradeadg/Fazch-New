@@ -15,6 +15,7 @@ import type {
   LookbookItem,
   OccasionTag,
   Order,
+  OrderStatus,
   Product,
   SiteSettings,
   SizeChart,
@@ -36,6 +37,51 @@ import {
   DEFAULT_MATERIAL_HIGHLIGHT,
 } from './seedData.js';
 import { getSupabaseClient, loadStateFromSupabase, syncStateToSupabase } from './supabase.js';
+
+export type StockPhase = 'reserved' | 'committed' | 'released';
+
+/**
+ * Maps an order status to its stock phase (R22.1, design §7A).
+ */
+export function stockPhaseOf(status: OrderStatus): StockPhase {
+  switch (status) {
+    case 'pending_payment':
+      return 'reserved';
+    case 'paid':
+    case 'processing':
+    case 'shipped':
+    case 'delivered':
+    case 'completed':
+      return 'committed';
+    default:
+      return 'released';
+  }
+}
+
+/**
+ * Collision-safe daily order number (R22.2, design §7A):
+ * highest existing sequence for `FZC-YYYYMMDD-` + 1, verified unique.
+ */
+export function nextOrderNumber(orders: Array<{ orderNo: string }>, dateStamp: string): string {
+  const prefix = `FZC-${dateStamp}-`;
+  let max = 0;
+  const used = new Set<string>();
+  for (const order of orders) {
+    const no = String(order.orderNo || '').toUpperCase();
+    used.add(no);
+    if (no.startsWith(prefix)) {
+      const seq = Number.parseInt(no.slice(prefix.length), 10);
+      if (Number.isFinite(seq) && seq > max) max = seq;
+    }
+  }
+  let candidate = max + 1;
+  let orderNo = `${prefix}${String(candidate).padStart(3, '0')}`;
+  while (used.has(orderNo)) {
+    candidate += 1;
+    orderNo = `${prefix}${String(candidate).padStart(3, '0')}`;
+  }
+  return orderNo;
+}
 
 export interface StoredUser {
   id: string;
@@ -77,7 +123,12 @@ export interface DatabaseState {
 
 const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
 const BUNDLED_STORE_PATH = path.resolve(BUNDLED_DATA_DIR, 'fazch-store.json');
-const WRITABLE_DATA_DIR = process.env.VERCEL ? path.resolve('/tmp', 'fazch-data') : BUNDLED_DATA_DIR;
+// FAZCH_DATA_DIR isolates the store (tests, preview servers) from the real workspace data file (R22.9).
+const OVERRIDE_DATA_DIR = process.env.FAZCH_DATA_DIR
+  ? path.resolve(process.env.FAZCH_DATA_DIR)
+  : null;
+const WRITABLE_DATA_DIR =
+  OVERRIDE_DATA_DIR ?? (process.env.VERCEL ? path.resolve('/tmp', 'fazch-data') : BUNDLED_DATA_DIR);
 const STORE_PATH = path.resolve(WRITABLE_DATA_DIR, 'fazch-store.json');
 export const UPLOADS_DIR = path.resolve(WRITABLE_DATA_DIR, 'uploads');
 export const AVATARS_DIR = path.resolve(UPLOADS_DIR, 'avatars');
@@ -422,14 +473,13 @@ class FazchStore {
     let changed = false;
     for (const order of this.state.orders) {
       if (order.status === 'pending_payment' && new Date(order.expiresAt).getTime() <= now) {
-        order.status = 'expired';
         order.paymentStatus = 'expired';
-        this.releaseOrderStock(order);
+        this.applyOrderStatusTransition(order, 'expired');
         order.events.push({
           id: `evt-${crypto.randomUUID().slice(0, 8)}`,
           status: 'expired',
           title: 'Batas Waktu Pembayaran Berakhir',
-          note: 'Reservasi stok dilepas otomatis. Anda dapat membuat kode bayar baru.',
+          note: 'Reservasi stok dilepas otomatis. Kamu dapat membuat kode bayar baru.',
           createdAt: new Date().toISOString(),
         });
         changed = true;
@@ -473,6 +523,55 @@ class FazchStore {
         }
       }
     }
+  }
+
+  /**
+   * Returns committed stock to inventory when a paid/processing order is
+   * cancelled (R22.1, design §7A: committed → released).
+   */
+  public restockOrder(order: Order): void {
+    for (const item of order.items) {
+      for (const product of this.state.products) {
+        const variant = product.variants.find((v) => v.id === item.variantId);
+        if (variant) {
+          variant.stock += item.qty;
+          product.soldCount = Math.max(0, product.soldCount - item.qty);
+        }
+      }
+    }
+  }
+
+  /**
+   * Single stock state engine (R22.1, design §7A). Applies stock effects based
+   * on the phase change between the current and next status. Returns the
+   * applied effect so callers can annotate order_events.
+   */
+  public applyOrderStatusTransition(
+    order: Order,
+    nextStatus: OrderStatus
+  ): 'commit' | 'release' | 'restock' | null {
+    const from = stockPhaseOf(order.status);
+    const to = stockPhaseOf(nextStatus);
+    let effect: 'commit' | 'release' | 'restock' | null = null;
+    if (from !== to) {
+      if (to === 'committed') {
+        this.commitOrderStock(order);
+        effect = 'commit';
+      } else if (to === 'released') {
+        if (from === 'committed') {
+          this.restockOrder(order);
+          effect = 'restock';
+        } else {
+          this.releaseOrderStock(order);
+          effect = 'release';
+        }
+      } else if (from === 'released' && to === 'reserved') {
+        // Re-activation is rejected by callers; never reserve silently.
+        effect = null;
+      }
+    }
+    order.status = nextStatus;
+    return effect;
   }
 
   public computeFunnelMetrics(period: AnalyticsPeriod = '30d'): FunnelMetrics {
