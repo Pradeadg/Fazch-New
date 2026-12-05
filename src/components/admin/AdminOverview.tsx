@@ -140,7 +140,7 @@ export function AdminOverview({
 
         <div
           className="inline-flex items-center gap-1 rounded-full border border-[#E1E1E1] bg-white p-1 self-start sm:self-auto"
-          role="group"
+          role="tablist"
           aria-label="Pilih rentang waktu"
         >
           {PERIOD_OPTIONS.map((opt) => {
@@ -149,8 +149,10 @@ export function AdminOverview({
               <button
                 key={opt.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => onChangePeriod(opt.id)}
-                className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
+                className={`min-h-11 px-4 py-1.5 rounded-full text-xs font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
                   active ? 'bg-[#1F1F1F] text-[#FAFAFA]' : 'text-[#4B4B4B] hover:text-[#1F1F1F]'
                 }`}
               >
@@ -283,7 +285,7 @@ export function AdminOverview({
               <p className="text-xs text-[#707070] truncate">{step.label}</p>
               <div className="flex items-baseline justify-between mt-0.5 tabular-nums">
                 <span className="text-sm font-semibold text-[#1F1F1F]">{step.count}</span>
-                <span className="text-[11px] font-medium text-[#4B4B4B]">{step.stepRatePct}%</span>
+                <span className="text-xs font-medium text-[#4B4B4B]">{step.stepRatePct}%</span>
               </div>
             </div>
           ))}

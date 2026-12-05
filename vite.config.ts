@@ -11,7 +11,35 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('react/') || id.includes('react-dom/')) {
+                return 'react-vendor';
+              }
+              if (id.includes('lucide-react')) {
+                return 'lucide';
+              }
+              if (id.includes('motion')) {
+                return 'motion';
+              }
+              // Charts are admin-only: keep Recharts + d3 out of the admin page chunk (R22.6)
+              if (
+                id.includes('recharts') ||
+                id.includes('/d3-') ||
+                id.includes('/victory-vendor/') ||
+                id.includes('internmap')
+              ) {
+                return 'charts';
+              }
+            }
+          },
+        },
       },
     },
     server: {

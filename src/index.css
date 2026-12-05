@@ -72,9 +72,21 @@
     color: #FAFAFA;
   }
 
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
+  p {
+    text-wrap: pretty;
   }
+}
+
+/* Touch target hit area (design §11 / R22.11) */
+.hit-44 {
+  position: relative;
+}
+.hit-44::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((44px - 100%) / 2));
+  min-width: 44px;
+  min-height: 44px;
 }
 
 /* Motion preferences (R20 / design.md §11) */
@@ -99,6 +111,26 @@
 
 @utility text-balance {
   text-wrap: balance;
+}
+
+/* Prose avoids single-word last lines (R22.12) */
+@utility text-pretty {
+  text-wrap: pretty;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* 44x44 px hit area without enlarging the visual control (R22.12, design §11).
+   The element must be positioned (add `relative` for static elements). */
+@utility hit-44 {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((44px - 100%) / 2));
+    border-radius: 9999px;
+  }
 }
 
 @media print {

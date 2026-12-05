@@ -92,6 +92,8 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
   const [savePassword, setSavePassword] = useState('');
   const [saveDone, setSaveDone] = useState(false);
   const [saveErr, setSaveErr] = useState<string | null>(null);
+  // Network failure while loading/polling order status (R22.5, EC-2, EC-9)
+  const [statusError, setStatusError] = useState(false);
 
   const fetchOrderStatus = useCallback(async () => {
     if (!phoneQuery) {
@@ -106,6 +108,10 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
       const data = (await res.json()) as { order: Order };
       setOrder(data.order);
       setActiveOrder(data.order);
+      setStatusError(false);
+    } catch {
+      // Surface the failure instead of swallowing it; polling keeps retrying while pending
+      setStatusError(true);
     } finally {
       setLoading(false);
     }
@@ -187,6 +193,13 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
       } else if (action === 'recreate') {
         showToast('Kode pembayaran baru siap digunakan.', 'success');
       }
+    } catch {
+      showToast(
+        action === 'recreate'
+          ? 'Kode bayar baru belum dibuat. Periksa koneksi internet lalu coba lagi.'
+          : 'Status pembayaran belum diperbarui. Periksa koneksi internet lalu coba lagi.',
+        'error'
+      );
     } finally {
       setActionLoading(false);
     }
@@ -218,13 +231,36 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
   }
 
   if (!order) {
+    if (statusError) {
+      return (
+        <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4" role="alert">
+          <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
+            Status Pembayaran Belum Termuat
+          </h1>
+          <p className="text-sm text-[#707070]">
+            Koneksi ke server terputus. Pesanan kamu tetap tersimpan; coba muat ulang statusnya.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setStatusError(false);
+              setLoading(true);
+              void fetchOrderStatus();
+            }}
+            className="min-h-[44px] px-6 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-sm font-medium inline-flex items-center justify-center hover:bg-black transition-colors"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
         <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
           Data Pembayaran Tidak Ditemukan
         </h1>
         <p className="text-sm text-[#707070]">
-          Buka halaman Lacak Pesanan untuk melihat status pesanan Anda dengan nomor pesanan dan WhatsApp.
+          Buka halaman Lacak Pesanan untuk melihat status pesanan kamu dengan nomor pesanan dan WhatsApp.
         </p>
         <Link
           to="/lacak"
@@ -253,7 +289,7 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
             Terima Kasih, {order.customerName}
           </h1>
           <p className="text-sm text-[#4B4B4B] max-w-md mx-auto leading-relaxed">
-            Pesanan Anda sedang dipersiapkan oleh studio kami di Bandung dan dikirim dalam 24 jam kerja.
+            Pesanan kamu sedang dipersiapkan oleh studio kami di Bandung dan dikirim dalam 24 jam kerja.
           </p>
           <div className="pt-2 inline-flex items-center gap-2 bg-white px-4 py-1.5 rounded-full">
             <span className="text-xs text-[#707070]">Nomor Pesanan:</span>
@@ -340,7 +376,7 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
                 Simpan Riwayat Pesanan (Opsional)
               </h3>
               <p className="text-xs text-[#707070] mt-1">
-                Buat kata sandi satu kali untuk mengakses seluruh riwayat pesanan dan alamat dari perangkat mana pun. Anda boleh melewati langkah ini.
+                Buat kata sandi satu kali untuk mengakses seluruh riwayat pesanan dan alamat dari perangkat mana pun. Kamu boleh melewati langkah ini.
               </p>
             </div>
             <form onSubmit={handleQuickSaveAccount} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
@@ -419,8 +455,8 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
           </div>
           <p className="text-sm text-[#1F1F1F] leading-relaxed">
             {isExpired
-              ? 'Reservasi stok sementara telah dilepas. Data pengiriman Anda tetap aman tersimpan — buat kode bayar baru dalam satu ketukan.'
-              : 'Transaksi ditolak oleh penyedia pembayaran atau saldo tidak mencukupi. Anda dapat mencoba ulang atau mengganti metode tanpa mengisi ulang alamat.'}
+              ? 'Reservasi stok sementara telah dilepas. Data pengiriman kamu tetap aman tersimpan — buat kode bayar baru dalam satu ketukan.'
+              : 'Transaksi ditolak oleh penyedia pembayaran atau saldo tidak mencukupi. Kamu dapat mencoba ulang atau mengganti metode tanpa mengisi ulang alamat.'}
           </p>
         </div>
 
@@ -501,6 +537,21 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
   // --- PENDING PAYMENT SCREEN (R12.1–R12.4) ---
   return (
     <div className="max-w-4xl mx-auto px-4 md:px-8 py-10 md:py-14 space-y-8">
+      {statusError && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B26A00]/40 bg-[#FAFAFA] px-4 py-3 text-sm text-[#1F1F1F]"
+        >
+          <span>Koneksi terputus. Status pembayaran akan dicek ulang otomatis.</span>
+          <button
+            type="button"
+            onClick={() => void fetchOrderStatus()}
+            className="min-h-[44px] px-4 rounded-full border border-[#1F1F1F] text-sm font-medium hover:bg-[#1F1F1F] hover:text-white transition-colors"
+          >
+            Cek Sekarang
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#EEEEEE]">
         <div>
           <p className="text-xs text-[#707070] tabular-nums">Nomor Pesanan · {order.orderNo}</p>
@@ -547,7 +598,7 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
             <div className="text-center space-y-3 py-2">
               <QrisGraphic code={order.paymentCode} />
               <p className="text-xs text-[#4B4B4B] max-w-xs mx-auto leading-relaxed">
-                Pindai QRIS di atas melalui aplikasi m-banking, GoPay, OVO, DANA, atau ShopeePay Anda.
+                Pindai QRIS di atas melalui aplikasi m-banking, GoPay, OVO, DANA, atau ShopeePay kamu.
               </p>
             </div>
           ) : (
@@ -611,7 +662,7 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-[#1F1F1F]" aria-hidden="true" />
             <p className="text-xs text-[#4B4B4B] leading-relaxed">
-              Stok barang Anda telah diamankan sementara selama batas waktu pembayaran berlangsung.
+              Stok barang kamu telah diamankan sementara selama batas waktu pembayaran berlangsung.
             </p>
           </div>
 

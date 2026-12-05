@@ -126,7 +126,7 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
                     <td className="py-3.5 px-4 font-semibold text-[#1F1F1F]">{cust.name}</td>
                     <td className="py-3.5 px-4">
                       <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
                           cust.isGuest
                             ? 'bg-[#F5F5F5] text-[#4B4B4B] border-[#E1E1E1]'
                             : 'bg-[#1F1F1F] text-[#FAFAFA] border-[#1F1F1F]'
@@ -199,13 +199,13 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
             <div className="flex-1 overflow-y-auto overscroll-contain p-6 space-y-5">
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-[#F5F5F5] p-3.5">
-                  <p className="text-[11px] text-[#707070]">Total Belanja</p>
+                  <p className="text-xs text-[#707070]">Total Belanja</p>
                   <p className="font-display text-xl font-bold text-[#1F1F1F] tabular-nums mt-0.5">
                     {formatRupiah(selected.totalSpend)}
                   </p>
                 </div>
                 <div className="rounded-xl bg-[#F5F5F5] p-3.5">
-                  <p className="text-[11px] text-[#707070]">Total Pesanan</p>
+                  <p className="text-xs text-[#707070]">Total Pesanan</p>
                   <p className="font-display text-xl font-bold text-[#1F1F1F] tabular-nums mt-0.5">
                     {selected.orderCount} ({selected.paidOrderCount} lunas)
                   </p>
@@ -252,7 +252,7 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
                           <p className="text-sm font-semibold text-[#1F1F1F] tabular-nums">
                             {formatRupiah(o.total)}
                           </p>
-                          <p className="text-[11px] text-[#707070]">
+                          <p className="text-xs text-[#707070]">
                             {formatOrderStatusLabel(o.status)}
                           </p>
                         </div>

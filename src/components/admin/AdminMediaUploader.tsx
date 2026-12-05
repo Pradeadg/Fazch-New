@@ -105,7 +105,7 @@ export function AdminMediaUploader({
             {label}
             {required && ' *'}
           </span>
-          {helperText && <p className="text-[11px] text-[#707070] mt-0.5">{helperText}</p>}
+          {helperText && <p className="text-xs text-[#707070] mt-0.5">{helperText}</p>}
         </div>
         {hasImage && (
           <button
@@ -278,7 +278,7 @@ export function AdminMediaUploader({
         {showUrlDrawer && (
           <div className="mt-2 rounded-xl border border-[#E1E1E1] bg-[#FAFAFA] p-3 space-y-2.5">
             <div>
-              <label htmlFor={`${urlInputId}-preset`} className="block text-[11px] font-medium text-[#403F3F] mb-1">
+              <label htmlFor={`${urlInputId}-preset`} className="block text-xs font-medium text-[#403F3F] mb-1">
                 Pilih Foto Galeri Studio
               </label>
               <select
@@ -299,7 +299,7 @@ export function AdminMediaUploader({
             </div>
 
             <div>
-              <label htmlFor={urlInputId} className="block text-[11px] font-medium text-[#403F3F] mb-1">
+              <label htmlFor={urlInputId} className="block text-xs font-medium text-[#403F3F] mb-1">
                 Tautan Foto
               </label>
               <input
@@ -315,7 +315,7 @@ export function AdminMediaUploader({
 
             {allowVideo && onChangeVideoUrl && (
               <div>
-                <label htmlFor={`${urlInputId}-video`} className="block text-[11px] font-medium text-[#403F3F] mb-1">
+                <label htmlFor={`${urlInputId}-video`} className="block text-xs font-medium text-[#403F3F] mb-1">
                   Tautan Video MP4/WebM (Opsional)
                 </label>
                 <input
@@ -497,7 +497,7 @@ export function AdminMultiImageUploader({
                   className="h-full w-full object-cover object-top"
                 />
                 {idx === 0 && (
-                  <span className="absolute top-2 left-2 rounded-full bg-[#1F1F1F] px-2.5 py-0.5 text-[10px] font-semibold text-[#FAFAFA]">
+                  <span className="absolute top-2 left-2 rounded-full bg-[#1F1F1F] px-2.5 py-0.5 text-xs font-semibold text-[#FAFAFA]">
                     Foto Utama
                   </span>
                 )}
@@ -525,7 +525,7 @@ export function AdminMultiImageUploader({
                     disabled={idx === 0}
                     onClick={() => moveImage(idx, -1)}
                     aria-label="Geser foto ke kiri"
-                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-white inline-flex items-center justify-center text-[#1F1F1F] disabled:opacity-35 cursor-pointer"
+                    className="h-11 w-11 rounded-lg border border-[#E1E1E1] bg-white inline-flex items-center justify-center text-[#1F1F1F] disabled:opacity-35 cursor-pointer"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -534,7 +534,7 @@ export function AdminMultiImageUploader({
                     disabled={idx === images.length - 1}
                     onClick={() => moveImage(idx, 1)}
                     aria-label="Geser foto ke kanan"
-                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-white inline-flex items-center justify-center text-[#1F1F1F] disabled:opacity-35 cursor-pointer"
+                    className="h-11 w-11 rounded-lg border border-[#E1E1E1] bg-white inline-flex items-center justify-center text-[#1F1F1F] disabled:opacity-35 cursor-pointer"
                   >
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -546,7 +546,7 @@ export function AdminMultiImageUploader({
                     onClick={() => setCropIndex(idx)}
                     aria-label={`Potong foto ${idx + 1}`}
                     title="Potong gambar"
-                    className="h-8 px-2 rounded-lg border border-[#E1E1E1] bg-white inline-flex items-center gap-1 text-[11px] font-semibold text-[#1F1F1F] hover:border-[#1F1F1F] cursor-pointer"
+                    className="min-h-11 px-3 rounded-lg border border-[#E1E1E1] bg-white inline-flex items-center gap-1 text-xs font-semibold text-[#1F1F1F] hover:border-[#1F1F1F] cursor-pointer"
                   >
                     <Crop className="h-3 w-3" aria-hidden="true" />
                     <span>Potong</span>
@@ -561,7 +561,7 @@ export function AdminMultiImageUploader({
                       )
                     }
                     aria-label={`Hapus foto ${idx + 1}`}
-                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-white text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 rounded-lg border border-[#E1E1E1] bg-white text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>

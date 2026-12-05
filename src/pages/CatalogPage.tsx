@@ -325,7 +325,7 @@ export function CatalogPage() {
             >
               <span>{desktopFilterOpen ? 'Sembunyikan Filter' : 'Tampilkan Filter'}</span>
               {activeFilterCount > 0 && (
-                <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-[11px] font-semibold tabular-nums inline-flex items-center justify-center">
+                <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold tabular-nums inline-flex items-center justify-center">
                   {activeFilterCount}
                 </span>
               )}
@@ -341,7 +341,7 @@ export function CatalogPage() {
             >
               <span>Tampilkan Filter</span>
               {activeFilterCount > 0 && (
-                <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-[11px] font-semibold tabular-nums inline-flex items-center justify-center">
+                <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold tabular-nums inline-flex items-center justify-center">
                   {activeFilterCount}
                 </span>
               )}

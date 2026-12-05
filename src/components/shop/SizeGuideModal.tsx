@@ -130,7 +130,7 @@ export function SizeGuideModal({
                 <p className="text-xs text-[#707070] mb-1">Rekomendasi Ukuran FAZCH</p>
                 <p className="font-display text-2xl font-bold text-[#1F1F1F]">Size {recommended}</p>
                 <p className="text-xs text-[#4B4B4B] mt-1">
-                  Bila Anda lebih suka potongan longgar, pertimbangkan naik 1 ukuran.
+                  Bila kamu lebih suka potongan longgar, pertimbangkan naik 1 ukuran.
                 </p>
               </div>
             )}

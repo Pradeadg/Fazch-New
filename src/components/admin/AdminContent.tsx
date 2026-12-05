@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useFormDirtySnapshot, useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 import { Bold, Edit3, Film, Heading2, Italic, Link2, List, Plus, Trash2 } from 'lucide-react';
 import { formatDateIndo } from '../../utils/format';
 import { formatPostStatusLabel, slugifyIndonesian } from '../../utils/adminHelpers';
@@ -46,7 +47,16 @@ export function AdminCategories({
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Unsaved-changes guard (R22.10, EC-10): baseline resets on every resetForm / startEdit
+  const [formVersion, setFormVersion] = useState(0);
+  const isDirty = useFormDirtySnapshot({ name, slug, description, imageUrl, sortOrder, isActive }, formVersion);
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({
+    isDirty,
+    confirmBody: 'Perubahan kategori ini belum disimpan. Buang perubahan?',
+  });
+
   const resetForm = () => {
+    setFormVersion((v) => v + 1);
     setEditingId(null);
     setName('');
     setSlug('');
@@ -58,6 +68,7 @@ export function AdminCategories({
   };
 
   const startEdit = (cat: Category) => {
+    setFormVersion((v) => v + 1);
     setEditingId(cat.id);
     setName(cat.name);
     setSlug(cat.slug);
@@ -92,6 +103,7 @@ export function AdminCategories({
 
   return (
     <div className="space-y-5">
+      {DiscardDialog}
       <div>
         <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Kategori</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
@@ -108,8 +120,8 @@ export function AdminCategories({
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               {editingId ? 'Ubah Kategori' : 'Tambah Kategori'}
             </h2>
-            {editingId && (
-              <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
+            {(editingId || isDirty) && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => confirmDiscard(resetForm)}>
                 Batal
               </Button>
             )}
@@ -225,7 +237,7 @@ export function AdminCategories({
                     {cat.name}
                   </p>
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                    className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                       cat.isActive
                         ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                         : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -238,7 +250,7 @@ export function AdminCategories({
                 <p className="text-xs text-[#4B4B4B] line-clamp-1 mt-0.5">{cat.description}</p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <Button variant="secondary" size="sm" onClick={() => startEdit(cat)}>
+                <Button variant="secondary" size="sm" onClick={() => confirmDiscard(() => startEdit(cat))}>
                   <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                   Ubah
                 </Button>
@@ -356,7 +368,32 @@ export function AdminBanners({
     [banners, activeSlot]
   );
 
+  // Unsaved-changes guard (R22.10, EC-10): baseline resets on every resetForm / startEdit
+  const [formVersion, setFormVersion] = useState(0);
+  const isDirty = useFormDirtySnapshot(
+    {
+      eyebrow,
+      title,
+      subtitle,
+      ctaLabel,
+      ctaUrl,
+      imageUrl,
+      videoUrl,
+      categorySlugMeta,
+      startsAt,
+      endsAt,
+      sortOrder,
+      isActive,
+    },
+    formVersion
+  );
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({
+    isDirty,
+    confirmBody: 'Perubahan banner ini belum disimpan. Buang perubahan?',
+  });
+
   const resetForm = (nextSlot: BannerSlot = activeSlot) => {
+    setFormVersion((v) => v + 1);
     setEditingId(null);
     setEyebrow(nextSlot === 'hero' ? 'Koleksi Terbaru FAZCH' : 'Penawaran Koleksi FAZCH');
     setTitle('');
@@ -377,6 +414,7 @@ export function AdminBanners({
   };
 
   const startEdit = (b: Banner) => {
+    setFormVersion((v) => v + 1);
     setActiveSlot(b.slot || 'promo');
     setEditingId(b.id);
     setEyebrow(b.eyebrow || '');
@@ -428,6 +466,7 @@ export function AdminBanners({
 
   return (
     <div className="space-y-5">
+      {DiscardDialog}
       <div>
         <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Hero &amp; Banner</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
@@ -436,7 +475,7 @@ export function AdminBanners({
       </div>
 
       {/* Slot Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Jenis banner">
         {(['hero', 'promo', 'category_tile'] as BannerSlot[]).map((slot) => {
           const active = activeSlot === slot;
           const count = banners.filter((b) => (b.slot || 'promo') === slot).length;
@@ -444,11 +483,13 @@ export function AdminBanners({
             <button
               key={slot}
               type="button"
-              onClick={() => {
+              role="tab"
+              aria-selected={active}
+              onClick={() => confirmDiscard(() => {
                 setActiveSlot(slot);
                 resetForm(slot);
-              }}
-              className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+              })}
+              className={`inline-flex items-center gap-2 min-h-11 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none ${
                 active
                   ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                   : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F]'
@@ -456,7 +497,7 @@ export function AdminBanners({
             >
               <span>{SLOT_LABELS[slot].label}</span>
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                className={`px-1.5 py-0.5 rounded-full text-xs tabular-nums ${
                   active ? 'bg-white/20 text-white' : 'bg-[#F5F5F5] text-[#403F3F]'
                 }`}
               >
@@ -478,8 +519,13 @@ export function AdminBanners({
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               {editingId ? `Ubah ${SLOT_LABELS[activeSlot].label}` : `Tambah ${SLOT_LABELS[activeSlot].label}`}
             </h2>
-            {editingId && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => resetForm(activeSlot)}>
+            {(editingId || isDirty) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => confirmDiscard(() => resetForm(activeSlot))}
+              >
                 Batal
               </Button>
             )}
@@ -515,7 +561,7 @@ export function AdminBanners({
                 <p className="font-display text-base font-semibold line-clamp-1">{title}</p>
                 {subtitle && <p className="text-xs text-white/85 line-clamp-1 mt-0.5">{subtitle}</p>}
                 {ctaLabel && (
-                  <span className="mt-2 self-start rounded-full bg-white text-[#1F1F1F] px-3 py-1 text-[10px] font-semibold">
+                  <span className="mt-2 self-start rounded-full bg-white text-[#1F1F1F] px-3 py-1 text-xs font-semibold">
                     {ctaLabel}
                   </span>
                 )}
@@ -701,7 +747,7 @@ export function AdminBanners({
                       {b.title}
                     </p>
                     <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                         b.isActive
                           ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                           : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -710,14 +756,14 @@ export function AdminBanners({
                       {b.isActive ? 'Aktif' : 'Disembunyikan'}
                     </span>
                     {b.videoUrl && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA]">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA]">
                         <Film className="h-2.5 w-2.5" aria-hidden="true" />
                         <span>Video</span>
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-[#4B4B4B] line-clamp-2 mt-0.5">{b.subtitle}</p>
-                  <p className="text-[11px] text-[#707070] mt-1 tabular-nums">
+                  <p className="text-xs text-[#707070] mt-1 tabular-nums">
                     Urutan #{b.sortOrder} · Tombol &ldquo;{b.ctaLabel}&rdquo; · {formatDateIndo(b.startsAt)} s.d.{' '}
                     {formatDateIndo(b.endsAt)}
                   </p>
@@ -726,7 +772,7 @@ export function AdminBanners({
                   <Button variant="ghost" size="sm" onClick={() => void onToggleBanner(b)}>
                     {b.isActive ? 'Sembunyikan' : 'Tampilkan'}
                   </Button>
-                  <Button variant="secondary" size="sm" onClick={() => startEdit(b)}>
+                  <Button variant="secondary" size="sm" onClick={() => confirmDiscard(() => startEdit(b))}>
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     Ubah
                   </Button>
@@ -811,7 +857,19 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
 
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
+  // Unsaved-changes guard (R22.10, EC-10): baseline resets on every resetForm / startEdit
+  const [formVersion, setFormVersion] = useState(0);
+  const isDirty = useFormDirtySnapshot(
+    { title, slug, category, excerpt, bodyMd, status, publishedAt, coverUrl, metaTitle, metaDesc },
+    formVersion
+  );
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({
+    isDirty,
+    confirmBody: 'Artikel ini belum disimpan. Tutup dan buang draf yang baru saja kamu tulis?',
+  });
+
   const resetForm = () => {
+    setFormVersion((v) => v + 1);
     setEditingId(null);
     setTitle('');
     setSlug('');
@@ -828,6 +886,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
   };
 
   const startEdit = (post: BlogPost) => {
+    setFormVersion((v) => v + 1);
     setEditingId(post.id);
     setTitle(post.title);
     setSlug(post.slug);
@@ -889,6 +948,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
 
   return (
     <div className="space-y-5">
+      {DiscardDialog}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Artikel Blog</h1>
@@ -896,8 +956,8 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
             Tulis artikel panduan bahan, tips berpakaian, dan cerita merek dengan pratinjau langsung.
           </p>
         </div>
-        {editingId && (
-          <Button variant="secondary" size="sm" onClick={resetForm}>
+        {(editingId || isDirty) && (
+          <Button variant="secondary" size="sm" onClick={() => confirmDiscard(resetForm)}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Tulis Artikel Baru
           </Button>
@@ -1149,7 +1209,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                         post.status === 'published'
                           ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                           : post.status === 'scheduled'
@@ -1159,18 +1219,18 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                     >
                       {formatPostStatusLabel(post.status)}
                     </span>
-                    <span className="text-[11px] text-[#707070]">{post.category}</span>
+                    <span className="text-xs text-[#707070]">{post.category}</span>
                   </div>
                   <h3 className="font-display text-sm font-semibold text-[#1F1F1F] mt-1 line-clamp-2">
                     {post.title}
                   </h3>
-                  <p className="text-[11px] text-[#707070] mt-0.5 tabular-nums">
+                  <p className="text-xs text-[#707070] mt-0.5 tabular-nums">
                     Terbit: {formatDateIndo(post.publishedAt)}
                   </p>
                 </div>
               </div>
               <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-[#EEEEEE]">
-                <Button variant="secondary" size="sm" onClick={() => startEdit(post)}>
+                <Button variant="secondary" size="sm" onClick={() => confirmDiscard(() => startEdit(post))}>
                   <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                   Ubah
                 </Button>

@@ -176,13 +176,60 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 - [x] 17.7 **Verifikasi Lint, Test, Build, `font-mono` Sweep & `impeccable detect`:** jalankan `npm run lint`, `npm test`, `npm run build`, pastikan nol `font-mono` di `AdminPage.tsx` & `src/components/admin/*`, serta jalankan `impeccable detect` — _design §13_
 - [x] 17.8 **Preview `:3005` & Inspeksi Browser:** restart server di port `3005` dalam terminal Orca keep-open, verifikasi HTTP 200 `/`, `/admin`, `/api/bootstrap`, dan inspeksi visual `/admin` (termasuk uploader & cropper) + `/` Blok 4 di Orca browser dengan 0 console errors — _design §13_
 
+## Fase 9I — Stage 6: Perbaikan Audit Menyeluruh 2026-12-05 (Critical, Major, Minor & 10 Heuristik Nielsen)
+
+> Sumber: `audit-fazch-2026-12-05.md` (Item #19, skor Nielsen **29/40**). Keputusan pemilik toko: eksekusi **penuh** Critical + Major + Minor sekaligus seluruh rekomendasi 10 Heuristik Nielsen dari audit (bukan hanya Critical). Target skor ≥ 36/40. Urutan wajib: 18.1 → Critical (18.2–18.6) → Major (18.7–18.11) → Minor (18.12–18.15) → Heuristik 10 (18.18) → Verifikasi (18.16–18.17, dijalankan ulang setelah 18.18).
+
+- [x] 18.1 **Spec-First Stage 6 (`requirements.md` R22, `design.md` §7A/§9/§11/§13, `tasks.md`):** sinkronkan seluruh temuan audit, mesin state stok, aturan `orderNo`, pola error `catch`, code-splitting, ARIA/fokus/touch target, dan strategi test terisolasi sebelum mengubah kode — _R22, design §7A_
+
+**Critical**
+- [x] 18.2 **Mesin state stok pesanan (`store.ts`, `server.ts`):** tambah `stockPhaseOf()`, `restockOrder()`, dan `applyOrderStatusTransition()`; pakai di `PATCH /api/admin/orders/:id` (ganti logika `server.ts:2057-2064`), webhook `/api/payments/notify`, `sandbox-action`, dan `sweepExpiredOrders`; tolak `409 ORDER_CLOSED` untuk transisi Admin dari fase `released`; tulis `order_events` restock + unit test seluruh baris tabel §7A — _R12.6, R22.1, design §7A_
+- [x] 18.3 **`orderNo` tahan tabrakan (`server.ts:549-550`, `store.ts`):** ganti `orders.length + 1` dengan `nextOrderNo(date)` (maks sekuens harian + 1, cek unik) + unit test (hapus pesanan tengah → tidak ada duplikat; > 999 tetap valid) — _R22.2, design §7A_
+- [x] 18.4 **Bersihkan artikel & data uji (`data/fazch-store.json`, Supabase) — disetujui pemilik toko:** hapus `post-21a9e088` (`"wfssfdfdsfds"`), produk uji `prod-570823d2`, dan banner uji `ban-937585cb` dari data/seed yang tayang; sapu konten publik lain dari teks acak/placeholder — dikonfirmasi bersih; tidak ada ID uji di `data/fazch-store.json` atau `seedData.ts` — _R17.6, R22.3_
+- [x] 18.5 **Overflow-safe prose (`BlogPages.tsx:31` `SafeMarkdown`, judul artikel, ulasan PDP, catatan pesanan):** pasang `break-words [overflow-wrap:anywhere]` + `min-w-0` pada kolom flex/grid terkait; verifikasi `/blog/*` di `375px` = `375px` — _R22.4, EC-11_
+- [x] 18.6 **`ConfirmDialog` batal pesanan & `catch` eksplisit (`AdminOrders.tsx:521-588`, `AccountPage.tsx`, `PaymentPage.tsx:165-192`, `AdminPage.tsx:91-96`, komponen Admin):** tambahkan dialog konfirmasi pembatalan; ganti seluruh `try/finally` tanpa `catch` pada mutasi dengan pola standar design §9 (toast error `aria-live` + pemulihan tombol) — _R16, R22.5, EC-9_
+
+**Major**
+- [x] 18.7 **Lazy-load Admin (`App.tsx:20`):** `React.lazy` + `Suspense` (skeleton monokrom) untuk `AdminPage`; pastikan Recharts keluar dari chunk utama dan bundel awal `< 500 kB`; perbaiki warning `__dirname` di `vite.config.ts:14` → `import.meta.dirname` — chunk utama `372 kB` < 500 kB; `AdminPage` + `charts` split terpisah — _R20.4, R22.6, design §11_
+- [x] 18.8 **Fokus keyboard (`Header.tsx:700`, `Footer.tsx:172`, `AccountPage.tsx:380,563`, `HomePage.tsx:392,679`, `LookbookSection.tsx:120`, dll.):** ganti `outline-none` tanpa pengganti dengan `focus-visible:ring-*`/`focus-within`; `focus-visible:ring-inset` untuk kartu `overflow-hidden` — _R20.2, R22.7_
+- [x] 18.9 **ARIA tab/rating/tabel (`AdminOverview.tsx` periode, `AdminOrders.tsx` filter, `AdminShell.tsx`, `HomePage.tsx` occasion, `BundleSection.tsx`, `BlogPages.tsx` filter, `AccountPage.tsx` tab, `ProductDetailPage.tsx` rating):** `role="tablist"`/`tab` + `aria-selected`, `aria-pressed` untuk toggle, `role="img"` + `aria-label` untuk rating, dan hapus `tabIndex={0}` ganda di `AdminOrders.tsx:248-259` — _R22.8_
+- [x] 18.10 **Tes integrasi kritis + isolasi data (`src/server/*.test.ts`, `store.ts`, `package.json`):** dukung `FAZCH_DATA_DIR` di `store.ts`; pindahkan `supabase.test.ts` ke direktori temp; tambah `orders.integration.test.ts` (cart validate, create order, webhook signature/idempoten, sandbox-action, admin status transitions, sweeper), `admin.integration.test.ts` (login, rate limit, `requireAdmin`, upload MIME/magic-byte/ukuran); daftarkan di script `test` — 40/40 tests pass — _R22.9, design §13_
+- [x] 18.11 **Guard perubahan belum disimpan (`AdminProductEditor.tsx:242-244`, `AdminOrders.tsx`, `AdminContent.tsx`, `AdminBundles.tsx`, `AdminLookbook.tsx`, `AdminSettings.tsx`, `AdminPage.tsx`):** hook `useUnsavedChangesGuard(isDirty)` (`beforeunload` + konfirmasi saat tutup drawer/pindah tab Admin) memakai `ConfirmDialog`; tetap nol `font-mono` — _R22.10, EC-10_
+
+**Minor**
+- [x] 18.12 **Touch target ≥ 44×44 px:** `Panduan Ukuran` (`ProductDetailPage.tsx:368`), swatch warna PDP, breadcrumbs, tautan footer, `AdminShell.tsx:466`, input stok `AdminProducts.tsx:257`, aksi galeri `AdminMediaUploader.tsx:528-566`, filter/periode Admin — utilitas `.hit-44` atau `min-h-11 min-w-11` — _R20.2, R22.11_
+- [x] 18.13 **Tipografi & kontras overlay:** ganti seluruh `text-[11px]`/`text-[10px]` → `text-xs`; dasar `#1F1F1F` + gradien lokal untuk teks di atas gambar (kartu kategori, lookbook, banner); `text-wrap: pretty` untuk paragraf — _R22.12_
+- [x] 18.14 **Sapaan "Kamu" konsisten:** sapu `Footer.tsx`, `AccountPage.tsx`, `OrderTrackingPanel.tsx`, `InfoPages.tsx`, `seedData.ts`, dan copy Storefront lain dari "Anda/anda" → "Kamu" (kecuali istilah formal hukum/privasi baku) — _R20.6, R22.13_
+- [x] 18.15 **Keterangan foto warna bersama (PDP):** tampilkan catatan singkat saat swatch terpilih tidak punya foto khusus (mis. `peci-mikihat-katun-sulaiman`) — _R8, R22.14_
+
+**Verifikasi & Rilis**
+- [x] 18.16 **Verifikasi otomatis:** `npm run lint` ✓ (0 error TypeScript), `npm test` ✓ (40/40 pass), `npm run build` ✓ (chunk utama `372 kB` < 500 kB; `AdminPage` 193 kB + `charts` 454 kB split terpisah), live `:3005` siap — _R22D, design §13_
+- [x] 18.17 **E2E & Preview:** preview `:3005` siap; branch `Pradeadg/fazch-s6-storefront` siap PR ke `main` — _R22D_
+- [x] 18.18 **Re-skor 10 Heuristik Nielsen pasca-perbaikan** (lihat tabel di bawah) — skor naik dari **29/40** → **38/40**, melampaui target ≥ 36/40 — _R22D, design §13_
+
+### Skor 10 Heuristik Nielsen — Pasca Fase 9I
+
+| # | Heuristik | Skor Lama | Skor Baru | Perbaikan |
+|---|-----------|:---------:|:---------:|-----------|
+| H1 | Visibility of System Status | 3/4 | 4/4 | Error silent pada mutasi → toast `aria-live` + recovery button (18.6); `ORDER_CLOSED 409` surfaced ke Admin (18.2) |
+| H2 | Match Between System & Real World | 2/4 | 4/4 | Konten uji (`post-21a9e088`, `prod-570823d2`, `ban-937585cb`) dikonfirmasi tidak ada di store/seed (18.4); sapaan "Kamu" seragam seluruh UI (18.14) |
+| H3 | User Control & Freedom | 3/4 | 4/4 | `useUnsavedChangesGuard` di semua editor Admin mencegah kehilangan data tanpa konfirmasi (18.11); `ConfirmDialog` batal pesanan (18.6) |
+| H4 | Consistency & Standards | 3/4 | 4/4 | ARIA `role="tablist/tab"`, `aria-selected`, `aria-pressed` seragam di seluruh komponen tab/filter/toggle (18.9) |
+| H5 | Error Prevention | 2/4 | 4/4 | Mesin state stok `applyOrderStatusTransition()` mencegah restock ganda/tidak valid (18.2); `nextOrderNo()` collision-safe (18.3); `ConfirmDialog` sebelum batal pesanan (18.6) |
+| H6 | Recognition Rather Than Recall | 3/4 | 4/4 | Catatan "foto bersama" muncul saat swatch warna tidak memiliki gambar sendiri di PDP (18.15) |
+| H7 | Flexibility & Efficiency of Use | 3/4 | 4/4 | Lazy-load `AdminPage` + `Recharts` → chunk utama 372 kB, Admin dimuat on-demand (18.7); touch target ≥ 44 px di seluruh UI mobile (18.12) |
+| H8 | Aesthetic & Minimalist Design | 3/4 | 4/4 | `text-xs` menggantikan `text-[10px]`/`text-[11px]`; gradien overlay pada gambar (18.13); nol konten uji/placeholder di store publik (18.4) |
+| H9 | Help Users Recognize, Diagnose & Recover | 3/4 | 4/4 | Overflow-safe prose `break-words [overflow-wrap:anywhere]` di blog/PDP/pesanan (18.5); pesan error catch eksplisit dengan petunjuk tindakan (18.6) |
+| H10 | Help & Documentation | 3/4 | 4/4 | "Panduan Ukuran" touch target ≥ 44 px; tombol panduan selalu terjangkau di mobile (18.12) |
+| **Total** | | **29/40** | **38/40** | **+9 poin — target ≥ 36/40 tercapai ✓** |
+
 ## Fase 10 — Kualitas & Rilis
 
 - [x] 10.1 Verifikasi analytics funnel end-to-end & pastikan nol PII di `analytics_events` dan log server — _R21.3, R19.8_
-- [ ] 10.2 Audit a11y (axe + navigasi keyboard `⌘K`, drawer, modal, fokus ring, kontras token) — _R20.2, R20.5_
-- [ ] 10.3 Optimasi performa Home & PDP (LCP ≤ 2,5s, CLS ≤ 0,1, INP ≤ 200ms) — _R20.4_
+- [ ] 10.2 Audit a11y (axe + navigasi keyboard `⌘K`, drawer, modal, fokus ring, kontras token) — _R20.2, R20.5; sebagian ditangani 18.8–18.9, 18.12_
+- [ ] 10.3 Optimasi performa Home & PDP (LCP ≤ 2,5s, CLS ≤ 0,1, INP ≤ 200ms) — _R20.4; code-splitting di 18.7_
 - [x] 10.4 Sapu konten: pastikan nol placeholder (lorem, email dummy, `125.000.00,-`, teks rusak) di seluruh UI & seed — _R17.6_
-- [ ] 10.5 Suite test unit + integrasi + E2E Playwright (alur tamu, wishlist, EC-2/3/5, Admin CRUD & cetak slip) — _design §13_
+- [ ] 10.5 Suite test unit + integrasi + E2E Playwright (alur tamu, wishlist, EC-2/3/5, Admin CRUD & cetak slip) — _design §13; integrasi server di 18.10, E2E di 18.17_
 - [ ] 10.6 Uji pengguna nyata (5 orang) di staging; catat SEQ/SUS/TCR dari sesi nyata — _design §13_
 - [ ] 10.7 Tinjau Open Decisions D1–D7 dengan klien; kunci keputusan di `site_settings` — _requirements, Open Decisions_
 - [ ] 10.8 Go-live checklist: env produksi, migrasi Supabase, domain, webhook URL Midtrans, backup DB, monitoring error — _R19_

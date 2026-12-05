@@ -45,7 +45,7 @@ export function ProductCard({
     <article className="group flex flex-col">
       {/* Studio Portrait Media Frame (clean Athora 5:7 ratio, <= 200ms zoom) */}
       <div className="relative aspect-[5/7] w-full rounded-2xl overflow-hidden bg-[#F5F5F5] mb-4 transition-shadow duration-200 ease-out group-hover:fazch-media-shadow">
-        <Link to={`/produk/${product.slug}`} className="block h-full w-full">
+        <Link to={`/produk/${product.slug}`} className="block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1F1F1F]">
           <SafeImage
             src={displayImage?.url}
             alt={displayImage?.alt || product.name}

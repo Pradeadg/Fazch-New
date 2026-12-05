@@ -53,7 +53,7 @@ export function Footer() {
             <Link to="/" className="inline-block">
               <FazchLogo className="text-2xl" />
             </Link>
-            <ul className="space-y-2.5 text-sm text-[#4B4B4B]">
+            <ul className="text-sm text-[#4B4B4B]">
               <li className="flex items-start gap-2.5">
                 <Phone className="h-4 w-4 text-[#1F1F1F] mt-0.5 shrink-0" aria-hidden="true" />
                 <a
@@ -86,24 +86,24 @@ export function Footer() {
           {/* Col 2: Produk */}
           <div className="lg:col-span-2 space-y-3">
             <h3 className="font-display text-sm font-semibold text-[#1F1F1F]">Produk</h3>
-            <ul className="space-y-2.5 text-sm text-[#4B4B4B]">
+            <ul className="text-sm text-[#4B4B4B]">
               <li>
-                <Link to="/katalog?kategori=muslim-pria" className="hover:text-[#1F1F1F] transition-colors">
+                <Link to="/katalog?kategori=muslim-pria" className="inline-flex min-h-11 items-center rounded-md hover:text-[#1F1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
                   Busana Muslim Pria
                 </Link>
               </li>
               <li>
-                <Link to="/katalog?kategori=muslim-anak" className="hover:text-[#1F1F1F] transition-colors">
+                <Link to="/katalog?kategori=muslim-anak" className="inline-flex min-h-11 items-center rounded-md hover:text-[#1F1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
                   Busana Muslim Anak
                 </Link>
               </li>
               <li>
-                <Link to="/katalog" className="hover:text-[#1F1F1F] transition-colors">
+                <Link to="/katalog" className="inline-flex min-h-11 items-center rounded-md hover:text-[#1F1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
                   Semua Koleksi
                 </Link>
               </li>
               <li>
-                <Link to="/blog" className="hover:text-[#1F1F1F] transition-colors">
+                <Link to="/blog" className="inline-flex min-h-11 items-center rounded-md hover:text-[#1F1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
                   Blog &amp; Panduan
                 </Link>
               </li>
@@ -113,29 +113,29 @@ export function Footer() {
           {/* Col 3: Pelayanan */}
           <div className="lg:col-span-2 space-y-3">
             <h3 className="font-display text-sm font-semibold text-[#1F1F1F]">Pelayanan</h3>
-            <ul className="space-y-2.5 text-sm text-[#4B4B4B]">
+            <ul className="text-sm text-[#4B4B4B]">
               <li>
-                <Link to="/kontak" className="hover:text-[#1F1F1F] transition-colors">
+                <Link to="/kontak" className="inline-flex min-h-11 items-center rounded-md hover:text-[#1F1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
                   Kontak Kami
                 </Link>
               </li>
               <li>
-                <Link to="/tentang" className="hover:text-[#1F1F1F] transition-colors">
+                <Link to="/tentang" className="inline-flex min-h-11 items-center rounded-md hover:text-[#1F1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
                   Tentang Kami
                 </Link>
               </li>
               <li>
-                <Link to="/lacak" className="hover:text-[#1F1F1F] transition-colors">
+                <Link to="/lacak" className="inline-flex min-h-11 items-center rounded-md hover:text-[#1F1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
                   Lacak Pesanan
                 </Link>
               </li>
               <li>
-                <Link to="/tentang#faq" className="hover:text-[#1F1F1F] transition-colors">
+                <Link to="/tentang#faq" className="inline-flex min-h-11 items-center rounded-md hover:text-[#1F1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
                   FAQ
                 </Link>
               </li>
               <li>
-                <Link to="/privasi" className="hover:text-[#1F1F1F] transition-colors">
+                <Link to="/privasi" className="inline-flex min-h-11 items-center rounded-md hover:text-[#1F1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
                   Kebijakan Privasi
                 </Link>
               </li>
@@ -169,7 +169,7 @@ export function Footer() {
                   placeholder="Email Kamu…"
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? 'footer-newsletter-err' : undefined}
-                  className="flex-1 min-w-0 h-11 bg-transparent py-1.5 text-sm text-[#1F1F1F] placeholder:text-[#707070] focus:outline-none focus-visible:outline-none"
+                  className="flex-1 min-w-0 h-11 bg-transparent py-1.5 text-sm text-[#1F1F1F] placeholder:text-[#707070] rounded-md focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2"
                 />
                 <button
                   type="submit"
@@ -216,7 +216,10 @@ export function Footer() {
             © {COPYRIGHT_YEAR} FAZCH All Rights Reserved.
           </p>
           <div className="sm:absolute sm:right-0 flex items-center gap-4">
-            <Link to="/admin" className="hover:text-[#1F1F1F]">
+            <Link
+              to="/admin"
+              className="relative hit-44 inline-flex items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+            >
               Admin
             </Link>
           </div>

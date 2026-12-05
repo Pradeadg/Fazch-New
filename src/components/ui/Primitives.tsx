@@ -304,7 +304,7 @@ export function VideoBannerMedia({
 
           {showVideoBadge && (
             <span
-              className={`pointer-events-none absolute ${badgePositionClass} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-sm border border-white/20 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#FAFAFA]`}
+              className={`pointer-events-none absolute ${badgePositionClass} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-sm border border-white/20 text-xs font-semibold uppercase tracking-[0.1em] text-[#FAFAFA]`}
             >
               <Film className="h-3 w-3" aria-hidden="true" />
               <span>Video</span>
@@ -651,7 +651,7 @@ export function OfflineBanner({
         <div className="flex items-center gap-2.5">
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Koneksi terputus. Draf keranjang dan formulir Anda tetap aman tersimpan di perangkat ini.
+            Koneksi terputus. Draf keranjang dan formulir kamu tetap aman tersimpan di perangkat ini.
           </span>
         </div>
         <button

@@ -181,7 +181,7 @@ export function AdminProducts({
                         {p.name}
                       </h2>
                       <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                        className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                           p.isActive
                             ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                             : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -190,7 +190,7 @@ export function AdminProducts({
                         {p.isActive ? 'Aktif' : 'Draf'}
                       </span>
                       {hasLow && (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#FFF7E6] text-[#B26A00] border border-[#F3D8A8]">
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#FFF7E6] text-[#B26A00] border border-[#F3D8A8]">
                           Stok Menipis
                         </span>
                       )}
@@ -254,7 +254,7 @@ export function AdminProducts({
                             }))
                           }
                           aria-label={`Stok ${p.name} ${v.colorName} ${v.size}`}
-                          className="w-14 h-7 px-1.5 rounded bg-white border border-[#E1E1E1] text-center font-semibold tabular-nums"
+                          className="w-14 h-11 px-1.5 rounded bg-white border border-[#E1E1E1] text-center text-sm font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none"
                         />
                       </label>
                     );

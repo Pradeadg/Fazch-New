@@ -279,7 +279,7 @@ export function CartPanel() {
                   <div className="space-y-2 pt-2">
                     <AreaSearchInput
                       id="cart-area-search"
-                      label="Estimasi Ongkir ke Tujuan Anda"
+                      label="Estimasi Ongkir ke Tujuan kamu"
                       selectedLabel={selectedArea?.label || ''}
                       onSelect={(area) => void selectShippingArea(area)}
                       compact

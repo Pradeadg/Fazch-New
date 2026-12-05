@@ -124,7 +124,7 @@ export function CheckoutPage() {
       <div className="max-w-3xl mx-auto px-4 py-16">
         <EmptyState
           title="Keranjang Belanja Kosong"
-          description="Tambahkan produk pilihan Anda terlebih dahulu sebelum melanjutkan ke halaman checkout."
+          description="Tambahkan produk pilihan kamu terlebih dahulu sebelum melanjutkan ke halaman checkout."
           actionLabel="Jelajahi Katalog"
           onAction={() => navigate('/katalog')}
         />
@@ -193,7 +193,7 @@ export function CheckoutPage() {
           setStockIssues(data.items.filter((i: ValidatedCartItem) => i.issue));
         }
         if (data.fields) setErrors(data.fields);
-        setServerError(data.message || 'Gagal membuat pesanan. Periksa kembali isian Anda.');
+        setServerError(data.message || 'Gagal membuat pesanan. Periksa kembali isian kamu.');
         return;
       }
 
@@ -205,7 +205,7 @@ export function CheckoutPage() {
       showToast('Pesanan dibuat. Lanjutkan pembayaran sebelum batas waktu berakhir.', 'success');
       navigate(`/pembayaran/${data.order.orderNo}?phone=${encodeURIComponent(data.order.customerPhone)}`);
     } catch {
-      setServerError('Koneksi bermasalah saat membuat pesanan. Draf Anda aman, silakan coba lagi.');
+      setServerError('Koneksi bermasalah saat membuat pesanan. Draf kamu aman, silakan coba lagi.');
     } finally {
       setSubmitting(false);
     }
@@ -242,7 +242,7 @@ export function CheckoutPage() {
         >
           <div className="flex items-center gap-2 text-sm font-semibold text-[#B26A00]">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Perubahan Stok pada Keranjang Anda</span>
+            <span>Perubahan Stok pada Keranjang kamu</span>
           </div>
           <ul className="space-y-2 text-sm text-[#1F1F1F]">
             {stockIssues.map((item) => (
@@ -450,7 +450,7 @@ export function CheckoutPage() {
                   placeholder="081234567890"
                   className={`${inputClass(Boolean(errors.phone))} tabular-nums`}
                 />
-                <p id="checkout-phone-hint" className="mt-1.5 text-[11px] text-[#707070]">
+                <p id="checkout-phone-hint" className="mt-1.5 text-xs text-[#707070]">
                   Hanya untuk update pesanan &amp; resi. Tanpa pesan promosi.
                 </p>
                 {errors.phone && (

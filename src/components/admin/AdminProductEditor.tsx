@@ -16,6 +16,7 @@ import {
   type ProductGalleryImage,
 } from './AdminMediaUploader';
 import { Button, SafeImage, useFocusTrap } from '../ui/Primitives';
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 
 export interface ProductSavePayload {
   name: string;
@@ -63,7 +64,6 @@ export function AdminProductEditor({
   onSave,
 }: AdminProductEditorProps) {
   const modalRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(open, modalRef, onClose);
 
   const [name, setName] = useState(product?.name || '');
   const [slug, setSlug] = useState(product?.slug || '');
@@ -138,6 +138,33 @@ export function AdminProductEditor({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Unsaved-changes guard (R22.10, EC-10): compare the live form against its mount snapshot
+  const formSnapshot = JSON.stringify({
+    name,
+    slug,
+    categorySlug,
+    collectionLabel,
+    isActive,
+    basePrice,
+    comparePrice,
+    weightGrams,
+    occasions,
+    modelNote,
+    description,
+    material,
+    care,
+    images,
+    variants,
+  });
+  const [initialSnapshot] = useState(formSnapshot);
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({
+    isDirty: open && formSnapshot !== initialSnapshot,
+    confirmBody:
+      'Perubahan produk ini belum disimpan. Tutup editor dan buang perubahan yang baru saja kamu buat?',
+  });
+  const requestClose = () => confirmDiscard(onClose);
+  useFocusTrap(open, modalRef, requestClose);
 
   const previewTotalStock = useMemo(
     () => variants.reduce((sum, v) => sum + Math.max(0, Number(v.stock) || 0), 0),
@@ -240,7 +267,7 @@ export function AdminProductEditor({
       aria-label={product ? `Ubah ${product.name}` : 'Tambah Produk Baru'}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/50"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
@@ -260,7 +287,7 @@ export function AdminProductEditor({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Tutup editor produk"
             className="h-11 w-11 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
           >
@@ -472,7 +499,7 @@ export function AdminProductEditor({
                         onChange={(e) => {
                           if (e.target.value) setMaterial(e.target.value);
                         }}
-                        className="text-[11px] bg-[#F5F5F5] border border-[#E1E1E1] rounded-md px-2 py-1 text-[#403F3F]"
+                        className="text-xs bg-[#F5F5F5] border border-[#E1E1E1] rounded-md px-2 py-1 text-[#403F3F]"
                       >
                         <option value="">Isi cepat…</option>
                         {MATERIAL_PRESETS.map((m) => (
@@ -503,7 +530,7 @@ export function AdminProductEditor({
                         onChange={(e) => {
                           if (e.target.value) setCare(e.target.value);
                         }}
-                        className="text-[11px] bg-[#F5F5F5] border border-[#E1E1E1] rounded-md px-2 py-1 text-[#403F3F]"
+                        className="text-xs bg-[#F5F5F5] border border-[#E1E1E1] rounded-md px-2 py-1 text-[#403F3F]"
                       >
                         <option value="">Isi cepat…</option>
                         {CARE_PRESETS.map((c) => (
@@ -550,7 +577,7 @@ export function AdminProductEditor({
                       key={sw.hex}
                       type="button"
                       onClick={() => addVariantRow(sw)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F5F5F5] border border-[#E1E1E1] text-[11px] font-medium text-[#1F1F1F] hover:border-[#1F1F1F] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F5F5F5] border border-[#E1E1E1] text-xs font-medium text-[#1F1F1F] hover:border-[#1F1F1F] transition-colors cursor-pointer"
                     >
                       <span
                         className="h-2.5 w-2.5 rounded-full border border-black/15"
@@ -764,7 +791,7 @@ export function AdminProductEditor({
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold text-[#707070]">Pratinjau di Toko</p>
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                    className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                       isActive
                         ? 'bg-[#E9F6EF] text-[#2E7D5B]'
                         : 'bg-[#EEEEEE] text-[#707070]'
@@ -799,7 +826,7 @@ export function AdminProductEditor({
                   </div>
 
                   <div className="flex flex-col items-center text-center px-1">
-                    <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#707070] truncate max-w-full mb-1">
+                    <span className="text-xs font-medium uppercase tracking-[0.08em] text-[#707070] truncate max-w-full mb-1">
                       {collectionLabel || 'Koleksi FAZCH'}
                     </span>
                     <p className="font-display text-sm font-semibold text-[#1F1F1F] line-clamp-2 mb-1">
@@ -818,7 +845,7 @@ export function AdminProductEditor({
                   </div>
                 </div>
 
-                <p className="text-[11px] text-[#707070] text-center tabular-nums">
+                <p className="text-xs text-[#707070] text-center tabular-nums">
                   Total stok: {previewTotalStock} pcs · {variants.length} varian
                 </p>
               </div>
@@ -826,7 +853,7 @@ export function AdminProductEditor({
           </div>
 
           <div className="mt-6 pt-4 border-t border-[#E1E1E1] flex items-center justify-end gap-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={requestClose}>
               Batal
             </Button>
             <Button type="submit" variant="primary" loading={saving}>
@@ -835,6 +862,7 @@ export function AdminProductEditor({
           </div>
         </form>
       </div>
+      {DiscardDialog}
     </div>
   );
 }

@@ -1149,7 +1149,7 @@ function createSeedPosts() {
 Serat linen memiliki rongga alami yang mengalirkan udara lebih cepat dibanding poliester. Ketika dipadukan dengan katun, teksturnya menjadi lebih lembut di kulit dan tidak kaku.
 
 ## 2. Katun Toyobo Fodu untuk Tampilan Formal
-Jika Anda membutuhkan koko yang jatuh rapi tanpa mudah kusut untuk acara akad atau rapat, Toyobo Fodu memberikan ketebalan ideal yang tidak menerawang.
+Jika kamu membutuhkan koko yang jatuh rapi tanpa mudah kusut untuk acara akad atau rapat, Toyobo Fodu memberikan ketebalan ideal yang tidak menerawang.
 
 ## 3. Perhatikan Detail Kerah dan Jahitan Dalam
 Kerah mandarin yang terlalu tinggi sering menimbulkan rasa gerah di leher. Pilih kerah dengan tinggi proporsional 2,5\u20133 cm dan jahitan obras dalam yang halus.`,
@@ -1228,21 +1228,21 @@ function createSeedFaqs() {
     {
       id: "faq-3",
       question: "Apakah tersedia metode pembayaran COD (Bayar di Tempat)?",
-      answer: "Saat ini FAZCH belum melayani COD agar proses verifikasi dan pengiriman dalam 24 jam tetap cepat. Anda dapat membayar instan dan aman via QRIS, Virtual Account (BCA, Mandiri, BRI, BNI), GoPay, ShopeePay, atau DANA.",
+      answer: "Saat ini FAZCH belum melayani COD agar proses verifikasi dan pengiriman dalam 24 jam tetap cepat. Kamu dapat membayar instan dan aman via QRIS, Virtual Account (BCA, Mandiri, BRI, BNI), GoPay, ShopeePay, atau DANA.",
       sortOrder: 3,
       isActive: true
     },
     {
       id: "faq-4",
       question: "Apakah harus membuat akun dulu untuk berbelanja?",
-      answer: "Tidak perlu. Anda dapat langsung berbelanja sebagai tamu cukup dengan nama, nomor WhatsApp untuk update resi, dan alamat pengiriman. Data Anda dapat disimpan secara lokal di perangkat agar belanja berikutnya lebih cepat.",
+      answer: "Tidak perlu. Kamu dapat langsung berbelanja sebagai tamu cukup dengan nama, nomor WhatsApp untuk update resi, dan alamat pengiriman. Data kamu dapat disimpan secara lokal di perangkat agar belanja berikutnya lebih cepat.",
       sortOrder: 4,
       isActive: true
     },
     {
       id: "faq-5",
       question: "Bagaimana kebijakan tukar ukuran jika kebesaran atau kekecilan?",
-      answer: "Anda dapat mengajukan tukar ukuran maksimal 7 hari sejak paket diterima selama hangtag masih terpasang, pakaian belum dicuci/dipakai, dan stok ukuran pengganti tersedia. Hubungi CS WhatsApp kami dengan menyertakan nomor pesanan.",
+      answer: "Kamu dapat mengajukan tukar ukuran maksimal 7 hari sejak paket diterima selama hangtag masih terpasang, pakaian belum dicuci/dipakai, dan stok ukuran pengganti tersedia. Hubungi CS WhatsApp kami dengan menyertakan nomor pesanan.",
       sortOrder: 5,
       isActive: true
     }
@@ -2392,9 +2392,44 @@ async function deleteAvatarFromSupabaseStorage(client, avatarUrl) {
 }
 
 // src/server/store.ts
+function stockPhaseOf(status) {
+  switch (status) {
+    case "pending_payment":
+      return "reserved";
+    case "paid":
+    case "processing":
+    case "shipped":
+    case "delivered":
+    case "completed":
+      return "committed";
+    default:
+      return "released";
+  }
+}
+function nextOrderNumber(orders, dateStamp) {
+  const prefix = `FZC-${dateStamp}-`;
+  let max = 0;
+  const used = /* @__PURE__ */ new Set();
+  for (const order of orders) {
+    const no = String(order.orderNo || "").toUpperCase();
+    used.add(no);
+    if (no.startsWith(prefix)) {
+      const seq = Number.parseInt(no.slice(prefix.length), 10);
+      if (Number.isFinite(seq) && seq > max) max = seq;
+    }
+  }
+  let candidate = max + 1;
+  let orderNo = `${prefix}${String(candidate).padStart(3, "0")}`;
+  while (used.has(orderNo)) {
+    candidate += 1;
+    orderNo = `${prefix}${String(candidate).padStart(3, "0")}`;
+  }
+  return orderNo;
+}
 var BUNDLED_DATA_DIR = path.resolve(process.cwd(), "data");
 var BUNDLED_STORE_PATH = path.resolve(BUNDLED_DATA_DIR, "fazch-store.json");
-var WRITABLE_DATA_DIR = process.env.VERCEL ? path.resolve("/tmp", "fazch-data") : BUNDLED_DATA_DIR;
+var OVERRIDE_DATA_DIR = process.env.FAZCH_DATA_DIR ? path.resolve(process.env.FAZCH_DATA_DIR) : null;
+var WRITABLE_DATA_DIR = OVERRIDE_DATA_DIR ?? (process.env.VERCEL ? path.resolve("/tmp", "fazch-data") : BUNDLED_DATA_DIR);
 var STORE_PATH = path.resolve(WRITABLE_DATA_DIR, "fazch-store.json");
 var UPLOADS_DIR = path.resolve(WRITABLE_DATA_DIR, "uploads");
 var AVATARS_DIR = path.resolve(UPLOADS_DIR, "avatars");
@@ -2680,14 +2715,13 @@ var FazchStore = class {
     let changed = false;
     for (const order of this.state.orders) {
       if (order.status === "pending_payment" && new Date(order.expiresAt).getTime() <= now) {
-        order.status = "expired";
         order.paymentStatus = "expired";
-        this.releaseOrderStock(order);
+        this.applyOrderStatusTransition(order, "expired");
         order.events.push({
           id: `evt-${crypto2.randomUUID().slice(0, 8)}`,
           status: "expired",
           title: "Batas Waktu Pembayaran Berakhir",
-          note: "Reservasi stok dilepas otomatis. Anda dapat membuat kode bayar baru.",
+          note: "Reservasi stok dilepas otomatis. Kamu dapat membuat kode bayar baru.",
           createdAt: (/* @__PURE__ */ new Date()).toISOString()
         });
         changed = true;
@@ -2728,6 +2762,49 @@ var FazchStore = class {
         }
       }
     }
+  }
+  /**
+   * Returns committed stock to inventory when a paid/processing order is
+   * cancelled (R22.1, design §7A: committed → released).
+   */
+  restockOrder(order) {
+    for (const item of order.items) {
+      for (const product of this.state.products) {
+        const variant = product.variants.find((v) => v.id === item.variantId);
+        if (variant) {
+          variant.stock += item.qty;
+          product.soldCount = Math.max(0, product.soldCount - item.qty);
+        }
+      }
+    }
+  }
+  /**
+   * Single stock state engine (R22.1, design §7A). Applies stock effects based
+   * on the phase change between the current and next status. Returns the
+   * applied effect so callers can annotate order_events.
+   */
+  applyOrderStatusTransition(order, nextStatus) {
+    const from = stockPhaseOf(order.status);
+    const to = stockPhaseOf(nextStatus);
+    let effect = null;
+    if (from !== to) {
+      if (to === "committed") {
+        this.commitOrderStock(order);
+        effect = "commit";
+      } else if (to === "released") {
+        if (from === "committed") {
+          this.restockOrder(order);
+          effect = "restock";
+        } else {
+          this.releaseOrderStock(order);
+          effect = "release";
+        }
+      } else if (from === "released" && to === "reserved") {
+        effect = null;
+      }
+    }
+    order.status = nextStatus;
+    return effect;
   }
   computeFunnelMetrics(period = "30d") {
     return computeAdminOverviewMetrics({
@@ -3102,7 +3179,7 @@ async function createApp(options = {}) {
     if (validPurchasable.length === 0 || hasIssues) {
       res.status(409).json({
         code: "STOCK_CHANGED",
-        message: "Beberapa item di keranjang mengalami perubahan stok. Periksa ringkasan pesanan Anda.",
+        message: "Beberapa item di keranjang mengalami perubahan stok. Periksa ringkasan pesanan kamu.",
         items: validatedItems
       });
       return;
@@ -3168,8 +3245,7 @@ async function createApp(options = {}) {
     const dateStamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(
       now.getDate()
     ).padStart(2, "0")}`;
-    const seq = String(db.getState().orders.length + 1).padStart(3, "0");
-    const orderNo = `FZC-${dateStamp}-${seq}`;
+    const orderNo = nextOrderNumber(db.getState().orders, dateStamp);
     const expiresAt = new Date(now.getTime() + 15 * 60 * 1e3).toISOString();
     const newOrder = {
       id: `ord-${crypto3.randomUUID().slice(0, 10)}`,
@@ -3292,8 +3368,7 @@ async function createApp(options = {}) {
     if (parsed.data.transaction_status === "settlement" || parsed.data.transaction_status === "capture") {
       if (order.paymentStatus !== "settlement") {
         order.paymentStatus = "settlement";
-        order.status = "paid";
-        db.commitOrderStock(order);
+        db.applyOrderStatusTransition(order, "paid");
         order.events.push({
           id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
           status: "paid",
@@ -3305,14 +3380,12 @@ async function createApp(options = {}) {
     } else if (parsed.data.transaction_status === "expire") {
       if (order.status === "pending_payment") {
         order.paymentStatus = "expired";
-        order.status = "expired";
-        db.releaseOrderStock(order);
+        db.applyOrderStatusTransition(order, "expired");
       }
     } else if (parsed.data.transaction_status === "deny" || parsed.data.transaction_status === "cancel") {
       if (order.status === "pending_payment") {
         order.paymentStatus = "failed";
-        order.status = "failed";
-        db.releaseOrderStock(order);
+        db.applyOrderStatusTransition(order, "failed");
       }
     }
     state.processedWebhookKeys.push(idempotencyKey);
@@ -3359,8 +3432,7 @@ async function createApp(options = {}) {
         return;
       }
       order.paymentStatus = "settlement";
-      order.status = "paid";
-      db.commitOrderStock(order);
+      db.applyOrderStatusTransition(order, "paid");
       order.events.push({
         id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
         status: "paid",
@@ -3375,9 +3447,8 @@ async function createApp(options = {}) {
     if (parsed.data.action === "expire") {
       if (order.status === "pending_payment") {
         order.paymentStatus = "expired";
-        order.status = "expired";
         order.expiresAt = nowIso;
-        db.releaseOrderStock(order);
+        db.applyOrderStatusTransition(order, "expired");
         order.events.push({
           id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
           status: "expired",
@@ -3393,13 +3464,12 @@ async function createApp(options = {}) {
     if (parsed.data.action === "fail") {
       if (order.status === "pending_payment") {
         order.paymentStatus = "failed";
-        order.status = "failed";
-        db.releaseOrderStock(order);
+        db.applyOrderStatusTransition(order, "failed");
         order.events.push({
           id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
           status: "failed",
           title: "Pembayaran Ditolak Bank / Penyedia",
-          note: "Saldo tidak mencukupi atau transaksi dibatalkan. Anda dapat mengganti metode pembayaran.",
+          note: "Saldo tidak mencukupi atau transaksi dibatalkan. Kamu dapat mengganti metode pembayaran.",
           createdAt: nowIso
         });
         await db.persist();
@@ -3478,7 +3548,7 @@ async function createApp(options = {}) {
       list.push({ email: parsed.data.email, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
       await db.persist();
     }
-    res.json({ ok: true, message: "Terima kasih! Anda terdaftar untuk info koleksi terbaru FAZCH." });
+    res.json({ ok: true, message: "Terima kasih! Kamu terdaftar untuk info koleksi terbaru FAZCH." });
   });
   app.post("/api/analytics", async (req, res) => {
     const schema = z2.object({
@@ -3516,7 +3586,7 @@ async function createApp(options = {}) {
     if (state.users.some((u) => u.email === parsed.data.email)) {
       res.status(409).json({
         code: "EMAIL_EXISTS",
-        message: "Email sudah terdaftar. Silakan masuk dengan kata sandi Anda.",
+        message: "Email sudah terdaftar. Silakan masuk dengan kata sandi kamu.",
         fields: { email: "Email sudah terdaftar." }
       });
       return;
@@ -3920,7 +3990,7 @@ async function createApp(options = {}) {
     if (req.session?.sub === target.id && parsed.data.role !== "admin") {
       res.status(409).json({
         code: "CANNOT_SELF_DEMOTE",
-        message: "Anda tidak dapat menurunkan peran admin milik akun Anda sendiri."
+        message: "Kamu tidak dapat menurunkan peran admin milik akun kamu sendiri."
       });
       return;
     }
@@ -4532,16 +4602,21 @@ async function createApp(options = {}) {
       failed: "Pembayaran Gagal"
     };
     const prevStatus = order.status;
-    order.status = parsed.data.status;
-    if (parsed.data.status === "paid" && order.paymentStatus !== "settlement") {
+    if (stockPhaseOf(prevStatus) === "released" && stockPhaseOf(parsed.data.status) !== "released") {
+      res.status(409).json({
+        code: "ORDER_CLOSED",
+        message: "Pesanan ini sudah berakhir (dibatalkan, kedaluwarsa, atau gagal) sehingga stoknya sudah dikembalikan. Pesanan tidak dapat diaktifkan kembali; minta pembeli membuat pesanan baru dari katalog."
+      });
+      return;
+    }
+    const stockEffect = db.applyOrderStatusTransition(order, parsed.data.status);
+    if (stockEffect === "commit") {
       order.paymentStatus = "settlement";
-      db.commitOrderStock(order);
-    } else if (parsed.data.status === "cancelled" && prevStatus === "pending_payment") {
-      db.releaseOrderStock(order);
     }
     if (parsed.data.trackingNo !== void 0) {
       order.trackingNo = parsed.data.trackingNo || null;
     }
+    const stockNote = stockEffect === "restock" ? "Stok dikembalikan ke inventori." : stockEffect === "release" ? "Stok yang ditahan untuk pesanan ini telah dilepas." : stockEffect === "commit" ? "Stok telah dikurangi dari inventori." : null;
     order.events.push({
       id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
       status: parsed.data.status,
@@ -4549,6 +4624,15 @@ async function createApp(options = {}) {
       note: parsed.data.note || (parsed.data.trackingNo ? `Nomor resi diperbarui: ${parsed.data.trackingNo}` : `Status diperbarui oleh admin menjadi ${titles[parsed.data.status]}.`),
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
     });
+    if (stockNote) {
+      order.events.push({
+        id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
+        status: parsed.data.status,
+        title: "Inventori Diperbarui",
+        note: stockNote,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    }
     await db.persist();
     res.json({ order });
   });

@@ -31,7 +31,9 @@ import {
   AVATARS_DIR,
   db,
   hashPassword,
+  nextOrderNumber,
   signSessionToken,
+  stockPhaseOf,
   toPublicProfile,
   UPLOADS_DIR,
   verifyMidtransSignature,
@@ -472,7 +474,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     if (validPurchasable.length === 0 || hasIssues) {
       res.status(409).json({
         code: 'STOCK_CHANGED',
-        message: 'Beberapa item di keranjang mengalami perubahan stok. Periksa ringkasan pesanan Anda.',
+        message: 'Beberapa item di keranjang mengalami perubahan stok. Periksa ringkasan pesanan kamu.',
         items: validatedItems,
       });
       return;
@@ -546,8 +548,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     const dateStamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
       now.getDate()
     ).padStart(2, '0')}`;
-    const seq = String(db.getState().orders.length + 1).padStart(3, '0');
-    const orderNo = `FZC-${dateStamp}-${seq}`;
+    const orderNo = nextOrderNumber(db.getState().orders, dateStamp);
     const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
 
     const newOrder: Order = {
@@ -684,8 +685,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     if (parsed.data.transaction_status === 'settlement' || parsed.data.transaction_status === 'capture') {
       if (order.paymentStatus !== 'settlement') {
         order.paymentStatus = 'settlement';
-        order.status = 'paid';
-        db.commitOrderStock(order);
+        db.applyOrderStatusTransition(order, 'paid');
         order.events.push({
           id: `evt-${crypto.randomUUID().slice(0, 8)}`,
           status: 'paid',
@@ -697,14 +697,12 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     } else if (parsed.data.transaction_status === 'expire') {
       if (order.status === 'pending_payment') {
         order.paymentStatus = 'expired';
-        order.status = 'expired';
-        db.releaseOrderStock(order);
+        db.applyOrderStatusTransition(order, 'expired');
       }
     } else if (parsed.data.transaction_status === 'deny' || parsed.data.transaction_status === 'cancel') {
       if (order.status === 'pending_payment') {
         order.paymentStatus = 'failed';
-        order.status = 'failed';
-        db.releaseOrderStock(order);
+        db.applyOrderStatusTransition(order, 'failed');
       }
     }
 
@@ -759,8 +757,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
         return;
       }
       order.paymentStatus = 'settlement';
-      order.status = 'paid';
-      db.commitOrderStock(order);
+      db.applyOrderStatusTransition(order, 'paid');
       order.events.push({
         id: `evt-${crypto.randomUUID().slice(0, 8)}`,
         status: 'paid',
@@ -776,9 +773,8 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     if (parsed.data.action === 'expire') {
       if (order.status === 'pending_payment') {
         order.paymentStatus = 'expired';
-        order.status = 'expired';
         order.expiresAt = nowIso;
-        db.releaseOrderStock(order);
+        db.applyOrderStatusTransition(order, 'expired');
         order.events.push({
           id: `evt-${crypto.randomUUID().slice(0, 8)}`,
           status: 'expired',
@@ -795,13 +791,12 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     if (parsed.data.action === 'fail') {
       if (order.status === 'pending_payment') {
         order.paymentStatus = 'failed';
-        order.status = 'failed';
-        db.releaseOrderStock(order);
+        db.applyOrderStatusTransition(order, 'failed');
         order.events.push({
           id: `evt-${crypto.randomUUID().slice(0, 8)}`,
           status: 'failed',
           title: 'Pembayaran Ditolak Bank / Penyedia',
-          note: 'Saldo tidak mencukupi atau transaksi dibatalkan. Anda dapat mengganti metode pembayaran.',
+          note: 'Saldo tidak mencukupi atau transaksi dibatalkan. Kamu dapat mengganti metode pembayaran.',
           createdAt: nowIso,
         });
         await db.persist();
@@ -896,7 +891,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       list.push({ email: parsed.data.email, createdAt: new Date().toISOString() });
       await db.persist();
     }
-    res.json({ ok: true, message: 'Terima kasih! Anda terdaftar untuk info koleksi terbaru FAZCH.' });
+    res.json({ ok: true, message: 'Terima kasih! Kamu terdaftar untuk info koleksi terbaru FAZCH.' });
   });
 
   app.post('/api/analytics', async (req, res) => {
@@ -937,7 +932,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     if (state.users.some((u) => u.email === parsed.data.email)) {
       res.status(409).json({
         code: 'EMAIL_EXISTS',
-        message: 'Email sudah terdaftar. Silakan masuk dengan kata sandi Anda.',
+        message: 'Email sudah terdaftar. Silakan masuk dengan kata sandi kamu.',
         fields: { email: 'Email sudah terdaftar.' },
       });
       return;
@@ -1384,7 +1379,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     if (req.session?.sub === target.id && parsed.data.role !== 'admin') {
       res.status(409).json({
         code: 'CANNOT_SELF_DEMOTE',
-        message: 'Anda tidak dapat menurunkan peran admin milik akun Anda sendiri.',
+        message: 'Kamu tidak dapat menurunkan peran admin milik akun kamu sendiri.',
       });
       return;
     }
@@ -2055,16 +2050,31 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     };
 
     const prevStatus = order.status;
-    order.status = parsed.data.status;
-    if (parsed.data.status === 'paid' && order.paymentStatus !== 'settlement') {
+    if (stockPhaseOf(prevStatus) === 'released' && stockPhaseOf(parsed.data.status) !== 'released') {
+      res.status(409).json({
+        code: 'ORDER_CLOSED',
+        message:
+          'Pesanan ini sudah berakhir (dibatalkan, kedaluwarsa, atau gagal) sehingga stoknya sudah dikembalikan. ' +
+          'Pesanan tidak dapat diaktifkan kembali; minta pembeli membuat pesanan baru dari katalog.',
+      });
+      return;
+    }
+
+    const stockEffect = db.applyOrderStatusTransition(order, parsed.data.status);
+    if (stockEffect === 'commit') {
       order.paymentStatus = 'settlement';
-      db.commitOrderStock(order);
-    } else if (parsed.data.status === 'cancelled' && prevStatus === 'pending_payment') {
-      db.releaseOrderStock(order);
     }
     if (parsed.data.trackingNo !== undefined) {
       order.trackingNo = parsed.data.trackingNo || null;
     }
+    const stockNote =
+      stockEffect === 'restock'
+        ? 'Stok dikembalikan ke inventori.'
+        : stockEffect === 'release'
+          ? 'Stok yang ditahan untuk pesanan ini telah dilepas.'
+          : stockEffect === 'commit'
+            ? 'Stok telah dikurangi dari inventori.'
+            : null;
     order.events.push({
       id: `evt-${crypto.randomUUID().slice(0, 8)}`,
       status: parsed.data.status,
@@ -2076,6 +2086,15 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
           : `Status diperbarui oleh admin menjadi ${titles[parsed.data.status]}.`),
       createdAt: new Date().toISOString(),
     });
+    if (stockNote) {
+      order.events.push({
+        id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+        status: parsed.data.status,
+        title: 'Inventori Diperbarui',
+        note: stockNote,
+        createdAt: new Date().toISOString(),
+      });
+    }
     await db.persist();
     res.json({ order });
   });

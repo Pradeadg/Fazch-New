@@ -79,6 +79,17 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     return 0;
   };
 
+  // 18.15 (R22.14): does the selected colour have its own photo, or is the gallery showing a shared one?
+  const selectedColorHasOwnPhoto = useMemo(() => {
+    if (!product || !selectedColor) return true;
+    const needle = selectedColor.toLowerCase();
+    const words = needle.split(/\s+/).filter((w) => w.length >= 4);
+    return product.images.some((img) => {
+      const alt = img.alt.toLowerCase();
+      return alt.includes(needle) || words.some((w) => alt.includes(w));
+    });
+  }, [product, selectedColor]);
+
   // Record view to recent history & analytics (R5.2, R21)
   useEffect(() => {
     if (!product) return;
@@ -132,7 +143,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4">
         <h1 className="font-display text-3xl font-semibold text-[#1F1F1F]">Produk Tidak Ditemukan</h1>
         <p className="text-sm text-[#707070]">
-          Produk yang Anda cari mungkin sudah tidak tersedia atau alamat tautannya berubah.
+          Produk yang kamu cari mungkin sudah tidak tersedia atau alamat tautannya berubah.
         </p>
         <Button variant="primary" onClick={() => navigate('/katalog')}>
           Kembali ke Katalog
@@ -197,11 +208,17 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-6 md:py-10">
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="text-xs text-[#707070] mb-6 flex items-center gap-2">
-          <Link to="/" className="hover:text-[#1F1F1F]">
+          <Link
+            to="/"
+            className="relative hit-44 inline-flex items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+          >
             Beranda
           </Link>
           <span aria-hidden="true">/</span>
-          <Link to={`/katalog?kategori=${product.categorySlug}`} className="hover:text-[#1F1F1F]">
+          <Link
+            to={`/katalog?kategori=${product.categorySlug}`}
+            className="relative hit-44 inline-flex items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+          >
             {categoryName}
           </Link>
           <span aria-hidden="true">/</span>
@@ -272,7 +289,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               {/* Verified Rating (hidden if 0 reviews — D7) */}
               {count > 0 && (
                 <div className="mt-2.5 flex items-center gap-2 text-sm">
-                  <div className="flex items-center gap-0.5" aria-label={`Rating ${avg} dari 5`}>
+                  <div className="flex items-center gap-0.5" role="img" aria-label={`Rating ${String(avg).replace('.', ',')} dari 5`}>
                     {[1, 2, 3, 4, 5].map((i) => (
                       <Star
                         key={i}
@@ -336,7 +353,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                         setSelectedSize(matching.length === 1 ? matching[0].size : '');
                         setSelectionError(null);
                       }}
-                      className={`h-9 w-9 rounded-full cursor-pointer transition-transform ${
+                      className={`relative hit-44 h-9 w-9 rounded-full cursor-pointer transition-transform focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F1F1F] ${
                         active
                           ? 'ring-2 ring-[#1F1F1F] ring-offset-2 scale-105'
                           : 'ring-1 ring-black/15 hover:scale-105'
@@ -347,6 +364,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 })}
               </div>
             </div>
+
+            {selectedColor && !selectedColorHasOwnPhoto && (
+              <p className="mt-2.5 text-xs text-[#707070]" role="status">
+                Foto khusus warna {selectedColor} belum tersedia. Foto yang tampil memperlihatkan model yang sama
+                dengan warna lain.
+              </p>
+            )}
 
             {/* Pilihan Ukuran + Panduan Ukuran (R8.4, R8.5, R8.7) */}
             <div>
@@ -365,7 +389,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   <button
                     type="button"
                     onClick={() => setSizeGuideOpen(true)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline hover:text-[#403F3F] cursor-pointer"
+                    className="relative hit-44 inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-[#1F1F1F] underline hover:text-[#403F3F] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
                   >
                     <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Panduan Ukuran</span>
@@ -544,7 +568,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   Ulasan Pembeli
                 </h2>
                 <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-0.5" aria-label={`Rating ${avg} dari 5`}>
+                  <div className="flex items-center gap-0.5" role="img" aria-label={`Rating ${String(avg).replace('.', ',')} dari 5`}>
                     {[1, 2, 3, 4, 5].map((i) => (
                       <Star
                         key={i}
@@ -584,7 +608,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               </div>
 
               {/* Right: Clean Reviewer Feed */}
-              <div className="lg:col-span-8 divide-y divide-[#EEEEEE]">
+              <div className="lg:col-span-8 divide-y divide-[#EEEEEE] min-w-0">
                 {product.reviews.slice(0, visibleReviewsCount).map((rev) => {
                   const displayAuthor = rev.authorName || 'Pembeli FAZCH';
                   const initials = displayAuthor
@@ -595,23 +619,23 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                     .join('')
                     .toUpperCase();
                   return (
-                    <article key={rev.id} className="py-5 first:pt-0 space-y-2.5">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
+                    <article key={rev.id} className="py-5 first:pt-0 space-y-2.5 min-w-0">
+                      <div className="flex items-center justify-between gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
                           <div className="h-9 w-9 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold flex items-center justify-center shrink-0">
                             {initials || 'FZ'}
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-[#1F1F1F]">{displayAuthor}</p>
+                              <p className="text-sm font-semibold text-[#1F1F1F] break-words [overflow-wrap:anywhere]">{displayAuthor}</p>
                               {rev.verified && (
-                                <span className="text-[11px] font-medium text-[#2E7D5B]">
+                                <span className="text-xs font-medium text-[#2E7D5B]">
                                   Pembeli Terverifikasi
                                 </span>
                               )}
                             </div>
                             <div className="flex items-center gap-1.5 mt-0.5">
-                              <div className="flex items-center gap-0.5" aria-label={`${rev.rating} dari 5 bintang`}>
+                              <div className="flex items-center gap-0.5" role="img" aria-label={`Rating ${rev.rating} dari 5 bintang`}>
                                 {[1, 2, 3, 4, 5].map((i) => (
                                   <Star
                                     key={i}
@@ -623,16 +647,16 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                                 ))}
                               </div>
                               {rev.variantLabel && (
-                                <span className="text-xs text-[#707070]">· {rev.variantLabel}</span>
+                                <span className="text-xs text-[#707070] break-words [overflow-wrap:anywhere]">· {rev.variantLabel}</span>
                               )}
                             </div>
                           </div>
                         </div>
-                        <time className="text-xs text-[#707070] tabular-nums" dateTime={rev.createdAt}>
+                        <time className="text-xs text-[#707070] tabular-nums shrink-0" dateTime={rev.createdAt}>
                           {formatDateIndo(rev.createdAt)}
                         </time>
                       </div>
-                      <p className="text-sm text-[#4B4B4B] leading-relaxed pl-12 break-words">{rev.body}</p>
+                      <p className="text-sm text-[#4B4B4B] leading-relaxed pl-12 break-words [overflow-wrap:anywhere] min-w-0">{rev.body}</p>
                     </article>
                   );
                 })}
@@ -662,11 +686,11 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 </h2>
               )}
               <h3 className="font-display text-lg font-semibold text-[#1F1F1F]">
-                Tulis Ulasan Anda
+                Tulis Ulasan kamu
               </h3>
               <p className="text-sm text-[#707070] leading-relaxed">
                 {count === 0
-                  ? 'Belum ada ulasan untuk produk ini. Bagikan kesan atau pertanyaan Anda mengenai bahan dan ukuran.'
+                  ? 'Belum ada ulasan untuk produk ini. Bagikan kesan atau pertanyaan kamu mengenai bahan dan ukuran.'
                   : 'Sudah mencoba produk ini atau ingin bertanya soal potongan dan bahan? Tulis komentar di sini.'}
               </p>
             </div>
@@ -813,7 +837,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   }}
                   aria-invalid={Boolean(reviewErrors.body)}
                   aria-describedby={reviewErrors.body ? 'review-body-err' : undefined}
-                  placeholder="Tulis pengalaman bahan, jahitan, ukuran, atau pertanyaan Anda…"
+                  placeholder="Tulis pengalaman bahan, jahitan, ukuran, atau pertanyaan kamu…"
                   className={`w-full px-4 py-3 rounded-xl bg-white text-sm text-[#1F1F1F] placeholder:text-[#707070] border transition-colors ${
                     reviewErrors.body
                       ? 'border-[#C62828]'
@@ -853,7 +877,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       {/* Mobile Sticky Action Bar (R8.11 — slim <= 15% mobile viewport) */}
       <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur border-t border-[#E1E1E1] px-4 py-2.5 flex items-center gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] text-[#707070] truncate">
+          <p className="text-xs text-[#707070] truncate">
             {selectedSize ? `Ukuran ${selectedSize}` : 'Pilih ukuran'}
           </p>
           <p className="text-base font-semibold text-[#1F1F1F] tabular-nums">

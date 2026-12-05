@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useFormDirtySnapshot, useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 import { Edit3, Layers, Plus, Trash2 } from 'lucide-react';
 import { computeBundlePricingSummary, formatRupiah } from '../../utils/format';
 import { slugifyIndonesian } from '../../utils/adminHelpers';
@@ -60,7 +61,31 @@ export function AdminBundles({
   const [deleteTarget, setDeleteTarget] = useState<Bundle | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Unsaved-changes guard (R22.10, EC-10): baseline resets on every resetForm / startEdit
+  const [formVersion, setFormVersion] = useState(0);
+  const isDirty = useFormDirtySnapshot(
+    {
+      title,
+      slug,
+      subtitle,
+      description,
+      imageUrl,
+      items,
+      pricingMode,
+      discountPercent,
+      bundlePrice,
+      sortOrder,
+      isActive,
+    },
+    formVersion
+  );
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({
+    isDirty,
+    confirmBody: 'Perubahan paket hemat ini belum disimpan. Buang perubahan?',
+  });
+
   const resetForm = () => {
+    setFormVersion((v) => v + 1);
     setEditingId(null);
     setTitle('');
     setSlug('');
@@ -80,6 +105,7 @@ export function AdminBundles({
   };
 
   const startEdit = (b: Bundle) => {
+    setFormVersion((v) => v + 1);
     setEditingId(b.id);
     setTitle(b.title);
     setSlug(b.slug);
@@ -171,6 +197,7 @@ export function AdminBundles({
 
   return (
     <div className="space-y-5">
+      {DiscardDialog}
       <div>
         <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Paket Hemat</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
@@ -188,8 +215,13 @@ export function AdminBundles({
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               {editingId ? 'Ubah Paket Hemat' : 'Buat Paket Hemat'}
             </h2>
-            {editingId && (
-              <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
+            {(editingId || isDirty) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => confirmDiscard(resetForm)}
+              >
                 Batal
               </Button>
             )}
@@ -479,7 +511,7 @@ export function AdminBundles({
                     <button
                       type="button"
                       onClick={() => void onToggleBundle(b)}
-                      className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer ${
+                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer ${
                         b.isActive
                           ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                           : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -503,7 +535,7 @@ export function AdminBundles({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <Button variant="secondary" size="sm" onClick={() => startEdit(b)}>
+                  <Button variant="secondary" size="sm" onClick={() => confirmDiscard(() => startEdit(b))}>
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     Ubah
                   </Button>
