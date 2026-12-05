@@ -700,7 +700,7 @@ export function AdminSettings({
                   <div className="flex items-center gap-2">
                     <p className="text-sm font-semibold text-[#1F1F1F]">{f.question}</p>
                     {!f.isActive && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F5F5F5] text-[#707070]">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-[#F5F5F5] text-[#707070]">
                         Disembunyikan
                       </span>
                     )}
@@ -788,7 +788,7 @@ export function AdminSettings({
                       </td>
                       <td className="py-3 px-4">
                         <span
-                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                          className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
                             u.role === 'admin'
                               ? 'bg-[#1F1F1F] text-[#FAFAFA] border-[#1F1F1F]'
                               : 'bg-[#F5F5F5] text-[#4B4B4B] border-[#E1E1E1]'

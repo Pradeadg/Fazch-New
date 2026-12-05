@@ -511,7 +511,7 @@ export function AdminBundles({
                     <button
                       type="button"
                       onClick={() => void onToggleBundle(b)}
-                      className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer ${
+                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer ${
                         b.isActive
                           ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                           : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'

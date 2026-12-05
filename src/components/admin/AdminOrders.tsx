@@ -636,7 +636,7 @@ export function AdminOrders({
                         <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-[#1F1F1F]" />
                         <p className="text-xs font-semibold text-[#1F1F1F]">{evt.title}</p>
                         <p className="text-xs text-[#4B4B4B] mt-0.5">{evt.note}</p>
-                        <p className="text-[11px] text-[#707070] mt-0.5 tabular-nums">
+                        <p className="text-xs text-[#707070] mt-0.5 tabular-nums">
                           {formatDateIndo(evt.createdAt)}
                         </p>
                       </div>

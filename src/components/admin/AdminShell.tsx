@@ -316,7 +316,7 @@ export function AdminShell({
               <span className="font-display text-sm font-bold tracking-[0.14em] text-[#1F1F1F]">
                 FAZCH
               </span>
-              <span className="text-[11px] font-medium text-[#707070]">Pengelola Toko</span>
+              <span className="text-xs font-medium text-[#707070]">Pengelola Toko</span>
             </div>
           )}
         </div>
@@ -344,7 +344,7 @@ export function AdminShell({
                   onClick={() =>
                     setOpenGroups((prev) => ({ ...prev, [group.key]: !isOpen }))
                   }
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-semibold text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-semibold text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
                 >
                   <span>{group.label}</span>
                   <ChevronDown
@@ -388,7 +388,7 @@ export function AdminShell({
                             <span className="flex-1 text-left truncate">{item.label}</span>
                             {item.badge !== undefined && (
                               <span
-                                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums ${
+                                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${
                                   active
                                     ? 'bg-white text-[#1F1F1F]'
                                     : 'bg-[#1F1F1F] text-[#FAFAFA]'
@@ -425,13 +425,13 @@ export function AdminShell({
       {/* Sidebar Footer */}
       <div className="border-t border-[#E1E1E1] p-3">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1F1F1F] text-[11px] font-bold text-[#FAFAFA]">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-bold text-[#FAFAFA]">
             AD
           </div>
           {(!collapsed || isMobileDrawer) && (
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-[#1F1F1F] truncate">Admin FAZCH</p>
-              <p className="text-[11px] text-[#707070] truncate">Pengelola Toko</p>
+              <p className="text-xs text-[#707070] truncate">Pengelola Toko</p>
             </div>
           )}
           {(!collapsed || isMobileDrawer) && (
@@ -516,7 +516,7 @@ export function AdminShell({
                 aria-hidden="true"
               />
               <span className="truncate">Cari pesanan, produk, menu…</span>
-              <kbd className="hidden sm:inline-block ml-auto rounded border border-[#E1E1E1] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#403F3F]">
+              <kbd className="hidden sm:inline-block ml-auto rounded border border-[#E1E1E1] bg-white px-1.5 py-0.5 text-xs font-semibold text-[#403F3F]">
                 ⌘K
               </kbd>
             </button>
@@ -553,7 +553,7 @@ export function AdminShell({
                     <p className="font-display text-sm font-semibold text-[#1F1F1F]">
                       Perlu Tindakan
                     </p>
-                    <span className="text-[11px] font-medium text-[#707070] tabular-nums">
+                    <span className="text-xs font-medium text-[#707070] tabular-nums">
                       {pendingOrdersCount} pesanan · {lowStockCount} stok menipis
                     </span>
                   </div>
@@ -577,7 +577,7 @@ export function AdminShell({
                             <span className="tabular-nums">{ord.orderNo}</span>
                             <span className="tabular-nums">{formatRupiah(ord.total)}</span>
                           </div>
-                          <p className="text-[11px] text-[#707070] mt-0.5 truncate">
+                          <p className="text-xs text-[#707070] mt-0.5 truncate">
                             {ord.customerName} · {formatOrderStatusLabel(ord.status)}
                           </p>
                         </button>
@@ -615,7 +615,7 @@ export function AdminShell({
                 <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-[#E1E1E1] bg-white p-2 fazch-popover z-50">
                   <div className="px-3 py-2 border-b border-[#E1E1E1] mb-1">
                     <p className="text-xs font-semibold text-[#1F1F1F]">Admin FAZCH</p>
-                    <p className="text-[11px] text-[#707070]">Sesi Aktif</p>
+                    <p className="text-xs text-[#707070]">Sesi Aktif</p>
                   </div>
                   <button
                     type="button"
@@ -686,7 +686,7 @@ export function AdminShell({
               <button
                 type="button"
                 onClick={() => setPaletteOpen(false)}
-                className="text-[11px] font-medium px-2 py-1 rounded border border-[#E1E1E1] text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                className="text-xs font-medium px-2 py-1 rounded border border-[#E1E1E1] text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 ESC
               </button>
@@ -708,7 +708,7 @@ export function AdminShell({
                       <p className="text-sm font-medium text-[#1F1F1F] truncate">{item.title}</p>
                       <p className="text-xs text-[#707070] truncate">{item.subtitle}</p>
                     </div>
-                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EEEEEE] text-[#403F3F] shrink-0">
+                    <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-[#EEEEEE] text-[#403F3F] shrink-0">
                       {item.group}
                     </span>
                   </button>

@@ -329,10 +329,10 @@ export function OrderTrackingPanel({
                   return (
                     <li key={ev.id} className="grid grid-cols-[88px_24px_1fr] sm:grid-cols-[140px_36px_1fr] items-start gap-2">
                       <div className="text-right pr-1.5 sm:pr-2 pb-6">
-                        <p className={`text-[11px] sm:text-xs font-semibold tabular-nums ${isLatest ? 'text-[#1F1F1F]' : 'text-[#707070]'}`}>
+                        <p className={`text-xs sm:text-xs font-semibold tabular-nums ${isLatest ? 'text-[#1F1F1F]' : 'text-[#707070]'}`}>
                           {datePart}
                         </p>
-                        <p className="text-[11px] text-[#707070] tabular-nums">{timePart}</p>
+                        <p className="text-xs text-[#707070] tabular-nums">{timePart}</p>
                       </div>
 
                       <div className="flex flex-col items-center self-stretch">

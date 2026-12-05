@@ -285,7 +285,7 @@ export function AdminOverview({
               <p className="text-xs text-[#707070] truncate">{step.label}</p>
               <div className="flex items-baseline justify-between mt-0.5 tabular-nums">
                 <span className="text-sm font-semibold text-[#1F1F1F]">{step.count}</span>
-                <span className="text-[11px] font-medium text-[#4B4B4B]">{step.stepRatePct}%</span>
+                <span className="text-xs font-medium text-[#4B4B4B]">{step.stepRatePct}%</span>
               </div>
             </div>
           ))}

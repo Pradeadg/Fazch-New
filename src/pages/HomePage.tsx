@@ -370,7 +370,7 @@ export function HomePage() {
             : categoryTiles.map((tile) => (
                 <div
                   key={tile.id}
-                  className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#EFEFF0] transition-shadow duration-200 hover:fazch-media-shadow"
+                  className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#1F1F1F] transition-shadow duration-200 hover:fazch-media-shadow"
                 >
                   <VideoBannerMedia
                     imageUrl={tile.imageUrl}
@@ -680,7 +680,7 @@ export function HomePage() {
                       />
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-6 sm:p-8 flex flex-col justify-end gap-2 text-[#FAFAFA]">
                         {cardBadge && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-white/85 tabular-nums">
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-white/85 tabular-nums">
                             <Clock className="h-3 w-3" aria-hidden="true" />
                             <span>{cardBadge}</span>
                           </span>
@@ -753,7 +753,7 @@ export function HomePage() {
                           />
                         ))}
                       </div>
-                      <span className="text-[11px] font-medium text-[#2E7D5B]">Terverifikasi</span>
+                      <span className="text-xs font-medium text-[#2E7D5B]">Terverifikasi</span>
                     </div>
                     <p className="text-sm text-[#1F1F1F] leading-relaxed">“{rev.body}”</p>
                   </div>

@@ -99,7 +99,7 @@ export function LookbookSection() {
           return (
             <div
               key={look.id}
-              className="group relative aspect-[3/4] rounded-xl overflow-hidden bg-[#EAEAEA] text-left transition-shadow duration-200 hover:fazch-media-shadow"
+              className="group relative aspect-[3/4] rounded-xl overflow-hidden bg-[#1F1F1F] text-left transition-shadow duration-200 hover:fazch-media-shadow"
             >
               <VideoBannerMedia
                 imageUrl={look.imageUrl}
@@ -124,7 +124,7 @@ export function LookbookSection() {
                   {look.title}
                 </h3>
                 <p className="text-xs text-white/85 line-clamp-1 mt-0.5">{look.caption}</p>
-                <p className="text-[11px] text-white/75 tabular-nums mt-1">
+                <p className="text-xs text-white/75 tabular-nums mt-1">
                   {itemCount} item pilihan
                 </p>
               </div>

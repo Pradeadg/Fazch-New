@@ -450,7 +450,7 @@ export function CheckoutPage() {
                   placeholder="081234567890"
                   className={`${inputClass(Boolean(errors.phone))} tabular-nums`}
                 />
-                <p id="checkout-phone-hint" className="mt-1.5 text-[11px] text-[#707070]">
+                <p id="checkout-phone-hint" className="mt-1.5 text-xs text-[#707070]">
                   Hanya untuk update pesanan &amp; resi. Tanpa pesan promosi.
                 </p>
                 {errors.phone && (

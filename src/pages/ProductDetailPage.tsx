@@ -79,6 +79,17 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     return 0;
   };
 
+  // 18.15 (R22.14): does the selected colour have its own photo, or is the gallery showing a shared one?
+  const selectedColorHasOwnPhoto = useMemo(() => {
+    if (!product || !selectedColor) return true;
+    const needle = selectedColor.toLowerCase();
+    const words = needle.split(/\s+/).filter((w) => w.length >= 4);
+    return product.images.some((img) => {
+      const alt = img.alt.toLowerCase();
+      return alt.includes(needle) || words.some((w) => alt.includes(w));
+    });
+  }, [product, selectedColor]);
+
   // Record view to recent history & analytics (R5.2, R21)
   useEffect(() => {
     if (!product) return;
@@ -197,11 +208,17 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-6 md:py-10">
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="text-xs text-[#707070] mb-6 flex items-center gap-2">
-          <Link to="/" className="hover:text-[#1F1F1F]">
+          <Link
+            to="/"
+            className="relative hit-44 inline-flex items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+          >
             Beranda
           </Link>
           <span aria-hidden="true">/</span>
-          <Link to={`/katalog?kategori=${product.categorySlug}`} className="hover:text-[#1F1F1F]">
+          <Link
+            to={`/katalog?kategori=${product.categorySlug}`}
+            className="relative hit-44 inline-flex items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+          >
             {categoryName}
           </Link>
           <span aria-hidden="true">/</span>
@@ -336,7 +353,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                         setSelectedSize(matching.length === 1 ? matching[0].size : '');
                         setSelectionError(null);
                       }}
-                      className={`h-9 w-9 rounded-full cursor-pointer transition-transform ${
+                      className={`relative hit-44 h-9 w-9 rounded-full cursor-pointer transition-transform focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F1F1F] ${
                         active
                           ? 'ring-2 ring-[#1F1F1F] ring-offset-2 scale-105'
                           : 'ring-1 ring-black/15 hover:scale-105'
@@ -347,6 +364,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                 })}
               </div>
             </div>
+
+            {selectedColor && !selectedColorHasOwnPhoto && (
+              <p className="mt-2.5 text-xs text-[#707070]" role="status">
+                Foto khusus warna {selectedColor} belum tersedia. Foto yang tampil memperlihatkan model yang sama
+                dengan warna lain.
+              </p>
+            )}
 
             {/* Pilihan Ukuran + Panduan Ukuran (R8.4, R8.5, R8.7) */}
             <div>
@@ -365,7 +389,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   <button
                     type="button"
                     onClick={() => setSizeGuideOpen(true)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F1F1F] underline hover:text-[#403F3F] cursor-pointer"
+                    className="relative hit-44 inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-[#1F1F1F] underline hover:text-[#403F3F] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
                   >
                     <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Panduan Ukuran</span>
@@ -853,7 +877,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       {/* Mobile Sticky Action Bar (R8.11 — slim <= 15% mobile viewport) */}
       <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur border-t border-[#E1E1E1] px-4 py-2.5 flex items-center gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] text-[#707070] truncate">
+          <p className="text-xs text-[#707070] truncate">
             {selectedSize ? `Ukuran ${selectedSize}` : 'Pilih ukuran'}
           </p>
           <p className="text-base font-semibold text-[#1F1F1F] tabular-nums">

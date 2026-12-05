@@ -237,7 +237,7 @@ export function AdminCategories({
                     {cat.name}
                   </p>
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                    className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                       cat.isActive
                         ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                         : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -561,7 +561,7 @@ export function AdminBanners({
                 <p className="font-display text-base font-semibold line-clamp-1">{title}</p>
                 {subtitle && <p className="text-xs text-white/85 line-clamp-1 mt-0.5">{subtitle}</p>}
                 {ctaLabel && (
-                  <span className="mt-2 self-start rounded-full bg-white text-[#1F1F1F] px-3 py-1 text-[10px] font-semibold">
+                  <span className="mt-2 self-start rounded-full bg-white text-[#1F1F1F] px-3 py-1 text-xs font-semibold">
                     {ctaLabel}
                   </span>
                 )}
@@ -747,7 +747,7 @@ export function AdminBanners({
                       {b.title}
                     </p>
                     <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                         b.isActive
                           ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                           : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -756,14 +756,14 @@ export function AdminBanners({
                       {b.isActive ? 'Aktif' : 'Disembunyikan'}
                     </span>
                     {b.videoUrl && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA]">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA]">
                         <Film className="h-2.5 w-2.5" aria-hidden="true" />
                         <span>Video</span>
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-[#4B4B4B] line-clamp-2 mt-0.5">{b.subtitle}</p>
-                  <p className="text-[11px] text-[#707070] mt-1 tabular-nums">
+                  <p className="text-xs text-[#707070] mt-1 tabular-nums">
                     Urutan #{b.sortOrder} · Tombol &ldquo;{b.ctaLabel}&rdquo; · {formatDateIndo(b.startsAt)} s.d.{' '}
                     {formatDateIndo(b.endsAt)}
                   </p>
@@ -1209,7 +1209,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                         post.status === 'published'
                           ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                           : post.status === 'scheduled'
@@ -1219,12 +1219,12 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                     >
                       {formatPostStatusLabel(post.status)}
                     </span>
-                    <span className="text-[11px] text-[#707070]">{post.category}</span>
+                    <span className="text-xs text-[#707070]">{post.category}</span>
                   </div>
                   <h3 className="font-display text-sm font-semibold text-[#1F1F1F] mt-1 line-clamp-2">
                     {post.title}
                   </h3>
-                  <p className="text-[11px] text-[#707070] mt-0.5 tabular-nums">
+                  <p className="text-xs text-[#707070] mt-0.5 tabular-nums">
                     Terbit: {formatDateIndo(post.publishedAt)}
                   </p>
                 </div>

@@ -105,7 +105,7 @@ export function AdminMediaUploader({
             {label}
             {required && ' *'}
           </span>
-          {helperText && <p className="text-[11px] text-[#707070] mt-0.5">{helperText}</p>}
+          {helperText && <p className="text-xs text-[#707070] mt-0.5">{helperText}</p>}
         </div>
         {hasImage && (
           <button
@@ -278,7 +278,7 @@ export function AdminMediaUploader({
         {showUrlDrawer && (
           <div className="mt-2 rounded-xl border border-[#E1E1E1] bg-[#FAFAFA] p-3 space-y-2.5">
             <div>
-              <label htmlFor={`${urlInputId}-preset`} className="block text-[11px] font-medium text-[#403F3F] mb-1">
+              <label htmlFor={`${urlInputId}-preset`} className="block text-xs font-medium text-[#403F3F] mb-1">
                 Pilih Foto Galeri Studio
               </label>
               <select
@@ -299,7 +299,7 @@ export function AdminMediaUploader({
             </div>
 
             <div>
-              <label htmlFor={urlInputId} className="block text-[11px] font-medium text-[#403F3F] mb-1">
+              <label htmlFor={urlInputId} className="block text-xs font-medium text-[#403F3F] mb-1">
                 Tautan Foto
               </label>
               <input
@@ -315,7 +315,7 @@ export function AdminMediaUploader({
 
             {allowVideo && onChangeVideoUrl && (
               <div>
-                <label htmlFor={`${urlInputId}-video`} className="block text-[11px] font-medium text-[#403F3F] mb-1">
+                <label htmlFor={`${urlInputId}-video`} className="block text-xs font-medium text-[#403F3F] mb-1">
                   Tautan Video MP4/WebM (Opsional)
                 </label>
                 <input
@@ -497,7 +497,7 @@ export function AdminMultiImageUploader({
                   className="h-full w-full object-cover object-top"
                 />
                 {idx === 0 && (
-                  <span className="absolute top-2 left-2 rounded-full bg-[#1F1F1F] px-2.5 py-0.5 text-[10px] font-semibold text-[#FAFAFA]">
+                  <span className="absolute top-2 left-2 rounded-full bg-[#1F1F1F] px-2.5 py-0.5 text-xs font-semibold text-[#FAFAFA]">
                     Foto Utama
                   </span>
                 )}

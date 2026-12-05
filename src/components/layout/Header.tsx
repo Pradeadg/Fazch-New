@@ -159,7 +159,7 @@ export function Header() {
           <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 h-8 flex items-center justify-center text-center">
             <Link
               to="/katalog"
-              className="text-[11px] sm:text-xs font-medium tracking-[0.04em] text-[#FAFAFA] hover:underline truncate"
+              className="text-xs sm:text-xs font-medium tracking-[0.04em] text-[#FAFAFA] hover:underline truncate"
             >
               {announcementText}
             </Link>
@@ -637,7 +637,7 @@ export function Header() {
                   <Menu className="h-5 w-5" aria-hidden="true" />
                 )}
                 {!mobileMenuOpen && cartCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-[10px] font-semibold tabular-nums inline-flex items-center justify-center">
+                  <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold tabular-nums inline-flex items-center justify-center">
                     {cartCount > 99 ? '99+' : cartCount}
                   </span>
                 )}

@@ -181,7 +181,7 @@ export function AdminProducts({
                         {p.name}
                       </h2>
                       <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                        className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                           p.isActive
                             ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                             : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -190,7 +190,7 @@ export function AdminProducts({
                         {p.isActive ? 'Aktif' : 'Draf'}
                       </span>
                       {hasLow && (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#FFF7E6] text-[#B26A00] border border-[#F3D8A8]">
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#FFF7E6] text-[#B26A00] border border-[#F3D8A8]">
                           Stok Menipis
                         </span>
                       )}

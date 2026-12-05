@@ -230,7 +230,7 @@ export function AdminLookbook({
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold text-[#1F1F1F] truncate">{p.name}</p>
-                      <p className="text-[11px] text-[#707070] tabular-nums">
+                      <p className="text-xs text-[#707070] tabular-nums">
                         {formatRupiah(p.basePrice)}
                       </p>
                     </div>
@@ -292,7 +292,7 @@ export function AdminLookbook({
                 <button
                   type="button"
                   onClick={() => void onToggleLookbook(look)}
-                  className={`absolute top-3 left-3 z-20 text-[10px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
+                  className={`absolute top-3 left-3 z-20 text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
                     look.isActive
                       ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                       : 'bg-white text-[#707070] border-[#E1E1E1]'
@@ -303,7 +303,7 @@ export function AdminLookbook({
               </div>
               <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
                 <div>
-                  <p className="text-[11px] font-medium text-[#707070] tabular-nums">
+                  <p className="text-xs font-medium text-[#707070] tabular-nums">
                     Urutan #{look.sortOrder} · {look.productIds.length} produk ditautkan
                   </p>
                   <h3 className="font-display text-base font-semibold text-[#1F1F1F] mt-0.5">
