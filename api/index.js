@@ -1149,7 +1149,7 @@ function createSeedPosts() {
 Serat linen memiliki rongga alami yang mengalirkan udara lebih cepat dibanding poliester. Ketika dipadukan dengan katun, teksturnya menjadi lebih lembut di kulit dan tidak kaku.
 
 ## 2. Katun Toyobo Fodu untuk Tampilan Formal
-Jika Anda membutuhkan koko yang jatuh rapi tanpa mudah kusut untuk acara akad atau rapat, Toyobo Fodu memberikan ketebalan ideal yang tidak menerawang.
+Jika kamu membutuhkan koko yang jatuh rapi tanpa mudah kusut untuk acara akad atau rapat, Toyobo Fodu memberikan ketebalan ideal yang tidak menerawang.
 
 ## 3. Perhatikan Detail Kerah dan Jahitan Dalam
 Kerah mandarin yang terlalu tinggi sering menimbulkan rasa gerah di leher. Pilih kerah dengan tinggi proporsional 2,5\u20133 cm dan jahitan obras dalam yang halus.`,
@@ -1228,21 +1228,21 @@ function createSeedFaqs() {
     {
       id: "faq-3",
       question: "Apakah tersedia metode pembayaran COD (Bayar di Tempat)?",
-      answer: "Saat ini FAZCH belum melayani COD agar proses verifikasi dan pengiriman dalam 24 jam tetap cepat. Anda dapat membayar instan dan aman via QRIS, Virtual Account (BCA, Mandiri, BRI, BNI), GoPay, ShopeePay, atau DANA.",
+      answer: "Saat ini FAZCH belum melayani COD agar proses verifikasi dan pengiriman dalam 24 jam tetap cepat. Kamu dapat membayar instan dan aman via QRIS, Virtual Account (BCA, Mandiri, BRI, BNI), GoPay, ShopeePay, atau DANA.",
       sortOrder: 3,
       isActive: true
     },
     {
       id: "faq-4",
       question: "Apakah harus membuat akun dulu untuk berbelanja?",
-      answer: "Tidak perlu. Anda dapat langsung berbelanja sebagai tamu cukup dengan nama, nomor WhatsApp untuk update resi, dan alamat pengiriman. Data Anda dapat disimpan secara lokal di perangkat agar belanja berikutnya lebih cepat.",
+      answer: "Tidak perlu. Kamu dapat langsung berbelanja sebagai tamu cukup dengan nama, nomor WhatsApp untuk update resi, dan alamat pengiriman. Data kamu dapat disimpan secara lokal di perangkat agar belanja berikutnya lebih cepat.",
       sortOrder: 4,
       isActive: true
     },
     {
       id: "faq-5",
       question: "Bagaimana kebijakan tukar ukuran jika kebesaran atau kekecilan?",
-      answer: "Anda dapat mengajukan tukar ukuran maksimal 7 hari sejak paket diterima selama hangtag masih terpasang, pakaian belum dicuci/dipakai, dan stok ukuran pengganti tersedia. Hubungi CS WhatsApp kami dengan menyertakan nomor pesanan.",
+      answer: "Kamu dapat mengajukan tukar ukuran maksimal 7 hari sejak paket diterima selama hangtag masih terpasang, pakaian belum dicuci/dipakai, dan stok ukuran pengganti tersedia. Hubungi CS WhatsApp kami dengan menyertakan nomor pesanan.",
       sortOrder: 5,
       isActive: true
     }
@@ -2392,12 +2392,26 @@ async function deleteAvatarFromSupabaseStorage(client, avatarUrl) {
 }
 
 // src/server/store.ts
-var BUNDLED_DATA_DIR = path.resolve(process.cwd(), "data");
-var BUNDLED_STORE_PATH = path.resolve(BUNDLED_DATA_DIR, "fazch-store.json");
-var WRITABLE_DATA_DIR = process.env.VERCEL ? path.resolve("/tmp", "fazch-data") : BUNDLED_DATA_DIR;
-var STORE_PATH = path.resolve(WRITABLE_DATA_DIR, "fazch-store.json");
-var UPLOADS_DIR = path.resolve(WRITABLE_DATA_DIR, "uploads");
-var AVATARS_DIR = path.resolve(UPLOADS_DIR, "avatars");
+function getBundledDataDir() {
+  const custom = process.env.FAZCH_DATA_DIR?.trim();
+  return custom ? path.resolve(custom) : path.resolve(process.cwd(), "data");
+}
+function getWritableDataDir() {
+  const custom = process.env.FAZCH_DATA_DIR?.trim();
+  if (custom) return path.resolve(custom);
+  return process.env.VERCEL ? path.resolve("/tmp", "fazch-data") : getBundledDataDir();
+}
+function getStorePath() {
+  return path.resolve(getWritableDataDir(), "fazch-store.json");
+}
+function getUploadsDir() {
+  return path.resolve(getWritableDataDir(), "uploads");
+}
+function getAvatarsDir() {
+  return path.resolve(getUploadsDir(), "avatars");
+}
+var UPLOADS_DIR = getUploadsDir();
+var AVATARS_DIR = getAvatarsDir();
 var SESSION_SECRET = process.env.SESSION_SECRET || crypto2.randomBytes(32).toString("hex");
 function hashPassword(password) {
   const salt = crypto2.randomBytes(16).toString("hex");
@@ -2576,6 +2590,172 @@ function hydrateDatabaseState(parsed) {
     }
   };
 }
+var OrderClosedError = class extends Error {
+  constructor(message = "Pesanan yang sudah ditutup tidak dapat diaktifkan kembali. Buat pesanan baru jika kamu ingin melanjutkan pembelian.") {
+    super(message);
+    this.statusCode = 409;
+    this.code = "ORDER_CLOSED";
+    this.name = "OrderClosedError";
+  }
+};
+var OrderStockError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.statusCode = 409;
+    this.code = "STOCK_CHANGED";
+    this.name = "OrderStockError";
+  }
+};
+function stockPhaseOf(status) {
+  switch (status) {
+    case "pending_payment":
+      return "reserved";
+    case "paid":
+    case "processing":
+    case "shipped":
+    case "delivered":
+    case "completed":
+      return "committed";
+    case "expired":
+    case "cancelled":
+    case "failed":
+      return "released";
+  }
+}
+function releaseOrderStock(order, products = db.getState().products) {
+  for (const item of order.items) {
+    for (const product of products) {
+      const variant = product.variants.find((v) => v.id === item.variantId);
+      if (variant) {
+        variant.reserved = Math.max(0, variant.reserved - item.qty);
+      }
+    }
+  }
+}
+function commitOrderStock(order, products = db.getState().products) {
+  for (const item of order.items) {
+    for (const product of products) {
+      const variant = product.variants.find((v) => v.id === item.variantId);
+      if (variant) {
+        variant.reserved = Math.max(0, variant.reserved - item.qty);
+        variant.stock = Math.max(0, variant.stock - item.qty);
+        product.soldCount += item.qty;
+      }
+    }
+  }
+}
+function restockOrder(order, products = db.getState().products) {
+  for (const item of order.items) {
+    for (const product of products) {
+      const variant = product.variants.find((v) => v.id === item.variantId);
+      if (variant) {
+        variant.stock += item.qty;
+        product.soldCount = Math.max(0, product.soldCount - item.qty);
+      }
+    }
+  }
+}
+function applyOrderStatusTransition(order, nextStatus, options = {}) {
+  const products = options.products ?? db.getState().products;
+  const prevStatus = order.status;
+  const prevPhase = stockPhaseOf(prevStatus);
+  const nextPhase = stockPhaseOf(nextStatus);
+  if (prevPhase === "released" && nextPhase !== "released") {
+    if (!options.allowReopenFromReleased || nextPhase !== "reserved") {
+      throw new OrderClosedError();
+    }
+    const reservedItems = [];
+    for (const item of order.items) {
+      let matchedVariant;
+      for (const product of products) {
+        const v = product.variants.find((x) => x.id === item.variantId);
+        if (v) {
+          matchedVariant = v;
+          break;
+        }
+      }
+      if (!matchedVariant || matchedVariant.stock - matchedVariant.reserved < item.qty) {
+        for (const r of reservedItems) {
+          r.variant.reserved = Math.max(0, r.variant.reserved - r.qty);
+        }
+        throw new OrderStockError(`Maaf, stok untuk ${item.nameSnapshot} (${item.size}) sudah habis.`);
+      }
+      matchedVariant.reserved += item.qty;
+      reservedItems.push({ variant: matchedVariant, qty: item.qty });
+    }
+    order.status = nextStatus;
+    order.paymentStatus = "pending";
+    return {
+      prevStatus,
+      nextStatus,
+      prevPhase,
+      nextPhase,
+      effect: "reserve",
+      restocked: false
+    };
+  }
+  let effect = "none";
+  if (prevPhase === "reserved" && nextPhase === "committed") {
+    commitOrderStock(order, products);
+    effect = "commit";
+    if (order.paymentStatus !== "settlement") {
+      order.paymentStatus = "settlement";
+    }
+  } else if (prevPhase === "reserved" && nextPhase === "released") {
+    releaseOrderStock(order, products);
+    effect = "release";
+  } else if (prevPhase === "committed" && nextPhase === "released") {
+    restockOrder(order, products);
+    effect = "restock";
+  } else if (nextPhase === "committed" && order.paymentStatus !== "settlement") {
+    order.paymentStatus = "settlement";
+  }
+  order.status = nextStatus;
+  if (nextStatus === "expired") {
+    order.paymentStatus = "expired";
+  } else if (nextStatus === "failed") {
+    order.paymentStatus = "failed";
+  } else if (nextStatus === "pending_payment") {
+    order.paymentStatus = "pending";
+  }
+  return {
+    prevStatus,
+    nextStatus,
+    prevPhase,
+    nextPhase,
+    effect,
+    restocked: effect === "restock"
+  };
+}
+function nextOrderNo(date = /* @__PURE__ */ new Date(), orders = db.getState().orders) {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  const prefix = `FZC-${yyyy}${mm}${dd}-`;
+  const existing = /* @__PURE__ */ new Set();
+  let maxSeq = 0;
+  for (const ord of orders) {
+    const code = (ord.orderNo || "").trim().toUpperCase();
+    if (!code) continue;
+    existing.add(code);
+    if (code.startsWith(prefix)) {
+      const tail = code.slice(prefix.length);
+      if (/^\d+$/.test(tail)) {
+        const num = Number.parseInt(tail, 10);
+        if (Number.isFinite(num) && num > maxSeq) {
+          maxSeq = num;
+        }
+      }
+    }
+  }
+  let seq = maxSeq + 1;
+  let candidate = `${prefix}${String(seq).padStart(3, "0")}`;
+  while (existing.has(candidate)) {
+    seq += 1;
+    candidate = `${prefix}${String(seq).padStart(3, "0")}`;
+  }
+  return candidate;
+}
 var FazchStore = class {
   constructor() {
     this.lastSyncedState = null;
@@ -2583,6 +2763,23 @@ var FazchStore = class {
     this.initPromise = null;
     this.persistQueue = Promise.resolve();
     this.rateLimits = /* @__PURE__ */ new Map();
+    this.loadedForDataDir = "";
+    this.loadedForDataDir = process.env.FAZCH_DATA_DIR?.trim() || "";
+    this.state = this.loadInitialState();
+    this.sweepExpiredOrders(false);
+  }
+  ensureCurrentDataDir() {
+    const current = process.env.FAZCH_DATA_DIR?.trim() || "";
+    if (current !== this.loadedForDataDir) {
+      this.reload();
+    }
+  }
+  reload() {
+    this.loadedForDataDir = process.env.FAZCH_DATA_DIR?.trim() || "";
+    this.lastSyncedState = null;
+    this.lastRefreshAt = 0;
+    this.initPromise = null;
+    this.rateLimits.clear();
     this.state = this.loadInitialState();
     this.sweepExpiredOrders(false);
   }
@@ -2590,12 +2787,14 @@ var FazchStore = class {
     return Boolean(getSupabaseClient());
   }
   async init() {
+    this.ensureCurrentDataDir();
     if (!this.initPromise) {
       this.initPromise = this.refresh(true);
     }
     return this.initPromise;
   }
   async refresh(force = false) {
+    this.ensureCurrentDataDir();
     if (!force && Date.now() - this.lastRefreshAt < 2e3) return;
     try {
       const client = getSupabaseClient();
@@ -2612,11 +2811,15 @@ var FazchStore = class {
     }
   }
   loadInitialState() {
+    const writableDir = getWritableDataDir();
+    const storePath = getStorePath();
+    const bundledDir = getBundledDataDir();
+    const bundledStorePath = path.resolve(bundledDir, "fazch-store.json");
     const candidates = [
-      { dir: WRITABLE_DATA_DIR, filePath: STORE_PATH }
+      { dir: writableDir, filePath: storePath }
     ];
-    if (BUNDLED_STORE_PATH !== STORE_PATH) {
-      candidates.push({ dir: BUNDLED_DATA_DIR, filePath: BUNDLED_STORE_PATH });
+    if (bundledStorePath !== storePath) {
+      candidates.push({ dir: bundledDir, filePath: bundledStorePath });
     }
     for (const candidate of candidates) {
       try {
@@ -2631,12 +2834,15 @@ var FazchStore = class {
     return createFreshSeedState();
   }
   persist() {
+    this.ensureCurrentDataDir();
+    const writableDir = getWritableDataDir();
+    const storePath = getStorePath();
     try {
-      if (STORE_PATH.startsWith(WRITABLE_DATA_DIR + path.sep)) {
-        if (!fs.existsSync(WRITABLE_DATA_DIR)) {
-          fs.mkdirSync(WRITABLE_DATA_DIR, { recursive: true });
+      if (storePath.startsWith(writableDir + path.sep)) {
+        if (!fs.existsSync(writableDir)) {
+          fs.mkdirSync(writableDir, { recursive: true });
         }
-        fs.writeFileSync(STORE_PATH, JSON.stringify(this.state, null, 2), "utf8");
+        fs.writeFileSync(storePath, JSON.stringify(this.state, null, 2), "utf8");
       }
     } catch {
     }
@@ -2656,6 +2862,7 @@ var FazchStore = class {
     }
   }
   getState() {
+    this.ensureCurrentDataDir();
     this.sweepExpiredOrders();
     return this.state;
   }
@@ -2673,21 +2880,19 @@ var FazchStore = class {
     return true;
   }
   /**
-   * Releases reserved stock for expired pending_payment orders (R12.6).
+   * Releases reserved stock for expired pending_payment orders (R12.6, R22.1).
    */
   sweepExpiredOrders(persistChanges = true) {
     const now = Date.now();
     let changed = false;
     for (const order of this.state.orders) {
       if (order.status === "pending_payment" && new Date(order.expiresAt).getTime() <= now) {
-        order.status = "expired";
-        order.paymentStatus = "expired";
-        this.releaseOrderStock(order);
+        applyOrderStatusTransition(order, "expired", { products: this.state.products });
         order.events.push({
           id: `evt-${crypto2.randomUUID().slice(0, 8)}`,
           status: "expired",
           title: "Batas Waktu Pembayaran Berakhir",
-          note: "Reservasi stok dilepas otomatis. Anda dapat membuat kode bayar baru.",
+          note: "Reservasi stok dilepas otomatis. Kamu dapat membuat kode bayar baru.",
           createdAt: (/* @__PURE__ */ new Date()).toISOString()
         });
         changed = true;
@@ -2708,26 +2913,22 @@ var FazchStore = class {
     return false;
   }
   releaseOrderStock(order) {
-    for (const item of order.items) {
-      for (const product of this.state.products) {
-        const variant = product.variants.find((v) => v.id === item.variantId);
-        if (variant) {
-          variant.reserved = Math.max(0, variant.reserved - item.qty);
-        }
-      }
-    }
+    releaseOrderStock(order, this.state.products);
   }
   commitOrderStock(order) {
-    for (const item of order.items) {
-      for (const product of this.state.products) {
-        const variant = product.variants.find((v) => v.id === item.variantId);
-        if (variant) {
-          variant.reserved = Math.max(0, variant.reserved - item.qty);
-          variant.stock = Math.max(0, variant.stock - item.qty);
-          product.soldCount += item.qty;
-        }
-      }
-    }
+    commitOrderStock(order, this.state.products);
+  }
+  restockOrder(order) {
+    restockOrder(order, this.state.products);
+  }
+  applyOrderStatusTransition(order, nextStatus, options = {}) {
+    return applyOrderStatusTransition(order, nextStatus, {
+      products: this.state.products,
+      allowReopenFromReleased: options.allowReopenFromReleased
+    });
+  }
+  nextOrderNo(date = /* @__PURE__ */ new Date()) {
+    return nextOrderNo(date, this.state.orders);
   }
   computeFunnelMetrics(period = "30d") {
     return computeAdminOverviewMetrics({
@@ -2780,7 +2981,11 @@ function requireAuth(req, res, next) {
 }
 function requireAdmin(req, res, next) {
   const session = verifySessionToken(getBearerToken(req));
-  if (!session || session.role !== "admin") {
+  if (!session) {
+    res.status(401).json({ code: "UNAUTHORIZED", message: "Silakan masuk sebagai admin terlebih dahulu." });
+    return;
+  }
+  if (session.role !== "admin") {
     res.status(403).json({ code: "FORBIDDEN", message: "Akses khusus admin FAZCH." });
     return;
   }
@@ -2912,10 +3117,11 @@ async function createApp(options = {}) {
   });
   if (!process.env.VERCEL) {
     try {
-      if (!fs2.existsSync(UPLOADS_DIR)) {
-        fs2.mkdirSync(UPLOADS_DIR, { recursive: true });
+      const uploadsDir = getUploadsDir();
+      if (!fs2.existsSync(uploadsDir)) {
+        fs2.mkdirSync(uploadsDir, { recursive: true });
       }
-      app.use("/uploads", express.static(UPLOADS_DIR));
+      app.use("/uploads", express.static(uploadsDir));
     } catch {
     }
   }
@@ -3102,7 +3308,7 @@ async function createApp(options = {}) {
     if (validPurchasable.length === 0 || hasIssues) {
       res.status(409).json({
         code: "STOCK_CHANGED",
-        message: "Beberapa item di keranjang mengalami perubahan stok. Periksa ringkasan pesanan Anda.",
+        message: "Beberapa item di keranjang mengalami perubahan stok. Periksa ringkasan pesanan kamu.",
         items: validatedItems
       });
       return;
@@ -3165,11 +3371,7 @@ async function createApp(options = {}) {
       freeShippingEnabled: settings.freeShippingEnabled
     });
     const now = /* @__PURE__ */ new Date();
-    const dateStamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(
-      now.getDate()
-    ).padStart(2, "0")}`;
-    const seq = String(db.getState().orders.length + 1).padStart(3, "0");
-    const orderNo = `FZC-${dateStamp}-${seq}`;
+    const orderNo = nextOrderNo(now, state.orders);
     const expiresAt = new Date(now.getTime() + 15 * 60 * 1e3).toISOString();
     const newOrder = {
       id: `ord-${crypto3.randomUUID().slice(0, 10)}`,
@@ -3289,11 +3491,10 @@ async function createApp(options = {}) {
       res.status(404).json({ code: "NOT_FOUND", message: "Order tidak ditemukan." });
       return;
     }
+    const currentPhase = stockPhaseOf(order.status);
     if (parsed.data.transaction_status === "settlement" || parsed.data.transaction_status === "capture") {
-      if (order.paymentStatus !== "settlement") {
-        order.paymentStatus = "settlement";
-        order.status = "paid";
-        db.commitOrderStock(order);
+      if (currentPhase === "reserved") {
+        db.applyOrderStatusTransition(order, "paid");
         order.events.push({
           id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
           status: "paid",
@@ -3301,18 +3502,30 @@ async function createApp(options = {}) {
           note: "Notifikasi Midtrans diterima. Pesanan masuk antrean pengemasan 24 jam.",
           createdAt: (/* @__PURE__ */ new Date()).toISOString()
         });
+      } else if (currentPhase === "committed" && order.paymentStatus !== "settlement") {
+        order.paymentStatus = "settlement";
       }
     } else if (parsed.data.transaction_status === "expire") {
-      if (order.status === "pending_payment") {
-        order.paymentStatus = "expired";
-        order.status = "expired";
-        db.releaseOrderStock(order);
+      if (currentPhase === "reserved") {
+        db.applyOrderStatusTransition(order, "expired");
+        order.events.push({
+          id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
+          status: "expired",
+          title: "Batas Waktu Pembayaran Berakhir",
+          note: "Notifikasi Midtrans diterima. Reservasi stok dilepas otomatis.",
+          createdAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
       }
     } else if (parsed.data.transaction_status === "deny" || parsed.data.transaction_status === "cancel") {
-      if (order.status === "pending_payment") {
-        order.paymentStatus = "failed";
-        order.status = "failed";
-        db.releaseOrderStock(order);
+      if (currentPhase === "reserved") {
+        db.applyOrderStatusTransition(order, "failed");
+        order.events.push({
+          id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
+          status: "failed",
+          title: "Pembayaran Ditolak Bank / Penyedia",
+          note: "Notifikasi Midtrans diterima. Reservasi stok dilepas.",
+          createdAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
       }
     }
     state.processedWebhookKeys.push(idempotencyKey);
@@ -3346,21 +3559,20 @@ async function createApp(options = {}) {
       return;
     }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const currentPhase = stockPhaseOf(order.status);
     if (parsed.data.action === "settle") {
-      if (order.paymentStatus === "settlement") {
+      if (order.paymentStatus === "settlement" || currentPhase === "committed") {
         res.json({ order });
         return;
       }
-      if (order.status !== "pending_payment") {
+      if (currentPhase !== "reserved") {
         res.status(409).json({
           code: "ORDER_NOT_PENDING",
           message: "Kode bayar sudah berakhir. Buat kode bayar baru terlebih dahulu."
         });
         return;
       }
-      order.paymentStatus = "settlement";
-      order.status = "paid";
-      db.commitOrderStock(order);
+      db.applyOrderStatusTransition(order, "paid");
       order.events.push({
         id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
         status: "paid",
@@ -3373,11 +3585,9 @@ async function createApp(options = {}) {
       return;
     }
     if (parsed.data.action === "expire") {
-      if (order.status === "pending_payment") {
-        order.paymentStatus = "expired";
-        order.status = "expired";
+      if (currentPhase === "reserved") {
+        db.applyOrderStatusTransition(order, "expired");
         order.expiresAt = nowIso;
-        db.releaseOrderStock(order);
         order.events.push({
           id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
           status: "expired",
@@ -3391,15 +3601,13 @@ async function createApp(options = {}) {
       return;
     }
     if (parsed.data.action === "fail") {
-      if (order.status === "pending_payment") {
-        order.paymentStatus = "failed";
-        order.status = "failed";
-        db.releaseOrderStock(order);
+      if (currentPhase === "reserved") {
+        db.applyOrderStatusTransition(order, "failed");
         order.events.push({
           id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
           status: "failed",
           title: "Pembayaran Ditolak Bank / Penyedia",
-          note: "Saldo tidak mencukupi atau transaksi dibatalkan. Anda dapat mengganti metode pembayaran.",
+          note: "Saldo tidak mencukupi atau transaksi dibatalkan. Kamu dapat mengganti metode pembayaran.",
           createdAt: nowIso
         });
         await db.persist();
@@ -3408,25 +3616,25 @@ async function createApp(options = {}) {
       return;
     }
     if (parsed.data.action === "recreate") {
-      if (order.paymentStatus === "settlement") {
+      if (order.paymentStatus === "settlement" || currentPhase === "committed") {
         res.json({ order });
         return;
       }
       const nextMethod = parsed.data.paymentMethod ?? order.paymentMethod;
-      if (order.status !== "pending_payment") {
-        for (const item of order.items) {
-          const ok = db.reserveVariantStock(item.variantId, item.qty);
-          if (!ok) {
+      if (currentPhase !== "reserved") {
+        try {
+          db.applyOrderStatusTransition(order, "pending_payment", { allowReopenFromReleased: true });
+        } catch (err) {
+          if (err instanceof OrderStockError) {
             res.status(409).json({
-              code: "STOCK_CHANGED",
-              message: `Maaf, stok untuk ${item.nameSnapshot} (${item.size}) sudah habis.`
+              code: err.code,
+              message: err.message
             });
             return;
           }
+          throw err;
         }
       }
-      order.status = "pending_payment";
-      order.paymentStatus = "pending";
       order.paymentMethod = nextMethod;
       order.paymentCode = generatePaymentCode(nextMethod, `${order.orderNo}-${Date.now().toString().slice(-3)}`);
       order.expiresAt = new Date(Date.now() + 15 * 60 * 1e3).toISOString();
@@ -3478,7 +3686,7 @@ async function createApp(options = {}) {
       list.push({ email: parsed.data.email, createdAt: (/* @__PURE__ */ new Date()).toISOString() });
       await db.persist();
     }
-    res.json({ ok: true, message: "Terima kasih! Anda terdaftar untuk info koleksi terbaru FAZCH." });
+    res.json({ ok: true, message: "Terima kasih! Kamu terdaftar untuk info koleksi terbaru FAZCH." });
   });
   app.post("/api/analytics", async (req, res) => {
     const schema = z2.object({
@@ -3516,7 +3724,7 @@ async function createApp(options = {}) {
     if (state.users.some((u) => u.email === parsed.data.email)) {
       res.status(409).json({
         code: "EMAIL_EXISTS",
-        message: "Email sudah terdaftar. Silakan masuk dengan kata sandi Anda.",
+        message: "Email sudah terdaftar. Silakan masuk dengan kata sandi kamu.",
         fields: { email: "Email sudah terdaftar." }
       });
       return;
@@ -3680,18 +3888,19 @@ async function createApp(options = {}) {
         });
         return;
       } else {
-        if (!fs2.existsSync(AVATARS_DIR)) {
-          fs2.mkdirSync(AVATARS_DIR, { recursive: true });
+        const avatarsDir = getAvatarsDir();
+        if (!fs2.existsSync(avatarsDir)) {
+          fs2.mkdirSync(avatarsDir, { recursive: true });
         }
-        const dest = path2.resolve(AVATARS_DIR, fileName);
-        if (!dest.startsWith(AVATARS_DIR + path2.sep)) {
+        const dest = path2.resolve(avatarsDir, fileName);
+        if (!dest.startsWith(avatarsDir + path2.sep)) {
           res.status(400).json({ code: "INVALID_PATH", message: "Lokasi file tidak valid." });
           return;
         }
         fs2.writeFileSync(dest, buffer);
         if (prevAvatarUrl && prevAvatarUrl.startsWith("/uploads/avatars/")) {
-          const prevFile = path2.resolve(AVATARS_DIR, path2.basename(prevAvatarUrl));
-          if (prevFile.startsWith(AVATARS_DIR + path2.sep) && fs2.existsSync(prevFile)) {
+          const prevFile = path2.resolve(avatarsDir, path2.basename(prevAvatarUrl));
+          if (prevFile.startsWith(avatarsDir + path2.sep) && fs2.existsSync(prevFile)) {
             fs2.unlinkSync(prevFile);
           }
         }
@@ -3717,8 +3926,9 @@ async function createApp(options = {}) {
     if (supabaseClient && prevAvatarUrl) {
       await deleteAvatarFromSupabaseStorage(supabaseClient, prevAvatarUrl);
     } else if (!process.env.VERCEL && prevAvatarUrl && prevAvatarUrl.startsWith("/uploads/avatars/")) {
-      const prevFile = path2.resolve(AVATARS_DIR, path2.basename(prevAvatarUrl));
-      if (prevFile.startsWith(AVATARS_DIR + path2.sep) && fs2.existsSync(prevFile)) {
+      const avatarsDir = getAvatarsDir();
+      const prevFile = path2.resolve(avatarsDir, path2.basename(prevAvatarUrl));
+      if (prevFile.startsWith(avatarsDir + path2.sep) && fs2.existsSync(prevFile)) {
         fs2.unlinkSync(prevFile);
       }
     }
@@ -3920,7 +4130,7 @@ async function createApp(options = {}) {
     if (req.session?.sub === target.id && parsed.data.role !== "admin") {
       res.status(409).json({
         code: "CANNOT_SELF_DEMOTE",
-        message: "Anda tidak dapat menurunkan peran admin milik akun Anda sendiri."
+        message: "Kamu tidak dapat menurunkan peran admin milik akun kamu sendiri."
       });
       return;
     }
@@ -3987,11 +4197,12 @@ async function createApp(options = {}) {
       return;
     }
     try {
-      if (!fs2.existsSync(UPLOADS_DIR)) {
-        fs2.mkdirSync(UPLOADS_DIR, { recursive: true });
+      const uploadsDir = getUploadsDir();
+      if (!fs2.existsSync(uploadsDir)) {
+        fs2.mkdirSync(uploadsDir, { recursive: true });
       }
-      const dest = path2.resolve(UPLOADS_DIR, fileName);
-      if (!dest.startsWith(UPLOADS_DIR + path2.sep)) {
+      const dest = path2.resolve(uploadsDir, fileName);
+      if (!dest.startsWith(uploadsDir + path2.sep)) {
         res.status(400).json({ code: "INVALID_PATH", message: "Lokasi file tidak valid." });
         return;
       }
@@ -4531,22 +4742,29 @@ async function createApp(options = {}) {
       cancelled: "Pesanan Dibatalkan",
       failed: "Pembayaran Gagal"
     };
-    const prevStatus = order.status;
-    order.status = parsed.data.status;
-    if (parsed.data.status === "paid" && order.paymentStatus !== "settlement") {
-      order.paymentStatus = "settlement";
-      db.commitOrderStock(order);
-    } else if (parsed.data.status === "cancelled" && prevStatus === "pending_payment") {
-      db.releaseOrderStock(order);
+    let transition;
+    try {
+      transition = db.applyOrderStatusTransition(order, parsed.data.status);
+    } catch (err) {
+      if (err instanceof OrderClosedError) {
+        res.status(409).json({
+          code: err.code,
+          message: err.message
+        });
+        return;
+      }
+      throw err;
     }
     if (parsed.data.trackingNo !== void 0) {
       order.trackingNo = parsed.data.trackingNo || null;
     }
+    const baseNote = parsed.data.note || (parsed.data.trackingNo ? `Nomor resi diperbarui: ${parsed.data.trackingNo}` : `Status diperbarui oleh admin menjadi ${titles[parsed.data.status]}.`);
+    const eventNote = transition.restocked ? parsed.data.note ? `${parsed.data.note}${parsed.data.note.includes("Stok dikembalikan ke inventori.") ? "" : " Stok dikembalikan ke inventori."}` : parsed.data.trackingNo ? `Nomor resi diperbarui: ${parsed.data.trackingNo}. Stok dikembalikan ke inventori.` : "Stok dikembalikan ke inventori." : baseNote;
     order.events.push({
       id: `evt-${crypto3.randomUUID().slice(0, 8)}`,
       status: parsed.data.status,
       title: titles[parsed.data.status],
-      note: parsed.data.note || (parsed.data.trackingNo ? `Nomor resi diperbarui: ${parsed.data.trackingNo}` : `Status diperbarui oleh admin menjadi ${titles[parsed.data.status]}.`),
+      note: eventNote,
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
     });
     await db.persist();

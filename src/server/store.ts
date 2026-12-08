@@ -15,6 +15,7 @@ import type {
   LookbookItem,
   OccasionTag,
   Order,
+  OrderStatus,
   Product,
   SiteSettings,
   SizeChart,
@@ -75,12 +76,31 @@ export interface DatabaseState {
   processedWebhookKeys: string[];
 }
 
-const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
-const BUNDLED_STORE_PATH = path.resolve(BUNDLED_DATA_DIR, 'fazch-store.json');
-const WRITABLE_DATA_DIR = process.env.VERCEL ? path.resolve('/tmp', 'fazch-data') : BUNDLED_DATA_DIR;
-const STORE_PATH = path.resolve(WRITABLE_DATA_DIR, 'fazch-store.json');
-export const UPLOADS_DIR = path.resolve(WRITABLE_DATA_DIR, 'uploads');
-export const AVATARS_DIR = path.resolve(UPLOADS_DIR, 'avatars');
+export function getBundledDataDir(): string {
+  const custom = process.env.FAZCH_DATA_DIR?.trim();
+  return custom ? path.resolve(custom) : path.resolve(process.cwd(), 'data');
+}
+
+export function getWritableDataDir(): string {
+  const custom = process.env.FAZCH_DATA_DIR?.trim();
+  if (custom) return path.resolve(custom);
+  return process.env.VERCEL ? path.resolve('/tmp', 'fazch-data') : getBundledDataDir();
+}
+
+export function getStorePath(): string {
+  return path.resolve(getWritableDataDir(), 'fazch-store.json');
+}
+
+export function getUploadsDir(): string {
+  return path.resolve(getWritableDataDir(), 'uploads');
+}
+
+export function getAvatarsDir(): string {
+  return path.resolve(getUploadsDir(), 'avatars');
+}
+
+export const UPLOADS_DIR = getUploadsDir();
+export const AVATARS_DIR = getAvatarsDir();
 
 // Ephemeral fallback signing key when SESSION_SECRET env var is unset (never written to disk)
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -300,6 +320,219 @@ export function hydrateDatabaseState(parsed: Partial<DatabaseState>): DatabaseSt
   };
 }
 
+export type StockPhase = 'reserved' | 'committed' | 'released';
+export type StockTransitionEffect = 'none' | 'commit' | 'release' | 'restock' | 'reserve';
+
+export class OrderClosedError extends Error {
+  public readonly statusCode = 409;
+  public readonly code = 'ORDER_CLOSED';
+
+  constructor(
+    message = 'Pesanan yang sudah ditutup tidak dapat diaktifkan kembali. Buat pesanan baru jika kamu ingin melanjutkan pembelian.'
+  ) {
+    super(message);
+    this.name = 'OrderClosedError';
+  }
+}
+
+export class OrderStockError extends Error {
+  public readonly statusCode = 409;
+  public readonly code = 'STOCK_CHANGED';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'OrderStockError';
+  }
+}
+
+/**
+ * Maps an OrderStatus to its inventory stock phase per design §7A.
+ */
+export function stockPhaseOf(status: OrderStatus): StockPhase {
+  switch (status) {
+    case 'pending_payment':
+      return 'reserved';
+    case 'paid':
+    case 'processing':
+    case 'shipped':
+    case 'delivered':
+    case 'completed':
+      return 'committed';
+    case 'expired':
+    case 'cancelled':
+    case 'failed':
+      return 'released';
+  }
+}
+
+export function releaseOrderStock(order: Order, products: Product[] = db.getState().products): void {
+  for (const item of order.items) {
+    for (const product of products) {
+      const variant = product.variants.find((v) => v.id === item.variantId);
+      if (variant) {
+        variant.reserved = Math.max(0, variant.reserved - item.qty);
+      }
+    }
+  }
+}
+
+export function commitOrderStock(order: Order, products: Product[] = db.getState().products): void {
+  for (const item of order.items) {
+    for (const product of products) {
+      const variant = product.variants.find((v) => v.id === item.variantId);
+      if (variant) {
+        variant.reserved = Math.max(0, variant.reserved - item.qty);
+        variant.stock = Math.max(0, variant.stock - item.qty);
+        product.soldCount += item.qty;
+      }
+    }
+  }
+}
+
+export function restockOrder(order: Order, products: Product[] = db.getState().products): void {
+  for (const item of order.items) {
+    for (const product of products) {
+      const variant = product.variants.find((v) => v.id === item.variantId);
+      if (variant) {
+        variant.stock += item.qty;
+        product.soldCount = Math.max(0, product.soldCount - item.qty);
+      }
+    }
+  }
+}
+
+export interface OrderTransitionResult {
+  prevStatus: OrderStatus;
+  nextStatus: OrderStatus;
+  prevPhase: StockPhase;
+  nextPhase: StockPhase;
+  effect: StockTransitionEffect;
+  restocked: boolean;
+}
+
+/**
+ * Applies order status & stock phase transition effects per design §7A.
+ */
+export function applyOrderStatusTransition(
+  order: Order,
+  nextStatus: OrderStatus,
+  options: { products?: Product[]; allowReopenFromReleased?: boolean } = {}
+): OrderTransitionResult {
+  const products = options.products ?? db.getState().products;
+  const prevStatus = order.status;
+  const prevPhase = stockPhaseOf(prevStatus);
+  const nextPhase = stockPhaseOf(nextStatus);
+
+  if (prevPhase === 'released' && nextPhase !== 'released') {
+    if (!options.allowReopenFromReleased || nextPhase !== 'reserved') {
+      throw new OrderClosedError();
+    }
+    const reservedItems: Array<{ variant: Product['variants'][number]; qty: number }> = [];
+    for (const item of order.items) {
+      let matchedVariant: Product['variants'][number] | undefined;
+      for (const product of products) {
+        const v = product.variants.find((x) => x.id === item.variantId);
+        if (v) {
+          matchedVariant = v;
+          break;
+        }
+      }
+      if (!matchedVariant || matchedVariant.stock - matchedVariant.reserved < item.qty) {
+        for (const r of reservedItems) {
+          r.variant.reserved = Math.max(0, r.variant.reserved - r.qty);
+        }
+        throw new OrderStockError(`Maaf, stok untuk ${item.nameSnapshot} (${item.size}) sudah habis.`);
+      }
+      matchedVariant.reserved += item.qty;
+      reservedItems.push({ variant: matchedVariant, qty: item.qty });
+    }
+    order.status = nextStatus;
+    order.paymentStatus = 'pending';
+    return {
+      prevStatus,
+      nextStatus,
+      prevPhase,
+      nextPhase,
+      effect: 'reserve',
+      restocked: false,
+    };
+  }
+
+  let effect: StockTransitionEffect = 'none';
+  if (prevPhase === 'reserved' && nextPhase === 'committed') {
+    commitOrderStock(order, products);
+    effect = 'commit';
+    if (order.paymentStatus !== 'settlement') {
+      order.paymentStatus = 'settlement';
+    }
+  } else if (prevPhase === 'reserved' && nextPhase === 'released') {
+    releaseOrderStock(order, products);
+    effect = 'release';
+  } else if (prevPhase === 'committed' && nextPhase === 'released') {
+    restockOrder(order, products);
+    effect = 'restock';
+  } else if (nextPhase === 'committed' && order.paymentStatus !== 'settlement') {
+    order.paymentStatus = 'settlement';
+  }
+
+  order.status = nextStatus;
+  if (nextStatus === 'expired') {
+    order.paymentStatus = 'expired';
+  } else if (nextStatus === 'failed') {
+    order.paymentStatus = 'failed';
+  } else if (nextStatus === 'pending_payment') {
+    order.paymentStatus = 'pending';
+  }
+
+  return {
+    prevStatus,
+    nextStatus,
+    prevPhase,
+    nextPhase,
+    effect,
+    restocked: effect === 'restock',
+  };
+}
+
+/**
+ * Generates a collision-resistant daily orderNo `FZC-YYYYMMDD-NNN` (highest sequence + 1).
+ */
+export function nextOrderNo(
+  date: Date = new Date(),
+  orders: ReadonlyArray<Pick<Order, 'orderNo'>> = db.getState().orders
+): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const prefix = `FZC-${yyyy}${mm}${dd}-`;
+
+  const existing = new Set<string>();
+  let maxSeq = 0;
+
+  for (const ord of orders) {
+    const code = (ord.orderNo || '').trim().toUpperCase();
+    if (!code) continue;
+    existing.add(code);
+    if (code.startsWith(prefix)) {
+      const tail = code.slice(prefix.length);
+      if (/^\d+$/.test(tail)) {
+        const num = Number.parseInt(tail, 10);
+        if (Number.isFinite(num) && num > maxSeq) {
+          maxSeq = num;
+        }
+      }
+    }
+  }
+
+  let seq = maxSeq + 1;
+  let candidate = `${prefix}${String(seq).padStart(3, '0')}`;
+  while (existing.has(candidate)) {
+    seq += 1;
+    candidate = `${prefix}${String(seq).padStart(3, '0')}`;
+  }
+  return candidate;
+}
+
 class FazchStore {
   private state: DatabaseState;
   private lastSyncedState: DatabaseState | null = null;
@@ -307,8 +540,27 @@ class FazchStore {
   private initPromise: Promise<void> | null = null;
   private persistQueue: Promise<void> = Promise.resolve();
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
+  private loadedForDataDir = '';
 
   constructor() {
+    this.loadedForDataDir = process.env.FAZCH_DATA_DIR?.trim() || '';
+    this.state = this.loadInitialState();
+    this.sweepExpiredOrders(false);
+  }
+
+  private ensureCurrentDataDir(): void {
+    const current = process.env.FAZCH_DATA_DIR?.trim() || '';
+    if (current !== this.loadedForDataDir) {
+      this.reload();
+    }
+  }
+
+  public reload(): void {
+    this.loadedForDataDir = process.env.FAZCH_DATA_DIR?.trim() || '';
+    this.lastSyncedState = null;
+    this.lastRefreshAt = 0;
+    this.initPromise = null;
+    this.rateLimits.clear();
     this.state = this.loadInitialState();
     this.sweepExpiredOrders(false);
   }
@@ -318,6 +570,7 @@ class FazchStore {
   }
 
   public async init(): Promise<void> {
+    this.ensureCurrentDataDir();
     if (!this.initPromise) {
       this.initPromise = this.refresh(true);
     }
@@ -325,6 +578,7 @@ class FazchStore {
   }
 
   public async refresh(force = false): Promise<void> {
+    this.ensureCurrentDataDir();
     if (!force && Date.now() - this.lastRefreshAt < 2000) return;
 
     try {
@@ -343,11 +597,16 @@ class FazchStore {
   }
 
   private loadInitialState(): DatabaseState {
+    const writableDir = getWritableDataDir();
+    const storePath = getStorePath();
+    const bundledDir = getBundledDataDir();
+    const bundledStorePath = path.resolve(bundledDir, 'fazch-store.json');
+
     const candidates: Array<{ dir: string; filePath: string }> = [
-      { dir: WRITABLE_DATA_DIR, filePath: STORE_PATH },
+      { dir: writableDir, filePath: storePath },
     ];
-    if (BUNDLED_STORE_PATH !== STORE_PATH) {
-      candidates.push({ dir: BUNDLED_DATA_DIR, filePath: BUNDLED_STORE_PATH });
+    if (bundledStorePath !== storePath) {
+      candidates.push({ dir: bundledDir, filePath: bundledStorePath });
     }
     for (const candidate of candidates) {
       try {
@@ -364,12 +623,15 @@ class FazchStore {
   }
 
   public persist(): Promise<void> {
+    this.ensureCurrentDataDir();
+    const writableDir = getWritableDataDir();
+    const storePath = getStorePath();
     try {
-      if (STORE_PATH.startsWith(WRITABLE_DATA_DIR + path.sep)) {
-        if (!fs.existsSync(WRITABLE_DATA_DIR)) {
-          fs.mkdirSync(WRITABLE_DATA_DIR, { recursive: true });
+      if (storePath.startsWith(writableDir + path.sep)) {
+        if (!fs.existsSync(writableDir)) {
+          fs.mkdirSync(writableDir, { recursive: true });
         }
-        fs.writeFileSync(STORE_PATH, JSON.stringify(this.state, null, 2), 'utf8');
+        fs.writeFileSync(storePath, JSON.stringify(this.state, null, 2), 'utf8');
       }
     } catch {
       // Keep running in memory if filesystem is read-only (e.g. Vercel Serverless)
@@ -396,6 +658,7 @@ class FazchStore {
   }
 
   public getState(): DatabaseState {
+    this.ensureCurrentDataDir();
     this.sweepExpiredOrders();
     return this.state;
   }
@@ -415,21 +678,19 @@ class FazchStore {
   }
 
   /**
-   * Releases reserved stock for expired pending_payment orders (R12.6).
+   * Releases reserved stock for expired pending_payment orders (R12.6, R22.1).
    */
   public sweepExpiredOrders(persistChanges = true): void {
     const now = Date.now();
     let changed = false;
     for (const order of this.state.orders) {
       if (order.status === 'pending_payment' && new Date(order.expiresAt).getTime() <= now) {
-        order.status = 'expired';
-        order.paymentStatus = 'expired';
-        this.releaseOrderStock(order);
+        applyOrderStatusTransition(order, 'expired', { products: this.state.products });
         order.events.push({
           id: `evt-${crypto.randomUUID().slice(0, 8)}`,
           status: 'expired',
           title: 'Batas Waktu Pembayaran Berakhir',
-          note: 'Reservasi stok dilepas otomatis. Anda dapat membuat kode bayar baru.',
+          note: 'Reservasi stok dilepas otomatis. Kamu dapat membuat kode bayar baru.',
           createdAt: new Date().toISOString(),
         });
         changed = true;
@@ -452,27 +713,30 @@ class FazchStore {
   }
 
   public releaseOrderStock(order: Order): void {
-    for (const item of order.items) {
-      for (const product of this.state.products) {
-        const variant = product.variants.find((v) => v.id === item.variantId);
-        if (variant) {
-          variant.reserved = Math.max(0, variant.reserved - item.qty);
-        }
-      }
-    }
+    releaseOrderStock(order, this.state.products);
   }
 
   public commitOrderStock(order: Order): void {
-    for (const item of order.items) {
-      for (const product of this.state.products) {
-        const variant = product.variants.find((v) => v.id === item.variantId);
-        if (variant) {
-          variant.reserved = Math.max(0, variant.reserved - item.qty);
-          variant.stock = Math.max(0, variant.stock - item.qty);
-          product.soldCount += item.qty;
-        }
-      }
-    }
+    commitOrderStock(order, this.state.products);
+  }
+
+  public restockOrder(order: Order): void {
+    restockOrder(order, this.state.products);
+  }
+
+  public applyOrderStatusTransition(
+    order: Order,
+    nextStatus: OrderStatus,
+    options: { allowReopenFromReleased?: boolean } = {}
+  ): OrderTransitionResult {
+    return applyOrderStatusTransition(order, nextStatus, {
+      products: this.state.products,
+      allowReopenFromReleased: options.allowReopenFromReleased,
+    });
+  }
+
+  public nextOrderNo(date: Date = new Date()): string {
+    return nextOrderNo(date, this.state.orders);
   }
 
   public computeFunnelMetrics(period: AnalyticsPeriod = '30d'): FunnelMetrics {
