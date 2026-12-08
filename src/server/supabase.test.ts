@@ -1,12 +1,36 @@
-import test from 'node:test';
+import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { getSupabaseConfig } from './supabase.js';
 import { db, hydrateDatabaseState } from './store.js';
 import { createApp } from '../../server.js';
 import handler from './vercelHandler.js';
+
+let tempDataDir = '';
+let prevDataDir: string | undefined;
+
+before(() => {
+  prevDataDir = process.env.FAZCH_DATA_DIR;
+  tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fazch-supabase-test-'));
+  const bundledStore = path.resolve(process.cwd(), 'data', 'fazch-store.json');
+  if (fs.existsSync(bundledStore)) {
+    fs.copyFileSync(bundledStore, path.join(tempDataDir, 'fazch-store.json'));
+  }
+  process.env.FAZCH_DATA_DIR = tempDataDir;
+  db.reload();
+});
+
+after(() => {
+  if (prevDataDir !== undefined) process.env.FAZCH_DATA_DIR = prevDataDir;
+  else delete process.env.FAZCH_DATA_DIR;
+  db.reload();
+  if (tempDataDir && fs.existsSync(tempDataDir)) {
+    fs.rmSync(tempDataDir, { recursive: true, force: true });
+  }
+});
 
 test('getSupabaseConfig returns null when unconfigured and prefers service role key when set', () => {
   const prevUrl = process.env.SUPABASE_URL;
@@ -171,8 +195,6 @@ test('Vercel serverless handler serves /api/bootstrap and 404 routes cleanly und
 });
 
 test('POST and DELETE /api/auth/avatar validate magic bytes, max 5MB, and update profile avatarUrl', async () => {
-  const storeFile = path.resolve(process.cwd(), 'data', 'fazch-store.json');
-  const origStoreRaw = fs.existsSync(storeFile) ? fs.readFileSync(storeFile, 'utf8') : null;
   const app = await createApp({ attachFrontend: false });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -242,15 +264,10 @@ test('POST and DELETE /api/auth/avatar validate magic bytes, max 5MB, and update
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     db.getState().users = db.getState().users.filter((u) => !u.email.endsWith('@fazch.test'));
-    if (origStoreRaw !== null) {
-      fs.writeFileSync(storeFile, origStoreRaw, 'utf8');
-    }
   }
 });
 
 test('POST /api/products/:id/reviews validates, sanitizes, and persists live product reviews', async () => {
-  const storeFile = path.resolve(process.cwd(), 'data', 'fazch-store.json');
-  const origStoreRaw = fs.existsSync(storeFile) ? fs.readFileSync(storeFile, 'utf8') : null;
   const app = await createApp({ attachFrontend: false });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -307,9 +324,6 @@ test('POST /api/products/:id/reviews validates, sanitizes, and persists live pro
     if (createdReviewId) {
       const arkan = db.getState().products.find((p) => p.id === 'prod-arkan');
       if (arkan) arkan.reviews = arkan.reviews.filter((r) => r.id !== createdReviewId);
-    }
-    if (origStoreRaw !== null) {
-      fs.writeFileSync(storeFile, origStoreRaw, 'utf8');
     }
   }
 });
