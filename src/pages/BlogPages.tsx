@@ -178,7 +178,7 @@ export function BlogListPage() {
                   </Link>
                 </h2>
 
-                <p className="text-sm sm:text-base text-[#4B4B4B] leading-relaxed line-clamp-4 text-pretty">
+                <p className="text-sm sm:text-base text-[#4B4B4B] leading-relaxed line-clamp-4 text-pretty break-words [overflow-wrap:anywhere] min-w-0">
                   {leadPost.excerpt}
                 </p>
 
@@ -226,7 +226,7 @@ export function BlogListPage() {
                       </Link>
                     </h2>
 
-                    <p className="text-sm text-[#4B4B4B] leading-relaxed line-clamp-3 text-pretty">
+                    <p className="text-sm text-[#4B4B4B] leading-relaxed line-clamp-3 text-pretty break-words [overflow-wrap:anywhere] min-w-0">
                       {post.excerpt}
                     </p>
 
@@ -295,7 +295,7 @@ export function BlogDetailPage({ slug }: { slug: string }) {
 
   return (
     <article className="max-w-5xl mx-auto px-4 md:px-8 lg:px-12 py-12 md:py-16 space-y-12">
-      <header className="space-y-5 max-w-3xl">
+      <header className="space-y-5 max-w-3xl min-w-0">
         <Link
           to="/blog"
           className="min-h-[44px] inline-flex items-center gap-2 text-xs font-semibold text-[#4B4B4B] hover:text-[#1F1F1F]"
@@ -316,7 +316,7 @@ export function BlogDetailPage({ slug }: { slug: string }) {
         <h1 className="font-display text-3xl sm:text-[42px] sm:leading-[48px] tracking-[-0.02em] font-semibold text-[#1F1F1F] text-balance break-words [overflow-wrap:anywhere] min-w-0">
           {post.title}
         </h1>
-        <p className="text-base sm:text-lg text-[#4B4B4B] leading-relaxed text-pretty">
+        <p className="text-base sm:text-lg text-[#4B4B4B] leading-relaxed text-pretty break-words [overflow-wrap:anywhere] min-w-0">
           {post.excerpt}
         </p>
       </header>
@@ -332,7 +332,7 @@ export function BlogDetailPage({ slug }: { slug: string }) {
         />
       </div>
 
-      <div className="max-w-2xl mx-auto">
+      <div className="max-w-2xl mx-auto min-w-0">
         <SafeMarkdown content={post.bodyMd} />
       </div>
 
@@ -373,7 +373,7 @@ export function BlogDetailPage({ slug }: { slug: string }) {
                     <span className="font-medium text-[#1F1F1F]">{rp.category}</span>
                     <time dateTime={rp.publishedAt}>{formatDateIndo(rp.publishedAt)}</time>
                   </div>
-                  <p className="font-display text-lg font-semibold text-[#1F1F1F] group-hover:underline underline-offset-4">
+                  <p className="font-display text-lg font-semibold text-[#1F1F1F] group-hover:underline underline-offset-4 break-words [overflow-wrap:anywhere]">
                     {rp.title}
                   </p>
                 </div>

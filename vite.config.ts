@@ -18,24 +18,20 @@ export default defineConfig(() => {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.includes('node_modules')) {
-              if (id.includes('react/') || id.includes('react-dom/')) {
+            const normId = id.replace(/\\/g, '/');
+            if (normId.includes('/node_modules/')) {
+              if (
+                normId.includes('/node_modules/react/') ||
+                normId.includes('/node_modules/react-dom/') ||
+                normId.includes('/node_modules/scheduler/')
+              ) {
                 return 'react-vendor';
               }
-              if (id.includes('lucide-react')) {
+              if (normId.includes('/node_modules/lucide-react/')) {
                 return 'lucide';
               }
-              if (id.includes('motion')) {
+              if (normId.includes('/node_modules/motion/')) {
                 return 'motion';
-              }
-              // Charts are admin-only: keep Recharts + d3 out of the admin page chunk (R22.6)
-              if (
-                id.includes('recharts') ||
-                id.includes('/d3-') ||
-                id.includes('/victory-vendor/') ||
-                id.includes('internmap')
-              ) {
-                return 'charts';
               }
             }
           },

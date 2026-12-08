@@ -84,9 +84,8 @@
 .hit-44::after {
   content: "";
   position: absolute;
-  inset: min(0px, calc((44px - 100%) / 2));
-  min-width: 44px;
-  min-height: 44px;
+  inset-block: min(0px, calc((100% - 44px) / 2));
+  inset-inline: min(0px, calc((100% - 44px) / 2));
 }
 
 /* Motion preferences (R20 / design.md §11) */
