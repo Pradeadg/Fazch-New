@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
@@ -8,6 +8,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
 import { formatDateIndo, formatRupiah } from '../../utils/format';
 import {
   formatOrderStatusLabel,
@@ -16,12 +17,14 @@ import {
   ORDER_STATUS_META,
 } from '../../utils/adminHelpers';
 import type { Order, OrderStatus } from '../../types/fazch';
-import { Button, SafeImage, useFocusTrap } from '../ui/Primitives';
+import { Button, ConfirmDialog, SafeImage, useFocusTrap } from '../ui/Primitives';
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 
 interface AdminOrdersProps {
   orders: Order[];
   selectedOrderId: string | null;
   onSelectOrder: (orderId: string | null) => void;
+  onDirtyChange?: (dirty: boolean) => void;
   onUpdateOrder: (
     orderId: string,
     payload: { status: OrderStatus; trackingNo: string | null; note?: string }
@@ -41,14 +44,17 @@ export function AdminOrders({
   orders,
   selectedOrderId,
   onSelectOrder,
+  onDirtyChange,
   onUpdateOrder,
 }: AdminOrdersProps) {
+  const { showToast } = useStore();
   const [filterTab, setFilterTab] = useState<OrderFilterTab>('all');
   const [query, setQuery] = useState('');
   const [statusDraft, setStatusDraft] = useState<OrderStatus>('processing');
   const [resiDraft, setResiDraft] = useState('');
   const [noteDraft, setNoteDraft] = useState('');
   const [saving, setSaving] = useState(false);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [printMode, setPrintMode] = useState<'invoice' | 'packing' | null>(null);
 
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -58,14 +64,40 @@ export function AdminOrders({
     [orders, selectedOrderId]
   );
 
-  useFocusTrap(Boolean(selectedOrder), drawerRef, () => onSelectOrder(null));
+  const isDirty = Boolean(
+    selectedOrder &&
+      (statusDraft !== selectedOrder.status ||
+        resiDraft !== (selectedOrder.trackingNo || '') ||
+        noteDraft !== '')
+  );
 
   useEffect(() => {
-    if (!selectedOrder) return;
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
+
+  const { confirmDiscard, DiscardDialog, showConfirm } = useUnsavedChangesGuard({ isDirty });
+
+  const handleRequestCloseDrawer = useCallback(() => {
+    if (showConfirm || cancelConfirmOpen) return;
+    confirmDiscard(() => onSelectOrder(null));
+  }, [showConfirm, cancelConfirmOpen, confirmDiscard, onSelectOrder]);
+
+  useFocusTrap(Boolean(selectedOrder), drawerRef, handleRequestCloseDrawer);
+
+  useEffect(() => {
+    if (!selectedOrder) {
+      setCancelConfirmOpen(false);
+      return;
+    }
     setStatusDraft(selectedOrder.status);
     setResiDraft(selectedOrder.trackingNo || '');
     setNoteDraft('');
     setPrintMode(null);
+    setCancelConfirmOpen(false);
   }, [selectedOrder?.id]);
 
   const openOrderDrawer = (ord: Order) => {
@@ -115,8 +147,7 @@ export function AdminOrders({
     return list;
   }, [orders, filterTab, query]);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeOrderUpdate = async () => {
     if (!selectedOrder) return;
     setSaving(true);
     try {
@@ -126,11 +157,31 @@ export function AdminOrders({
         note: noteDraft.trim() || undefined,
       });
       if (ok) {
+        setResiDraft(resiDraft.trim());
         setNoteDraft('');
       }
+      setCancelConfirmOpen(false);
+    } catch (err) {
+      setCancelConfirmOpen(false);
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memperbarui status pesanan. Periksa koneksi lalu coba lagi.',
+        'error'
+      );
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrder) return;
+    if (statusDraft === 'cancelled' && selectedOrder.status !== 'cancelled') {
+      setCancelConfirmOpen(true);
+      return;
+    }
+    await executeOrderUpdate();
   };
 
   const buildWhatsappHref = (ord: Order) => {
@@ -184,21 +235,27 @@ export function AdminOrders({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari no. pesanan, nama, WA, resi…"
-            className="w-full h-10 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+            className="w-full min-h-11 h-11 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
           />
         </div>
       </div>
 
       {/* Quick Filter Tabs */}
-      <div className="no-print flex flex-wrap gap-2">
+      <div
+        role="tablist"
+        aria-label="Filter status pesanan"
+        className="no-print flex flex-wrap gap-2"
+      >
         {filterTabs.map((t) => {
           const active = filterTab === t.id;
           return (
             <button
               key={t.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setFilterTab(t.id)}
-              className={`inline-flex items-center gap-2 min-h-[38px] px-4 rounded-full text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
+              className={`inline-flex items-center gap-2 min-h-11 px-4 rounded-full text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
                 active
                   ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                   : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F] hover:text-[#1F1F1F]'
@@ -206,7 +263,7 @@ export function AdminOrders({
             >
               <span>{t.label}</span>
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                className={`px-1.5 py-0.5 rounded-full text-xs tabular-nums ${
                   active ? 'bg-white/20 text-white' : 'bg-[#F5F5F5] text-[#403F3F]'
                 }`}
               >
@@ -247,19 +304,12 @@ export function AdminOrders({
                   return (
                     <tr
                       key={ord.id}
-                      tabIndex={0}
                       onClick={() => openOrderDrawer(ord)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openOrderDrawer(ord);
-                        }
-                      }}
-                      className="hover:bg-[#FAFAFA] focus-visible:outline-none focus-visible:bg-[#F5F5F5] transition-colors cursor-pointer"
+                      className="hover:bg-[#FAFAFA] transition-colors cursor-pointer"
                     >
                       <td className="py-3.5 px-4">
                         <p className="font-semibold text-[#1F1F1F] tabular-nums">{ord.orderNo}</p>
-                        <p className="text-[11px] text-[#707070]">{formatDateIndo(ord.createdAt)}</p>
+                        <p className="text-xs text-[#707070]">{formatDateIndo(ord.createdAt)}</p>
                       </td>
                       <td className="py-3.5 px-4">
                         <p className="font-medium text-[#1F1F1F]">{ord.customerName}</p>
@@ -269,7 +319,7 @@ export function AdminOrders({
                         <p className="text-xs text-[#1F1F1F]">
                           {ord.items.reduce((s, i) => s + i.qty, 0)} pcs · {ord.courier} {ord.service}
                         </p>
-                        <p className="text-[11px] text-[#707070] tabular-nums">
+                        <p className="text-xs text-[#707070] tabular-nums">
                           {ord.trackingNo ? `Resi: ${ord.trackingNo}` : ord.shippingAddress.city}
                         </p>
                       </td>
@@ -278,14 +328,19 @@ export function AdminOrders({
                       </td>
                       <td className="py-3.5 px-4">
                         <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badge.cls}`}
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold ${badge.cls}`}
                         >
                           {badge.label}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                        <Button variant="secondary" size="sm" onClick={() => openOrderDrawer(ord)}>
-                          Detail
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          aria-label={`Lihat detail pesanan ${ord.orderNo}`}
+                          onClick={() => openOrderDrawer(ord)}
+                        >
+                          Lihat detail
                         </Button>
                       </td>
                     </tr>
@@ -305,7 +360,7 @@ export function AdminOrders({
           aria-label={`Detail Pesanan ${selectedOrder.orderNo}`}
           className="fixed inset-0 z-50 flex justify-end bg-black/45"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) onSelectOrder(null);
+            if (e.target === e.currentTarget) handleRequestCloseDrawer();
           }}
         >
           <div
@@ -323,9 +378,9 @@ export function AdminOrders({
               </div>
               <button
                 type="button"
-                onClick={() => onSelectOrder(null)}
+                onClick={handleRequestCloseDrawer}
                 aria-label="Tutup detail pesanan"
-                className="h-11 w-11 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                className="h-11 w-11 min-h-11 min-w-11 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -435,7 +490,7 @@ export function AdminOrders({
                   href={buildWhatsappHref(selectedOrder)}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black transition-colors"
+                  className="inline-flex items-center gap-2 min-h-11 px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black transition-colors"
                 >
                   <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Hubungi via WhatsApp</span>
@@ -537,7 +592,7 @@ export function AdminOrders({
                       id="order-status-select"
                       value={statusDraft}
                       onChange={(e) => setStatusDraft(e.target.value as OrderStatus)}
-                      className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                      className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                     >
                       <option value="pending_payment">Menunggu Pembayaran</option>
                       <option value="paid">Dibayar (Perlu Diproses)</option>
@@ -561,7 +616,7 @@ export function AdminOrders({
                       value={resiDraft}
                       onChange={(e) => setResiDraft(e.target.value)}
                       placeholder="Contoh: JNE04261129001…"
-                      className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F] tabular-nums"
+                      className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F] tabular-nums"
                     />
                   </div>
                 </div>
@@ -578,7 +633,7 @@ export function AdminOrders({
                     value={noteDraft}
                     onChange={(e) => setNoteDraft(e.target.value)}
                     placeholder="Kosongkan untuk catatan otomatis…"
-                    className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                    className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                   />
                 </div>
                 <Button type="submit" variant="primary" size="sm" loading={saving}>
@@ -601,7 +656,7 @@ export function AdminOrders({
                         <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-[#1F1F1F]" />
                         <p className="text-xs font-semibold text-[#1F1F1F]">{evt.title}</p>
                         <p className="text-xs text-[#4B4B4B] mt-0.5">{evt.note}</p>
-                        <p className="text-[11px] text-[#707070] mt-0.5 tabular-nums">
+                        <p className="text-xs text-[#707070] mt-0.5 tabular-nums">
                           {formatDateIndo(evt.createdAt)}
                         </p>
                       </div>
@@ -609,6 +664,21 @@ export function AdminOrders({
                 </div>
               </div>
             </div>
+
+            <ConfirmDialog
+              open={cancelConfirmOpen}
+              onClose={() => {
+                if (!saving) setCancelConfirmOpen(false);
+              }}
+              title="Batalkan pesanan ini?"
+              description="Stok produk pada pesanan ini akan dikembalikan ke inventori dan pembeli akan melihat status pesanan Dibatalkan."
+              confirmLabel="Batalkan Pesanan"
+              cancelLabel="Kembali"
+              variant="danger"
+              loading={saving}
+              onConfirm={executeOrderUpdate}
+            />
+            {DiscardDialog}
           </div>
         </div>
       )}

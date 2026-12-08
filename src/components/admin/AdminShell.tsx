@@ -21,7 +21,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { Link } from '../../context/RouterContext';
+import { useRouter } from '../../context/RouterContext';
 import { formatRupiah } from '../../utils/format';
 import { formatOrderStatusLabel } from '../../utils/adminHelpers';
 import { useFocusTrap } from '../ui/Primitives';
@@ -32,6 +32,7 @@ interface AdminShellProps {
   onSelectView: (view: AdminView) => void;
   onQuickCreateProduct: () => void;
   onInspectOrder: (orderId: string) => void;
+  onLeaveStore?: () => void;
   onLogout: () => void;
   overview: AdminOverviewData | null;
   children: React.ReactNode;
@@ -55,10 +56,12 @@ export function AdminShell({
   onSelectView,
   onQuickCreateProduct,
   onInspectOrder,
+  onLeaveStore,
   onLogout,
   overview,
   children,
 }: AdminShellProps) {
+  const { navigate } = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
@@ -316,7 +319,7 @@ export function AdminShell({
               <span className="font-display text-sm font-bold tracking-[0.14em] text-[#1F1F1F]">
                 FAZCH
               </span>
-              <span className="text-[11px] font-medium text-[#707070]">Pengelola Toko</span>
+              <span className="text-xs font-medium text-[#707070]">Pengelola Toko</span>
             </div>
           )}
         </div>
@@ -325,7 +328,7 @@ export function AdminShell({
             type="button"
             onClick={() => setMobileOpen(false)}
             aria-label="Tutup menu"
-            className="h-10 w-10 rounded-lg inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+            className="h-11 w-11 min-h-11 min-w-11 rounded-lg inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -341,10 +344,11 @@ export function AdminShell({
               {(!collapsed || isMobileDrawer) && (
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() =>
                     setOpenGroups((prev) => ({ ...prev, [group.key]: !isOpen }))
                   }
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-semibold text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                  className="flex min-h-11 w-full items-center justify-between rounded-md px-2.5 py-2 text-xs font-semibold text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
                 >
                   <span>{group.label}</span>
                   <ChevronDown
@@ -371,7 +375,7 @@ export function AdminShell({
                         }}
                         title={collapsed && !isMobileDrawer ? item.label : undefined}
                         aria-current={active ? 'page' : undefined}
-                        className={`group relative w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
+                        className={`group relative w-full min-h-11 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
                           active
                             ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                             : 'text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
@@ -388,7 +392,7 @@ export function AdminShell({
                             <span className="flex-1 text-left truncate">{item.label}</span>
                             {item.badge !== undefined && (
                               <span
-                                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums ${
+                                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${
                                   active
                                     ? 'bg-white text-[#1F1F1F]'
                                     : 'bg-[#1F1F1F] text-[#FAFAFA]'
@@ -410,28 +414,35 @@ export function AdminShell({
 
         <div className="my-2 border-t border-[#E1E1E1]" />
 
-        <Link
-          to="/"
-          className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] ${
+        <a
+          href="/"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            setMobileOpen(false);
+            if (onLeaveStore) onLeaveStore();
+            else navigate('/');
+          }}
+          className={`min-h-11 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] ${
             collapsed && !isMobileDrawer ? 'justify-center px-2' : ''
           }`}
           title="Lihat Toko"
         >
           <ExternalLink className="h-[18px] w-[18px] shrink-0 text-[#707070]" aria-hidden="true" />
           {(!collapsed || isMobileDrawer) && <span>Lihat Toko</span>}
-        </Link>
+        </a>
       </nav>
 
       {/* Sidebar Footer */}
       <div className="border-t border-[#E1E1E1] p-3">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1F1F1F] text-[11px] font-bold text-[#FAFAFA]">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-bold text-[#FAFAFA]">
             AD
           </div>
           {(!collapsed || isMobileDrawer) && (
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-[#1F1F1F] truncate">Admin FAZCH</p>
-              <p className="text-[11px] text-[#707070] truncate">Pengelola Toko</p>
+              <p className="text-xs text-[#707070] truncate">Pengelola Toko</p>
             </div>
           )}
           {(!collapsed || isMobileDrawer) && (
@@ -440,7 +451,7 @@ export function AdminShell({
               onClick={onLogout}
               aria-label="Keluar dari Pengelola Toko"
               title="Keluar"
-              className="rounded-lg p-2 text-[#707070] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+              className="h-11 w-11 min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[#707070] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -462,14 +473,17 @@ export function AdminShell({
         <button
           type="button"
           onClick={() => setCollapsed((v) => !v)}
+          aria-pressed={collapsed}
           aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-          className="absolute -right-3 top-20 flex h-6 w-6 items-center justify-center rounded-full border border-[#E1E1E1] bg-white text-[#403F3F] shadow-sm hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+          className="absolute -right-[22px] top-[70px] flex h-11 w-11 min-h-11 min-w-11 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
         >
-          {collapsed ? (
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
+          <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#E1E1E1] bg-white text-[#403F3F] shadow-sm hover:bg-[#F5F5F5]">
+            {collapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </span>
         </button>
       </aside>
 
@@ -500,7 +514,7 @@ export function AdminShell({
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Buka menu navigasi"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] lg:hidden cursor-pointer"
+              className="flex h-11 w-11 min-h-11 min-w-11 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] lg:hidden cursor-pointer"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -509,14 +523,14 @@ export function AdminShell({
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="Buka pencarian cepat"
-              className="relative flex h-9 w-48 sm:w-72 items-center rounded-lg border border-[#E1E1E1] bg-[#F5F5F5] pl-9 pr-3 text-left text-xs sm:text-sm text-[#707070] hover:border-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
+              className="relative flex min-h-11 h-11 w-48 sm:w-72 items-center rounded-lg border border-[#E1E1E1] bg-[#F5F5F5] pl-9 pr-3 text-left text-xs sm:text-sm text-[#707070] hover:border-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
             >
               <Search
                 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#707070]"
                 aria-hidden="true"
               />
               <span className="truncate">Cari pesanan, produk, menu…</span>
-              <kbd className="hidden sm:inline-block ml-auto rounded border border-[#E1E1E1] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#403F3F]">
+              <kbd className="hidden sm:inline-block ml-auto rounded border border-[#E1E1E1] bg-white px-1.5 py-0.5 text-xs font-semibold text-[#403F3F]">
                 ⌘K
               </kbd>
             </button>
@@ -526,7 +540,7 @@ export function AdminShell({
             <button
               type="button"
               onClick={onQuickCreateProduct}
-              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-11 h-11 px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 transition-colors cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Tambah Produk</span>
@@ -539,11 +553,11 @@ export function AdminShell({
                 onClick={() => setNotifOpen((v) => !v)}
                 aria-label="Notifikasi Toko"
                 aria-expanded={notifOpen}
-                className="relative flex h-10 w-10 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                className="relative flex h-11 w-11 min-h-11 min-w-11 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
                 {(pendingOrdersCount > 0 || lowStockCount > 0) && (
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#C62828]" />
+                  <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[#C62828]" />
                 )}
               </button>
 
@@ -553,7 +567,7 @@ export function AdminShell({
                     <p className="font-display text-sm font-semibold text-[#1F1F1F]">
                       Perlu Tindakan
                     </p>
-                    <span className="text-[11px] font-medium text-[#707070] tabular-nums">
+                    <span className="text-xs font-medium text-[#707070] tabular-nums">
                       {pendingOrdersCount} pesanan · {lowStockCount} stok menipis
                     </span>
                   </div>
@@ -571,13 +585,13 @@ export function AdminShell({
                             setNotifOpen(false);
                             onInspectOrder(ord.id);
                           }}
-                          className="w-full text-left p-2.5 rounded-xl bg-[#F5F5F5] hover:bg-[#EEEEEE] transition-colors cursor-pointer"
+                          className="w-full min-h-11 text-left p-2.5 rounded-xl bg-[#F5F5F5] hover:bg-[#EEEEEE] transition-colors cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#1F1F1F]">
                             <span className="tabular-nums">{ord.orderNo}</span>
                             <span className="tabular-nums">{formatRupiah(ord.total)}</span>
                           </div>
-                          <p className="text-[11px] text-[#707070] mt-0.5 truncate">
+                          <p className="text-xs text-[#707070] mt-0.5 truncate">
                             {ord.customerName} · {formatOrderStatusLabel(ord.status)}
                           </p>
                         </button>
@@ -590,7 +604,7 @@ export function AdminShell({
                           setNotifOpen(false);
                           onSelectView('products');
                         }}
-                        className="w-full text-left p-2.5 rounded-xl border border-[#E1E1E1] hover:bg-[#F5F5F5] text-xs text-[#B26A00] font-medium cursor-pointer"
+                        className="w-full min-h-11 text-left p-2.5 rounded-xl border border-[#E1E1E1] hover:bg-[#F5F5F5] text-xs text-[#B26A00] font-medium cursor-pointer"
                       >
                         {lowStockCount} varian memiliki stok ≤ 3 unit. Periksa stok produk
                       </button>
@@ -607,7 +621,7 @@ export function AdminShell({
                 onClick={() => setProfileOpen((v) => !v)}
                 aria-label="Menu Profil Admin"
                 aria-expanded={profileOpen}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-bold text-[#FAFAFA] hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 cursor-pointer"
+                className="flex h-11 w-11 min-h-11 min-w-11 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-bold text-[#FAFAFA] hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 cursor-pointer"
               >
                 AD
               </button>
@@ -615,7 +629,7 @@ export function AdminShell({
                 <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-[#E1E1E1] bg-white p-2 fazch-popover z-50">
                   <div className="px-3 py-2 border-b border-[#E1E1E1] mb-1">
                     <p className="text-xs font-semibold text-[#1F1F1F]">Admin FAZCH</p>
-                    <p className="text-[11px] text-[#707070]">Sesi Aktif</p>
+                    <p className="text-xs text-[#707070]">Sesi Aktif</p>
                   </div>
                   <button
                     type="button"
@@ -623,7 +637,7 @@ export function AdminShell({
                       setProfileOpen(false);
                       onSelectView('settings');
                     }}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] cursor-pointer"
+                    className="w-full min-h-11 text-left px-3 py-2 rounded-lg text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] cursor-pointer"
                   >
                     Pengaturan &amp; Tim Admin
                   </button>
@@ -633,7 +647,7 @@ export function AdminShell({
                       setProfileOpen(false);
                       onLogout();
                     }}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#C62828] hover:bg-[#F5F5F5] cursor-pointer"
+                    className="w-full min-h-11 text-left px-3 py-2 rounded-lg text-xs font-medium text-[#C62828] hover:bg-[#F5F5F5] cursor-pointer"
                   >
                     Keluar
                   </button>
@@ -686,7 +700,7 @@ export function AdminShell({
               <button
                 type="button"
                 onClick={() => setPaletteOpen(false)}
-                className="text-[11px] font-medium px-2 py-1 rounded border border-[#E1E1E1] text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                className="min-h-11 min-w-11 px-3 text-xs font-medium rounded border border-[#E1E1E1] text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 ESC
               </button>
@@ -702,13 +716,13 @@ export function AdminShell({
                     key={item.id}
                     type="button"
                     onClick={item.onRun}
-                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
+                    className="w-full min-h-11 flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-[#1F1F1F] truncate">{item.title}</p>
                       <p className="text-xs text-[#707070] truncate">{item.subtitle}</p>
                     </div>
-                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EEEEEE] text-[#403F3F] shrink-0">
+                    <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-[#EEEEEE] text-[#403F3F] shrink-0">
                       {item.group}
                     </span>
                   </button>

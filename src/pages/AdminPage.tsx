@@ -15,6 +15,7 @@ import type { ProductSavePayload } from '../components/admin/AdminProductEditor'
 import { AdminCustomers } from '../components/admin/AdminCustomers';
 import { AdminBanners, AdminBlog, AdminCategories } from '../components/admin/AdminContent';
 import { AdminSettings } from '../components/admin/AdminSettings';
+import { useUnsavedChangesGuard } from '../components/admin/useUnsavedChangesGuard';
 
 const VALID_ADMIN_VIEWS: AdminView[] = [
   'overview',
@@ -38,7 +39,7 @@ function parseAdminView(raw: string | null): AdminView {
 
 export function AdminPage() {
   const { refreshBootstrap, showToast } = useStore();
-  const { searchParams, setQueryParams } = useRouter();
+  const { navigate, searchParams, setQueryParams } = useRouter();
 
   // Keep admin token strictly in React memory (never localStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -60,6 +61,10 @@ export function AdminPage() {
   );
   const [productEditorOpen, setProductEditorOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({
+    isDirty: hasUnsavedChanges,
+  });
 
   const tabParam = searchParams.get('tab');
   const orderParam = searchParams.get('order');
@@ -74,10 +79,16 @@ export function AdminPage() {
 
   const setActiveView = useCallback(
     (view: AdminView) => {
-      setActiveViewState(view);
-      setQueryParams({ tab: view, ...(view !== 'orders' ? { order: null } : {}) }, true);
+      if (view === activeView) return;
+      confirmDiscard(() => {
+        setHasUnsavedChanges(false);
+        setProductEditorOpen(false);
+        setEditingProduct(null);
+        setActiveViewState(view);
+        setQueryParams({ tab: view, ...(view !== 'orders' ? { order: null } : {}) }, true);
+      });
     },
-    [setQueryParams]
+    [activeView, confirmDiscard, setQueryParams]
   );
 
   const setSelectedOrderId = useCallback(
@@ -90,10 +101,16 @@ export function AdminPage() {
 
   useEffect(() => {
     fetch('/api/admin/status')
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) throw new Error('Gagal memeriksa status server');
+        return r.json();
+      })
       .then((d) => setNeedsSetup(Boolean(d.needsSetup)))
-      .catch(() => setNeedsSetup(false));
-  }, []);
+      .catch(() => {
+        setNeedsSetup(false);
+        showToast('Gagal memeriksa status pengelola toko. Periksa koneksi lalu muat ulang.', 'error');
+      });
+  }, [showToast]);
 
   const loadOverview = useCallback(
     async (token: string, nextPeriod: AnalyticsPeriod = period) => {
@@ -103,16 +120,24 @@ export function AdminPage() {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) {
-          setAdminToken(null);
+          const errData = await res.json().catch(() => ({}));
+          if (res.status === 401 || res.status === 403) {
+            setAdminToken(null);
+            showToast(errData.message || 'Sesi pengelola toko berakhir. Silakan masuk kembali.', 'error');
+          } else {
+            showToast(errData.message || 'Gagal memuat ringkasan toko. Silakan coba lagi.', 'error');
+          }
           return;
         }
         const data = (await res.json()) as AdminOverviewData;
         setOverview(data);
+      } catch {
+        showToast('Koneksi bermasalah saat memuat data toko. Periksa internet lalu coba lagi.', 'error');
       } finally {
         setLoadingData(false);
       }
     },
-    [period]
+    [period, showToast]
   );
 
   useEffect(() => {
@@ -140,7 +165,7 @@ export function AdminPage() {
       setPasswordInput('');
       showToast('Selamat datang di Pengelola Toko FAZCH.', 'success');
     } catch {
-      setAuthError('Koneksi bermasalah. Periksa internet Anda lalu coba lagi.');
+      setAuthError('Koneksi bermasalah. Periksa internet kamu lalu coba lagi.');
     } finally {
       setAuthLoading(false);
     }
@@ -164,14 +189,20 @@ export function AdminPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(data.message || 'Perubahan belum dapat disimpan. Silakan coba lagi.', 'error');
+        const message =
+          typeof data?.message === 'string' && data.message.trim()
+            ? data.message
+            : data?.code === 'ORDER_CLOSED'
+              ? 'Pesanan yang sudah ditutup tidak dapat diubah statusnya.'
+              : 'Perubahan belum dapat disimpan. Silakan coba lagi.';
+        showToast(message, 'error');
         return false;
       }
       if (successMsg) showToast(successMsg, 'success');
       await Promise.all([loadOverview(adminToken, period), refreshBootstrap()]);
       return true;
     } catch {
-      showToast('Koneksi terputus saat menghubungi server.', 'error');
+      showToast('Koneksi terputus saat menghubungi server. Periksa koneksi internet lalu coba lagi.', 'error');
       return false;
     }
   };
@@ -239,7 +270,7 @@ export function AdminPage() {
           <div className="text-center">
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#403F3F] hover:text-[#1F1F1F] hover:underline"
+              className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 text-xs font-medium text-[#403F3F] hover:text-[#1F1F1F] hover:underline"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Kembali ke Beranda Toko</span>
@@ -255,18 +286,42 @@ export function AdminPage() {
       activeView={activeView}
       onSelectView={setActiveView}
       onQuickCreateProduct={() => {
-        setActiveView('products');
-        setEditingProduct(null);
-        setProductEditorOpen(true);
+        if (activeView === 'products') {
+          setEditingProduct(null);
+          setProductEditorOpen(true);
+          return;
+        }
+        confirmDiscard(() => {
+          setHasUnsavedChanges(false);
+          setActiveViewState('products');
+          setQueryParams({ tab: 'products', order: null }, true);
+          setEditingProduct(null);
+          setProductEditorOpen(true);
+        });
       }}
       onInspectOrder={(orderId) => {
-        setActiveViewState('orders');
-        setSelectedOrderIdState(orderId);
-        setQueryParams({ tab: 'orders', order: orderId }, true);
+        if (activeView === 'orders' && selectedOrderId === orderId) return;
+        confirmDiscard(() => {
+          setHasUnsavedChanges(false);
+          setProductEditorOpen(false);
+          setEditingProduct(null);
+          setActiveViewState('orders');
+          setSelectedOrderIdState(orderId);
+          setQueryParams({ tab: 'orders', order: orderId }, true);
+        });
+      }}
+      onLeaveStore={() => {
+        confirmDiscard(() => {
+          setHasUnsavedChanges(false);
+          navigate('/');
+        });
       }}
       onLogout={() => {
-        setAdminToken(null);
-        setOverview(null);
+        confirmDiscard(() => {
+          setHasUnsavedChanges(false);
+          setAdminToken(null);
+          setOverview(null);
+        });
       }}
       overview={overview}
     >
@@ -298,6 +353,7 @@ export function AdminPage() {
                 orders={overview.orders}
                 selectedOrderId={selectedOrderId}
                 onSelectOrder={setSelectedOrderId}
+                onDirtyChange={setHasUnsavedChanges}
                 onUpdateOrder={(orderId, payload: { status: OrderStatus; trackingNo: string | null; note?: string }) =>
                   handleApiAction(
                     `/api/admin/orders/${orderId}`,
@@ -316,6 +372,7 @@ export function AdminPage() {
                 adminToken={adminToken}
                 editorOpen={productEditorOpen}
                 editingProduct={editingProduct}
+                onDirtyChange={setHasUnsavedChanges}
                 onOpenCreate={() => {
                   setEditingProduct(null);
                   setProductEditorOpen(true);
@@ -368,6 +425,7 @@ export function AdminPage() {
                 bundles={overview.bundles}
                 products={overview.products}
                 adminToken={adminToken}
+                onDirtyChange={setHasUnsavedChanges}
                 onSaveBundle={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/bundles/${existingId}` : '/api/admin/bundles',
@@ -399,6 +457,7 @@ export function AdminPage() {
               <AdminCategories
                 categories={overview.categories}
                 adminToken={adminToken}
+                onDirtyChange={setHasUnsavedChanges}
                 onSaveCategory={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/categories/${existingId}` : '/api/admin/categories',
@@ -434,6 +493,7 @@ export function AdminPage() {
                 banners={overview.banners}
                 categories={overview.categories}
                 adminToken={adminToken}
+                onDirtyChange={setHasUnsavedChanges}
                 onSaveBanner={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/banners/${existingId}` : '/api/admin/banners',
@@ -466,6 +526,7 @@ export function AdminPage() {
                 lookbooks={overview.lookbooks}
                 products={overview.products}
                 adminToken={adminToken}
+                onDirtyChange={setHasUnsavedChanges}
                 onSaveLookbook={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/lookbooks/${existingId}` : '/api/admin/lookbooks',
@@ -497,6 +558,7 @@ export function AdminPage() {
               <AdminBlog
                 posts={overview.posts}
                 adminToken={adminToken}
+                onDirtyChange={setHasUnsavedChanges}
                 onSavePost={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/posts/${existingId}` : '/api/admin/posts',
@@ -522,6 +584,7 @@ export function AdminPage() {
                 faqs={overview.faqs}
                 users={overview.users}
                 adminToken={adminToken}
+                onDirtyChange={setHasUnsavedChanges}
                 onSaveSettings={(patch) =>
                   handleApiAction(
                     '/api/admin/settings',
@@ -559,6 +622,7 @@ export function AdminPage() {
           </>
         )
       )}
+      {DiscardDialog}
     </AdminShell>
   );
 }

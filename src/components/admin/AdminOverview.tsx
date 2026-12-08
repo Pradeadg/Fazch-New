@@ -140,7 +140,7 @@ export function AdminOverview({
 
         <div
           className="inline-flex items-center gap-1 rounded-full border border-[#E1E1E1] bg-white p-1 self-start sm:self-auto"
-          role="group"
+          role="tablist"
           aria-label="Pilih rentang waktu"
         >
           {PERIOD_OPTIONS.map((opt) => {
@@ -149,8 +149,10 @@ export function AdminOverview({
               <button
                 key={opt.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => onChangePeriod(opt.id)}
-                className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
+                className={`min-h-11 min-w-11 px-4 py-2 rounded-full text-xs font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
                   active ? 'bg-[#1F1F1F] text-[#FAFAFA]' : 'text-[#4B4B4B] hover:text-[#1F1F1F]'
                 }`}
               >
@@ -254,7 +256,7 @@ export function AdminOverview({
               <CartesianGrid strokeDasharray="3 3" stroke="#EEEEEE" horizontal={false} />
               <XAxis
                 type="number"
-                tick={{ fontSize: 11, fill: '#707070' }}
+                tick={{ fontSize: 12, fill: '#707070' }}
                 axisLine={{ stroke: '#E1E1E1' }}
                 tickLine={false}
                 allowDecimals={false}
@@ -283,7 +285,7 @@ export function AdminOverview({
               <p className="text-xs text-[#707070] truncate">{step.label}</p>
               <div className="flex items-baseline justify-between mt-0.5 tabular-nums">
                 <span className="text-sm font-semibold text-[#1F1F1F]">{step.count}</span>
-                <span className="text-[11px] font-medium text-[#4B4B4B]">{step.stepRatePct}%</span>
+                <span className="text-xs font-medium text-[#4B4B4B]">{step.stepRatePct}%</span>
               </div>
             </div>
           ))}
@@ -321,23 +323,23 @@ export function AdminOverview({
                 <CartesianGrid strokeDasharray="3 3" stroke="#EEEEEE" vertical={false} />
                 <XAxis
                   dataKey="shortLabel"
-                  tick={{ fontSize: 11, fill: '#707070' }}
+                  tick={{ fontSize: 12, fill: '#707070' }}
                   axisLine={{ stroke: '#E1E1E1' }}
                   tickLine={false}
                 />
                 <YAxis
                   yAxisId="rev"
                   tickFormatter={formatCompactRupiah}
-                  tick={{ fontSize: 11, fill: '#707070' }}
+                  tick={{ fontSize: 12, fill: '#707070' }}
                   axisLine={false}
                   tickLine={false}
-                  width={44}
+                  width={48}
                 />
                 <YAxis
                   yAxisId="ord"
                   orientation="right"
                   allowDecimals={false}
-                  tick={{ fontSize: 11, fill: '#8E8E8E' }}
+                  tick={{ fontSize: 12, fill: '#8E8E8E' }}
                   axisLine={false}
                   tickLine={false}
                   width={28}
@@ -376,7 +378,7 @@ export function AdminOverview({
             <button
               type="button"
               onClick={onNavigateProducts}
-              className="text-xs font-semibold text-[#1F1F1F] hover:underline focus-visible:ring-2 focus-visible:ring-[#1F1F1F] rounded px-1.5 py-1 cursor-pointer"
+              className="min-h-11 inline-flex items-center text-xs font-semibold text-[#1F1F1F] hover:underline focus-visible:ring-2 focus-visible:ring-[#1F1F1F] rounded px-3 cursor-pointer"
             >
               Kelola Produk
             </button>

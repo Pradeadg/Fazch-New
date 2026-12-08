@@ -167,7 +167,7 @@ export function ImageCropModal({
 
       if (!blob) {
         throw new Error(
-          'Gambar dari tautan eksternal ini tidak dapat dipotong langsung. Unggah file gambar dari perangkat Anda untuk memotongnya.'
+          'Gambar dari tautan eksternal ini tidak dapat dipotong langsung. Unggah file gambar dari perangkat kamu untuk memotongnya.'
         );
       }
 
@@ -230,18 +230,20 @@ export function ImageCropModal({
 
         <div className="p-5 space-y-4">
           {allowAspectSwitch && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Rasio potongan">
+            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Rasio potongan">
               {(Object.keys(CROP_ASPECT_PRESETS) as CropAspectPresetId[]).map((key) => {
                 const active = aspect === key;
                 return (
                   <button
                     key={key}
                     type="button"
+                    role="tab"
+                    aria-selected={active}
                     onClick={() => {
                       setAspect(key);
                       setOffset({ x: 0, y: 0 });
                     }}
-                    className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-11 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                         : 'bg-[#F5F5F5] text-[#4B4B4B] hover:text-[#1F1F1F]'
@@ -354,7 +356,7 @@ export function ImageCropModal({
                 type="button"
                 aria-label="Perkecil zoom"
                 onClick={() => handleZoomChange(zoom - 0.15)}
-                className="h-10 w-10 rounded-full bg-white border border-[#E1E1E1] inline-flex items-center justify-center text-[#1F1F1F] hover:border-[#1F1F1F] cursor-pointer shrink-0"
+                className="h-11 w-11 min-h-11 min-w-11 rounded-full bg-white border border-[#E1E1E1] inline-flex items-center justify-center text-[#1F1F1F] hover:border-[#1F1F1F] cursor-pointer shrink-0"
               >
                 <Minus className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -366,13 +368,13 @@ export function ImageCropModal({
                 step={0.05}
                 value={zoom}
                 onChange={(e) => handleZoomChange(Number(e.target.value))}
-                className="flex-1 accent-[#1F1F1F] cursor-pointer"
+                className="flex-1 min-h-11 accent-[#1F1F1F] cursor-pointer"
               />
               <button
                 type="button"
                 aria-label="Perbesar zoom"
                 onClick={() => handleZoomChange(zoom + 0.15)}
-                className="h-10 w-10 rounded-full bg-white border border-[#E1E1E1] inline-flex items-center justify-center text-[#1F1F1F] hover:border-[#1F1F1F] cursor-pointer shrink-0"
+                className="h-11 w-11 min-h-11 min-w-11 rounded-full bg-white border border-[#E1E1E1] inline-flex items-center justify-center text-[#1F1F1F] hover:border-[#1F1F1F] cursor-pointer shrink-0"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -382,7 +384,7 @@ export function ImageCropModal({
                   setZoom(1);
                   setOffset({ x: 0, y: 0 });
                 }}
-                className="h-10 px-3 rounded-full bg-white border border-[#E1E1E1] text-xs font-medium text-[#403F3F] hover:border-[#1F1F1F] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="min-h-11 h-11 px-3.5 rounded-full bg-white border border-[#E1E1E1] text-xs font-medium text-[#403F3F] hover:border-[#1F1F1F] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Reset</span>

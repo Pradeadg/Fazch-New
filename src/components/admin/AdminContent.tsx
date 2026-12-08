@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bold, Edit3, Film, Heading2, Italic, Link2, List, Plus, Trash2 } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
 import { formatDateIndo } from '../../utils/format';
 import { formatPostStatusLabel, slugifyIndonesian } from '../../utils/adminHelpers';
 import type { Banner, BannerSlot, BlogPost, Category } from '../../types/fazch';
@@ -7,6 +8,7 @@ import { IMAGE_PRESETS } from './adminTypes';
 import { AdminMediaUploader, AdvancedSettingsAccordion } from './AdminMediaUploader';
 import { SafeMarkdown } from '../../pages/BlogPages';
 import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primitives';
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 
 /* =========================================================
    1. KATEGORI
@@ -14,6 +16,7 @@ import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primit
 interface AdminCategoriesProps {
   categories: Category[];
   adminToken: string;
+  onDirtyChange?: (dirty: boolean) => void;
   onSaveCategory: (
     payload: {
       name: string;
@@ -31,9 +34,11 @@ interface AdminCategoriesProps {
 export function AdminCategories({
   categories,
   adminToken,
+  onDirtyChange,
   onSaveCategory,
   onDeleteCategory,
 }: AdminCategoriesProps) {
+  const { showToast } = useStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -46,26 +51,72 @@ export function AdminCategories({
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const currentSnapshot = JSON.stringify({
+    editingId,
+    name,
+    slug,
+    description,
+    imageUrl,
+    sortOrder,
+    isActive,
+  });
+  const [baseline, setBaseline] = useState(currentSnapshot);
+  const isDirty = currentSnapshot !== baseline;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
+
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({ isDirty });
+
   const resetForm = () => {
+    const nextSort = String(categories.length + 1);
     setEditingId(null);
     setName('');
     setSlug('');
     setSlugTouched(false);
     setDescription('');
     setImageUrl(IMAGE_PRESETS[3].url);
-    setSortOrder(String(categories.length + 1));
+    setSortOrder(nextSort);
     setIsActive(true);
+    setBaseline(
+      JSON.stringify({
+        editingId: null,
+        name: '',
+        slug: '',
+        description: '',
+        imageUrl: IMAGE_PRESETS[3].url,
+        sortOrder: nextSort,
+        isActive: true,
+      })
+    );
   };
 
   const startEdit = (cat: Category) => {
+    const nextSort = String(cat.sortOrder);
     setEditingId(cat.id);
     setName(cat.name);
     setSlug(cat.slug);
     setSlugTouched(true);
     setDescription(cat.description);
     setImageUrl(cat.imageUrl);
-    setSortOrder(String(cat.sortOrder));
+    setSortOrder(nextSort);
     setIsActive(cat.isActive);
+    setBaseline(
+      JSON.stringify({
+        editingId: cat.id,
+        name: cat.name,
+        slug: cat.slug,
+        description: cat.description,
+        imageUrl: cat.imageUrl,
+        sortOrder: nextSort,
+        isActive: cat.isActive,
+      })
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -85,6 +136,11 @@ export function AdminCategories({
         editingId ?? undefined
       );
       if (ok) resetForm();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Gagal menyimpan kategori. Periksa koneksi lalu coba lagi.',
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -109,7 +165,7 @@ export function AdminCategories({
               {editingId ? 'Ubah Kategori' : 'Tambah Kategori'}
             </h2>
             {editingId && (
-              <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => confirmDiscard(resetForm)}>
                 Batal
               </Button>
             )}
@@ -139,7 +195,7 @@ export function AdminCategories({
                 if (!editingId && !slugTouched) setSlug(slugifyIndonesian(val));
               }}
               placeholder="Contoh: Couple Ayah & Anak…"
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+              className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
             />
           </div>
 
@@ -172,7 +228,7 @@ export function AdminCategories({
                     setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
                   }}
                   placeholder="couple-ayah-anak"
-                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
                 />
               </div>
 
@@ -187,10 +243,10 @@ export function AdminCategories({
                     min={0}
                     value={sortOrder}
                     onChange={(e) => setSortOrder(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                    className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
                   />
                 </div>
-                <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
+                <label className="min-h-11 flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isActive}
@@ -225,7 +281,7 @@ export function AdminCategories({
                     {cat.name}
                   </p>
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                    className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                       cat.isActive
                         ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                         : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -238,7 +294,7 @@ export function AdminCategories({
                 <p className="text-xs text-[#4B4B4B] line-clamp-1 mt-0.5">{cat.description}</p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <Button variant="secondary" size="sm" onClick={() => startEdit(cat)}>
+                <Button variant="secondary" size="sm" onClick={() => confirmDiscard(() => startEdit(cat))}>
                   <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                   Ubah
                 </Button>
@@ -246,7 +302,7 @@ export function AdminCategories({
                   type="button"
                   onClick={() => setDeleteTarget(cat)}
                   aria-label={`Hapus ${cat.name}`}
-                  className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                  className="h-11 w-11 min-h-11 min-w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -268,12 +324,20 @@ export function AdminCategories({
           setDeleting(true);
           try {
             await onDeleteCategory(deleteTarget.id);
+          } catch (err) {
+            showToast(
+              err instanceof Error
+                ? err.message
+                : 'Gagal menghapus kategori. Periksa koneksi lalu coba lagi.',
+              'error'
+            );
           } finally {
             setDeleting(false);
             setDeleteTarget(null);
           }
         }}
       />
+      {DiscardDialog}
     </div>
   );
 }
@@ -285,6 +349,7 @@ interface AdminBannersProps {
   banners: Banner[];
   categories: Category[];
   adminToken: string;
+  onDirtyChange?: (dirty: boolean) => void;
   onSaveBanner: (
     payload: {
       slot: BannerSlot;
@@ -326,10 +391,12 @@ export function AdminBanners({
   banners,
   categories,
   adminToken,
+  onDirtyChange,
   onSaveBanner,
   onDeleteBanner,
   onToggleBanner,
 }: AdminBannersProps) {
+  const { showToast } = useStore();
   const [activeSlot, setActiveSlot] = useState<BannerSlot>('hero');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [eyebrow, setEyebrow] = useState('Koleksi Terbaru FAZCH');
@@ -348,6 +415,35 @@ export function AdminBanners({
   const [deleteTarget, setDeleteTarget] = useState<Banner | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const currentSnapshot = JSON.stringify({
+    activeSlot,
+    editingId,
+    eyebrow,
+    title,
+    subtitle,
+    ctaLabel,
+    ctaUrl,
+    imageUrl,
+    videoUrl,
+    categorySlugMeta,
+    startsAt,
+    endsAt,
+    sortOrder,
+    isActive,
+  });
+  const [baseline, setBaseline] = useState(currentSnapshot);
+  const isDirty = currentSnapshot !== baseline;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
+
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({ isDirty });
+
   const slotBanners = useMemo(
     () =>
       banners
@@ -357,40 +453,90 @@ export function AdminBanners({
   );
 
   const resetForm = (nextSlot: BannerSlot = activeSlot) => {
-    setEditingId(null);
-    setEyebrow(nextSlot === 'hero' ? 'Koleksi Terbaru FAZCH' : 'Penawaran Koleksi FAZCH');
-    setTitle('');
-    setSubtitle('');
-    setCtaLabel(nextSlot === 'category_tile' ? 'Lihat Koleksi' : 'Belanja Sekarang');
-    setCtaUrl(
+    const nextEyebrow = nextSlot === 'hero' ? 'Koleksi Terbaru FAZCH' : 'Penawaran Koleksi FAZCH';
+    const nextCtaLabel = nextSlot === 'category_tile' ? 'Lihat Koleksi' : 'Belanja Sekarang';
+    const nextCtaUrl =
       nextSlot === 'category_tile'
         ? `/katalog?kategori=${categories[0]?.slug || 'muslim-pria'}`
-        : '/katalog'
-    );
-    setImageUrl(nextSlot === 'category_tile' ? IMAGE_PRESETS[3].url : IMAGE_PRESETS[5].url);
+        : '/katalog';
+    const nextImageUrl = nextSlot === 'category_tile' ? IMAGE_PRESETS[3].url : IMAGE_PRESETS[5].url;
+    const nextCatMeta = categories[0]?.slug || 'muslim-pria';
+    const nextSort = String(banners.filter((b) => (b.slot || 'promo') === nextSlot).length + 1);
+
+    setEditingId(null);
+    setEyebrow(nextEyebrow);
+    setTitle('');
+    setSubtitle('');
+    setCtaLabel(nextCtaLabel);
+    setCtaUrl(nextCtaUrl);
+    setImageUrl(nextImageUrl);
     setVideoUrl('');
-    setCategorySlugMeta(categories[0]?.slug || 'muslim-pria');
+    setCategorySlugMeta(nextCatMeta);
     setStartsAt('2026-01-01');
     setEndsAt('2028-12-31');
-    setSortOrder(String(banners.filter((b) => (b.slot || 'promo') === nextSlot).length + 1));
+    setSortOrder(nextSort);
     setIsActive(true);
+    setBaseline(
+      JSON.stringify({
+        activeSlot: nextSlot,
+        editingId: null,
+        eyebrow: nextEyebrow,
+        title: '',
+        subtitle: '',
+        ctaLabel: nextCtaLabel,
+        ctaUrl: nextCtaUrl,
+        imageUrl: nextImageUrl,
+        videoUrl: '',
+        categorySlugMeta: nextCatMeta,
+        startsAt: '2026-01-01',
+        endsAt: '2028-12-31',
+        sortOrder: nextSort,
+        isActive: true,
+      })
+    );
   };
 
   const startEdit = (b: Banner) => {
-    setActiveSlot(b.slot || 'promo');
+    const nextSlot = b.slot || 'promo';
+    const nextEyebrow = b.eyebrow || '';
+    const nextVideo = b.videoUrl || '';
+    const nextCatMeta = b.metadata?.categorySlug || 'muslim-pria';
+    const nextStarts = (b.startsAt || '2026-01-01').slice(0, 10);
+    const nextEnds = (b.endsAt || '2028-12-31').slice(0, 10);
+    const nextSort = String(b.sortOrder);
+
+    setActiveSlot(nextSlot);
     setEditingId(b.id);
-    setEyebrow(b.eyebrow || '');
+    setEyebrow(nextEyebrow);
     setTitle(b.title);
     setSubtitle(b.subtitle);
     setCtaLabel(b.ctaLabel);
     setCtaUrl(b.ctaUrl);
     setImageUrl(b.imageUrl);
-    setVideoUrl(b.videoUrl || '');
-    setCategorySlugMeta(b.metadata?.categorySlug || 'muslim-pria');
-    setStartsAt((b.startsAt || '2026-01-01').slice(0, 10));
-    setEndsAt((b.endsAt || '2028-12-31').slice(0, 10));
-    setSortOrder(String(b.sortOrder));
+    setVideoUrl(nextVideo);
+    setCategorySlugMeta(nextCatMeta);
+    setStartsAt(nextStarts);
+    setEndsAt(nextEnds);
+    setSortOrder(nextSort);
     setIsActive(b.isActive);
+    setBaseline(
+      JSON.stringify({
+        activeSlot: nextSlot,
+        editingId: b.id,
+        eyebrow: nextEyebrow,
+        title: b.title,
+        subtitle: b.subtitle,
+        ctaLabel: b.ctaLabel,
+        ctaUrl: b.ctaUrl,
+        imageUrl: b.imageUrl,
+        videoUrl: nextVideo,
+        categorySlugMeta: nextCatMeta,
+        startsAt: nextStarts,
+        endsAt: nextEnds,
+        sortOrder: nextSort,
+        isActive: b.isActive,
+      })
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -421,6 +567,11 @@ export function AdminBanners({
         editingId ?? undefined
       );
       if (ok) resetForm(activeSlot);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Gagal menyimpan banner. Periksa koneksi lalu coba lagi.',
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -436,7 +587,7 @@ export function AdminBanners({
       </div>
 
       {/* Slot Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Pilih lokasi banner" className="flex flex-wrap gap-2">
         {(['hero', 'promo', 'category_tile'] as BannerSlot[]).map((slot) => {
           const active = activeSlot === slot;
           const count = banners.filter((b) => (b.slot || 'promo') === slot).length;
@@ -444,11 +595,16 @@ export function AdminBanners({
             <button
               key={slot}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => {
-                setActiveSlot(slot);
-                resetForm(slot);
+                if (slot === activeSlot) return;
+                confirmDiscard(() => {
+                  setActiveSlot(slot);
+                  resetForm(slot);
+                });
               }}
-              className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-2 min-h-11 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                 active
                   ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                   : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F]'
@@ -456,7 +612,7 @@ export function AdminBanners({
             >
               <span>{SLOT_LABELS[slot].label}</span>
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                className={`px-1.5 py-0.5 rounded-full text-xs tabular-nums ${
                   active ? 'bg-white/20 text-white' : 'bg-[#F5F5F5] text-[#403F3F]'
                 }`}
               >
@@ -479,7 +635,12 @@ export function AdminBanners({
               {editingId ? `Ubah ${SLOT_LABELS[activeSlot].label}` : `Tambah ${SLOT_LABELS[activeSlot].label}`}
             </h2>
             {editingId && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => resetForm(activeSlot)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => confirmDiscard(() => resetForm(activeSlot))}
+              >
                 Batal
               </Button>
             )}
@@ -515,7 +676,7 @@ export function AdminBanners({
                 <p className="font-display text-base font-semibold line-clamp-1">{title}</p>
                 {subtitle && <p className="text-xs text-white/85 line-clamp-1 mt-0.5">{subtitle}</p>}
                 {ctaLabel && (
-                  <span className="mt-2 self-start rounded-full bg-white text-[#1F1F1F] px-3 py-1 text-[10px] font-semibold">
+                  <span className="mt-2 self-start rounded-full bg-white text-[#1F1F1F] px-3 py-1 text-xs font-semibold">
                     {ctaLabel}
                   </span>
                 )}
@@ -533,7 +694,7 @@ export function AdminBanners({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Contoh: Koleksi Harmoni Keluarga…"
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+              className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
             />
           </div>
 
@@ -563,7 +724,7 @@ export function AdminBanners({
                 value={ctaLabel}
                 onChange={(e) => setCtaLabel(e.target.value)}
                 placeholder="Contoh: Belanja Sekarang…"
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
               />
             </div>
             <div>
@@ -576,7 +737,7 @@ export function AdminBanners({
                 value={ctaUrl}
                 onChange={(e) => setCtaUrl(e.target.value)}
                 placeholder="/katalog"
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
               />
             </div>
           </div>
@@ -593,7 +754,7 @@ export function AdminBanners({
                   setCategorySlugMeta(e.target.value);
                   setCtaUrl(`/katalog?kategori=${e.target.value}`);
                 }}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
               >
                 {categories.map((c) => (
                   <option key={c.id} value={c.slug}>
@@ -616,7 +777,7 @@ export function AdminBanners({
                   value={eyebrow}
                   onChange={(e) => setEyebrow(e.target.value)}
                   placeholder="Contoh: Koleksi Terbaru FAZCH…"
-                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
                 />
               </div>
 
@@ -630,7 +791,7 @@ export function AdminBanners({
                     type="date"
                     value={startsAt}
                     onChange={(e) => setStartsAt(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
+                    className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
                   />
                 </div>
                 <div>
@@ -642,7 +803,7 @@ export function AdminBanners({
                     type="date"
                     value={endsAt}
                     onChange={(e) => setEndsAt(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
+                    className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
                   />
                 </div>
               </div>
@@ -658,10 +819,10 @@ export function AdminBanners({
                     min={0}
                     value={sortOrder}
                     onChange={(e) => setSortOrder(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                    className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
                   />
                 </div>
-                <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
+                <label className="min-h-11 flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isActive}
@@ -701,7 +862,7 @@ export function AdminBanners({
                       {b.title}
                     </p>
                     <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                         b.isActive
                           ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                           : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -710,14 +871,14 @@ export function AdminBanners({
                       {b.isActive ? 'Aktif' : 'Disembunyikan'}
                     </span>
                     {b.videoUrl && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA]">
-                        <Film className="h-2.5 w-2.5" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA]">
+                        <Film className="h-3 w-3" aria-hidden="true" />
                         <span>Video</span>
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-[#4B4B4B] line-clamp-2 mt-0.5">{b.subtitle}</p>
-                  <p className="text-[11px] text-[#707070] mt-1 tabular-nums">
+                  <p className="text-xs text-[#707070] mt-1 tabular-nums">
                     Urutan #{b.sortOrder} · Tombol &ldquo;{b.ctaLabel}&rdquo; · {formatDateIndo(b.startsAt)} s.d.{' '}
                     {formatDateIndo(b.endsAt)}
                   </p>
@@ -726,7 +887,7 @@ export function AdminBanners({
                   <Button variant="ghost" size="sm" onClick={() => void onToggleBanner(b)}>
                     {b.isActive ? 'Sembunyikan' : 'Tampilkan'}
                   </Button>
-                  <Button variant="secondary" size="sm" onClick={() => startEdit(b)}>
+                  <Button variant="secondary" size="sm" onClick={() => confirmDiscard(() => startEdit(b))}>
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     Ubah
                   </Button>
@@ -734,7 +895,7 @@ export function AdminBanners({
                     type="button"
                     onClick={() => setDeleteTarget(b)}
                     aria-label={`Hapus ${b.title}`}
-                    className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 min-h-11 min-w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -757,12 +918,20 @@ export function AdminBanners({
           setDeleting(true);
           try {
             await onDeleteBanner(deleteTarget.id);
+          } catch (err) {
+            showToast(
+              err instanceof Error
+                ? err.message
+                : 'Gagal menghapus banner. Periksa koneksi lalu coba lagi.',
+              'error'
+            );
           } finally {
             setDeleting(false);
             setDeleteTarget(null);
           }
         }}
       />
+      {DiscardDialog}
     </div>
   );
 }
@@ -773,6 +942,7 @@ export function AdminBanners({
 interface AdminBlogProps {
   posts: BlogPost[];
   adminToken: string;
+  onDirtyChange?: (dirty: boolean) => void;
   onSavePost: (
     payload: {
       title: string;
@@ -791,7 +961,8 @@ interface AdminBlogProps {
   onDeletePost: (id: string) => Promise<void>;
 }
 
-export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: AdminBlogProps) {
+export function AdminBlog({ posts, adminToken, onDirtyChange, onSavePost, onDeletePost }: AdminBlogProps) {
+  const { showToast } = useStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
@@ -800,7 +971,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
   const [excerpt, setExcerpt] = useState('');
   const [bodyMd, setBodyMd] = useState('');
   const [status, setStatus] = useState<BlogPost['status']>('published');
-  const [publishedAt, setPublishedAt] = useState(new Date().toISOString().slice(0, 16));
+  const [publishedAt, setPublishedAt] = useState(() => new Date().toISOString().slice(0, 16));
   const [coverUrl, setCoverUrl] = useState<string>(IMAGE_PRESETS[3].url);
   const [metaTitle, setMetaTitle] = useState('');
   const [metaDesc, setMetaDesc] = useState('');
@@ -811,7 +982,34 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
 
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
+  const currentSnapshot = JSON.stringify({
+    editingId,
+    title,
+    slug,
+    category,
+    excerpt,
+    bodyMd,
+    status,
+    publishedAt,
+    coverUrl,
+    metaTitle,
+    metaDesc,
+  });
+  const [baseline, setBaseline] = useState(currentSnapshot);
+  const isDirty = currentSnapshot !== baseline;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
+
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({ isDirty });
+
   const resetForm = () => {
+    const nextPubAt = new Date().toISOString().slice(0, 16);
     setEditingId(null);
     setTitle('');
     setSlug('');
@@ -820,14 +1018,32 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
     setExcerpt('');
     setBodyMd('');
     setStatus('published');
-    setPublishedAt(new Date().toISOString().slice(0, 16));
+    setPublishedAt(nextPubAt);
     setCoverUrl(IMAGE_PRESETS[3].url);
     setMetaTitle('');
     setMetaDesc('');
     setShowPreview(false);
+    setBaseline(
+      JSON.stringify({
+        editingId: null,
+        title: '',
+        slug: '',
+        category: 'Panduan Bahan',
+        excerpt: '',
+        bodyMd: '',
+        status: 'published',
+        publishedAt: nextPubAt,
+        coverUrl: IMAGE_PRESETS[3].url,
+        metaTitle: '',
+        metaDesc: '',
+      })
+    );
   };
 
   const startEdit = (post: BlogPost) => {
+    const nextPubAt = (post.publishedAt || new Date().toISOString()).slice(0, 16);
+    const nextMetaTitle = post.metaTitle || '';
+    const nextMetaDesc = post.metaDesc || '';
     setEditingId(post.id);
     setTitle(post.title);
     setSlug(post.slug);
@@ -836,11 +1052,26 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
     setExcerpt(post.excerpt);
     setBodyMd(post.bodyMd);
     setStatus(post.status);
-    setPublishedAt((post.publishedAt || new Date().toISOString()).slice(0, 16));
+    setPublishedAt(nextPubAt);
     setCoverUrl(post.coverUrl);
-    setMetaTitle(post.metaTitle || '');
-    setMetaDesc(post.metaDesc || '');
+    setMetaTitle(nextMetaTitle);
+    setMetaDesc(nextMetaDesc);
     setShowPreview(false);
+    setBaseline(
+      JSON.stringify({
+        editingId: post.id,
+        title: post.title,
+        slug: post.slug,
+        category: post.category,
+        excerpt: post.excerpt,
+        bodyMd: post.bodyMd,
+        status: post.status,
+        publishedAt: nextPubAt,
+        coverUrl: post.coverUrl,
+        metaTitle: nextMetaTitle,
+        metaDesc: nextMetaDesc,
+      })
+    );
   };
 
   const applyFormat = (prefix: string, suffix = '', placeholder = 'teks') => {
@@ -882,6 +1113,11 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
         editingId ?? undefined
       );
       if (ok) resetForm();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Gagal menyimpan artikel. Periksa koneksi lalu coba lagi.',
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -897,7 +1133,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
           </p>
         </div>
         {editingId && (
-          <Button variant="secondary" size="sm" onClick={resetForm}>
+          <Button variant="secondary" size="sm" onClick={() => confirmDiscard(resetForm)}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Tulis Artikel Baru
           </Button>
@@ -915,8 +1151,9 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
             </h2>
             <button
               type="button"
+              aria-pressed={showPreview}
               onClick={() => setShowPreview((v) => !v)}
-              className="text-xs font-semibold px-3.5 py-1.5 rounded-full border border-[#E1E1E1] hover:border-[#1F1F1F] cursor-pointer"
+              className="min-h-11 text-xs font-semibold px-4 py-2 rounded-full border border-[#E1E1E1] hover:border-[#1F1F1F] cursor-pointer"
             >
               {showPreview ? 'Kembali Menulis' : 'Lihat Pratinjau'}
             </button>
@@ -947,7 +1184,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                   if (!editingId && !slugTouched) setSlug(slugifyIndonesian(val));
                 }}
                 placeholder="Contoh: Panduan Memilih Bahan Koko yang Sejuk…"
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
               />
             </div>
 
@@ -961,7 +1198,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 placeholder="Contoh: Panduan Bahan…"
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
               />
             </div>
 
@@ -974,7 +1211,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                   id="blog-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as BlogPost['status'])}
-                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs font-medium text-[#1F1F1F]"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-xs font-medium text-[#1F1F1F]"
                 >
                   <option value="published">Terbit</option>
                   <option value="scheduled">Terjadwal</option>
@@ -990,7 +1227,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                   type="datetime-local"
                   value={publishedAt}
                   onChange={(e) => setPublishedAt(e.target.value)}
-                  className="w-full h-10 px-2.5 rounded-lg bg-[#EEEEEE] text-xs tabular-nums text-[#1F1F1F]"
+                  className="w-full min-h-11 h-11 px-2.5 rounded-lg bg-[#EEEEEE] text-xs tabular-nums text-[#1F1F1F]"
                 />
               </div>
             </div>
@@ -1006,7 +1243,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
               value={excerpt}
               onChange={(e) => setExcerpt(e.target.value)}
               placeholder="1–2 kalimat pengantar yang tampil di daftar artikel…"
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+              className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
             />
           </div>
 
@@ -1021,13 +1258,13 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                 <label htmlFor="blog-body" className="text-xs font-medium text-[#403F3F]">
                   Isi Artikel *
                 </label>
-                <div className="flex items-center gap-1" role="toolbar" aria-label="Format teks artikel">
+                <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Format teks artikel">
                   <button
                     type="button"
                     onClick={() => applyFormat('\n## ', '', 'Subjudul Bagian')}
                     title="Subjudul"
                     aria-label="Sisipkan Subjudul"
-                    className="h-8 px-2.5 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-11 min-w-11 h-11 px-3 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Heading2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span className="hidden sm:inline">Subjudul</span>
@@ -1037,7 +1274,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                     onClick={() => applyFormat('**', '**', 'teks tebal')}
                     title="Tebal"
                     aria-label="Cetak Tebal"
-                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 min-h-11 min-w-11 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Bold className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -1046,7 +1283,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                     onClick={() => applyFormat('*', '*', 'teks miring')}
                     title="Miring"
                     aria-label="Cetak Miring"
-                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 min-h-11 min-w-11 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Italic className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -1055,7 +1292,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                     onClick={() => applyFormat('\n- ', '', 'Poin penting')}
                     title="Daftar Poin"
                     aria-label="Sisipkan Daftar Poin"
-                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 min-h-11 min-w-11 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
                   >
                     <List className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -1064,7 +1301,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                     onClick={() => applyFormat('[', '](/katalog)', 'Lihat Koleksi')}
                     title="Tautan"
                     aria-label="Sisipkan Tautan"
-                    className="h-8 w-8 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 min-h-11 min-w-11 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -1097,7 +1334,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                     setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
                   }}
                   placeholder="otomatis-dari-judul-artikel"
-                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1110,7 +1347,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                     value={metaTitle}
                     onChange={(e) => setMetaTitle(e.target.value)}
                     placeholder="Kosongkan untuk pakai judul artikel…"
-                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                    className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
                   />
                 </div>
                 <div>
@@ -1122,7 +1359,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                     value={metaDesc}
                     onChange={(e) => setMetaDesc(e.target.value)}
                     placeholder="Kosongkan untuk pakai ringkasan…"
-                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                    className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
                   />
                 </div>
               </div>
@@ -1149,7 +1386,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                         post.status === 'published'
                           ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                           : post.status === 'scheduled'
@@ -1159,18 +1396,18 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                     >
                       {formatPostStatusLabel(post.status)}
                     </span>
-                    <span className="text-[11px] text-[#707070]">{post.category}</span>
+                    <span className="text-xs text-[#707070]">{post.category}</span>
                   </div>
                   <h3 className="font-display text-sm font-semibold text-[#1F1F1F] mt-1 line-clamp-2">
                     {post.title}
                   </h3>
-                  <p className="text-[11px] text-[#707070] mt-0.5 tabular-nums">
+                  <p className="text-xs text-[#707070] mt-0.5 tabular-nums">
                     Terbit: {formatDateIndo(post.publishedAt)}
                   </p>
                 </div>
               </div>
               <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-[#EEEEEE]">
-                <Button variant="secondary" size="sm" onClick={() => startEdit(post)}>
+                <Button variant="secondary" size="sm" onClick={() => confirmDiscard(() => startEdit(post))}>
                   <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                   Ubah
                 </Button>
@@ -1178,7 +1415,7 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
                   type="button"
                   onClick={() => setDeleteTarget(post)}
                   aria-label={`Hapus ${post.title}`}
-                  className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                  className="h-11 w-11 min-h-11 min-w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1200,12 +1437,20 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
           setDeleting(true);
           try {
             await onDeletePost(deleteTarget.id);
+          } catch (err) {
+            showToast(
+              err instanceof Error
+                ? err.message
+                : 'Gagal menghapus artikel. Periksa koneksi lalu coba lagi.',
+              'error'
+            );
           } finally {
             setDeleting(false);
             setDeleteTarget(null);
           }
         }}
       />
+      {DiscardDialog}
     </div>
   );
 }

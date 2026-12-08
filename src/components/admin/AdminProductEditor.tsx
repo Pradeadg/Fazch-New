@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Heart, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
 import { formatRupiah } from '../../utils/format';
 import { slugifyIndonesian } from '../../utils/adminHelpers';
 import type { Category, OccasionTag, Product } from '../../types/fazch';
@@ -16,6 +17,7 @@ import {
   type ProductGalleryImage,
 } from './AdminMediaUploader';
 import { Button, SafeImage, useFocusTrap } from '../ui/Primitives';
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 
 export interface ProductSavePayload {
   name: string;
@@ -48,6 +50,7 @@ interface AdminProductEditorProps {
   product: Product | null;
   categories: Category[];
   adminToken: string;
+  onDirtyChange?: (dirty: boolean) => void;
   onClose: () => void;
   onSave: (payload: ProductSavePayload, existingId?: string) => Promise<boolean>;
 }
@@ -59,11 +62,12 @@ export function AdminProductEditor({
   product,
   categories,
   adminToken,
+  onDirtyChange,
   onClose,
   onSave,
 }: AdminProductEditorProps) {
+  const { showToast } = useStore();
   const modalRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(open, modalRef, onClose);
 
   const [name, setName] = useState(product?.name || '');
   const [slug, setSlug] = useState(product?.slug || '');
@@ -138,6 +142,43 @@ export function AdminProductEditor({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const currentSnapshot = JSON.stringify({
+    name,
+    slug,
+    categorySlug,
+    collectionLabel,
+    isActive,
+    basePrice,
+    comparePrice,
+    weightGrams,
+    occasions,
+    modelNote,
+    description,
+    material,
+    care,
+    images,
+    variants,
+  });
+  const initialSnapshotRef = useRef<string>(currentSnapshot);
+  const isDirty = open && currentSnapshot !== initialSnapshotRef.current;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
+
+  const { confirmDiscard, DiscardDialog, showConfirm } = useUnsavedChangesGuard({ isDirty });
+
+  const handleRequestClose = useCallback(() => {
+    if (showConfirm) return;
+    confirmDiscard(onClose);
+  }, [showConfirm, confirmDiscard, onClose]);
+
+  useFocusTrap(open, modalRef, handleRequestClose);
 
   const previewTotalStock = useMemo(
     () => variants.reduce((sum, v) => sum + Math.max(0, Number(v.stock) || 0), 0),
@@ -227,7 +268,17 @@ export function AdminProductEditor({
     setSaving(true);
     try {
       const ok = await onSave(payload, product?.id);
-      if (ok) onClose();
+      if (ok) {
+        initialSnapshotRef.current = currentSnapshot;
+        onClose();
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan produk. Periksa koneksi lalu coba lagi.';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -240,7 +291,7 @@ export function AdminProductEditor({
       aria-label={product ? `Ubah ${product.name}` : 'Tambah Produk Baru'}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/50"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleRequestClose();
       }}
     >
       <div
@@ -260,9 +311,9 @@ export function AdminProductEditor({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleRequestClose}
             aria-label="Tutup editor produk"
-            className="h-11 w-11 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+            className="h-11 w-11 min-h-11 min-w-11 rounded-full inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -307,7 +358,7 @@ export function AdminProductEditor({
                   <h3 className="font-display text-base font-semibold text-[#1F1F1F]">
                     Informasi Produk
                   </h3>
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] cursor-pointer">
+                  <label className="min-h-11 inline-flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={isActive}
@@ -332,7 +383,7 @@ export function AdminProductEditor({
                       value={name}
                       onChange={(e) => handleNameChange(e.target.value)}
                       placeholder="Contoh: Koko Kurta Linen Arkan…"
-                      className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                      className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                     />
                   </div>
                   <div>
@@ -346,7 +397,7 @@ export function AdminProductEditor({
                       id="prod-category"
                       value={categorySlug}
                       onChange={(e) => setCategorySlug(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                      className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                     >
                       {categories.map((cat) => (
                         <option key={cat.id} value={cat.slug}>
@@ -368,7 +419,7 @@ export function AdminProductEditor({
                       value={collectionLabel}
                       onChange={(e) => setCollectionLabel(e.target.value)}
                       placeholder="Contoh: Esensial Pria…"
-                      className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                      className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                     />
                   </div>
                   <div>
@@ -385,7 +436,7 @@ export function AdminProductEditor({
                       min={10000}
                       value={basePrice}
                       onChange={(e) => setBasePrice(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F] tabular-nums"
+                      className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F] tabular-nums"
                     />
                   </div>
                   <div>
@@ -402,7 +453,7 @@ export function AdminProductEditor({
                       value={comparePrice}
                       onChange={(e) => setComparePrice(e.target.value)}
                       placeholder="Kosongkan jika harga normal…"
-                      className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F] tabular-nums"
+                      className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F] tabular-nums"
                     />
                   </div>
                 </div>
@@ -417,7 +468,7 @@ export function AdminProductEditor({
                       return (
                         <label
                           key={opt.id}
-                          className={`inline-flex items-center gap-2 min-h-[36px] px-3.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                          className={`inline-flex items-center gap-2 min-h-11 px-4 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
                             checked
                               ? 'border-[#1F1F1F] bg-[#1F1F1F] text-[#FAFAFA]'
                               : 'border-[#E1E1E1] bg-white text-[#4B4B4B] hover:border-[#1F1F1F]'
@@ -472,7 +523,7 @@ export function AdminProductEditor({
                         onChange={(e) => {
                           if (e.target.value) setMaterial(e.target.value);
                         }}
-                        className="text-[11px] bg-[#F5F5F5] border border-[#E1E1E1] rounded-md px-2 py-1 text-[#403F3F]"
+                        className="min-h-11 text-xs bg-[#F5F5F5] border border-[#E1E1E1] rounded-md px-2.5 py-1 text-[#403F3F]"
                       >
                         <option value="">Isi cepat…</option>
                         {MATERIAL_PRESETS.map((m) => (
@@ -503,7 +554,7 @@ export function AdminProductEditor({
                         onChange={(e) => {
                           if (e.target.value) setCare(e.target.value);
                         }}
-                        className="text-[11px] bg-[#F5F5F5] border border-[#E1E1E1] rounded-md px-2 py-1 text-[#403F3F]"
+                        className="min-h-11 text-xs bg-[#F5F5F5] border border-[#E1E1E1] rounded-md px-2.5 py-1 text-[#403F3F]"
                       >
                         <option value="">Isi cepat…</option>
                         {CARE_PRESETS.map((c) => (
@@ -550,7 +601,7 @@ export function AdminProductEditor({
                       key={sw.hex}
                       type="button"
                       onClick={() => addVariantRow(sw)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F5F5F5] border border-[#E1E1E1] text-[11px] font-medium text-[#1F1F1F] hover:border-[#1F1F1F] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1 rounded-full bg-[#F5F5F5] border border-[#E1E1E1] text-xs font-medium text-[#1F1F1F] hover:border-[#1F1F1F] transition-colors cursor-pointer"
                     >
                       <span
                         className="h-2.5 w-2.5 rounded-full border border-black/15"
@@ -589,7 +640,7 @@ export function AdminProductEditor({
                             );
                           }}
                           aria-label={`Pilih warna varian ${idx + 1}`}
-                          className="h-9 w-9 rounded-lg border border-[#E1E1E1] bg-white p-0.5 cursor-pointer shrink-0"
+                          className="h-11 w-11 min-h-11 min-w-11 rounded-lg border border-[#E1E1E1] bg-white p-1 cursor-pointer shrink-0"
                         />
                         <input
                           value={v.colorName}
@@ -601,7 +652,7 @@ export function AdminProductEditor({
                             );
                           }}
                           placeholder="Nama warna…"
-                          className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs"
+                          className="w-full min-h-11 h-11 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs"
                         />
                       </div>
 
@@ -617,7 +668,7 @@ export function AdminProductEditor({
                             );
                           }}
                           placeholder="Ukuran"
-                          className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs"
+                          className="w-full min-h-11 h-11 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs"
                         />
                       </div>
 
@@ -632,7 +683,7 @@ export function AdminProductEditor({
                             );
                           }}
                           placeholder="Kode SKU"
-                          className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
+                          className="w-full min-h-11 h-11 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
                         />
                       </div>
 
@@ -649,7 +700,7 @@ export function AdminProductEditor({
                             );
                           }}
                           placeholder="Harga khusus"
-                          className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
+                          className="w-full min-h-11 h-11 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
                         />
                       </div>
 
@@ -666,7 +717,7 @@ export function AdminProductEditor({
                           }}
                           aria-label={`Stok varian ${idx + 1}`}
                           placeholder="Stok"
-                          className="w-full h-9 px-2 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums text-center"
+                          className="w-full min-h-11 h-11 px-2 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums text-center"
                         />
                       </div>
 
@@ -678,7 +729,7 @@ export function AdminProductEditor({
                             setVariants((prev) => prev.filter((_, i) => i !== idx))
                           }
                           aria-label={`Hapus varian ${idx + 1}`}
-                          className="h-9 w-9 rounded-lg border border-[#E1E1E1] bg-white text-[#C62828] inline-flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                          className="h-11 w-11 min-h-11 min-w-11 rounded-lg border border-[#E1E1E1] bg-white text-[#C62828] inline-flex items-center justify-center disabled:opacity-35 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -711,7 +762,7 @@ export function AdminProductEditor({
                         setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
                       }}
                       placeholder="otomatis-dari-nama-produk"
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                      className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
                     />
                   </div>
                   <div>
@@ -727,7 +778,7 @@ export function AdminProductEditor({
                       min={50}
                       value={weightGrams}
                       onChange={(e) => setWeightGrams(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F] tabular-nums"
+                      className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F] tabular-nums"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -742,10 +793,10 @@ export function AdminProductEditor({
                       value={modelNote}
                       onChange={(e) => setModelNote(e.target.value)}
                       placeholder="Contoh: Model TB 176 cm / BB 70 kg memakai ukuran L…"
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                      className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
                     />
                   </div>
-                  <label className="sm:col-span-2 inline-flex items-center gap-2 text-xs text-[#403F3F] cursor-pointer">
+                  <label className="sm:col-span-2 min-h-11 inline-flex items-center gap-2 text-xs text-[#403F3F] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={showAltFields}
@@ -764,7 +815,7 @@ export function AdminProductEditor({
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold text-[#707070]">Pratinjau di Toko</p>
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                    className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
                       isActive
                         ? 'bg-[#E9F6EF] text-[#2E7D5B]'
                         : 'bg-[#EEEEEE] text-[#707070]'
@@ -799,7 +850,7 @@ export function AdminProductEditor({
                   </div>
 
                   <div className="flex flex-col items-center text-center px-1">
-                    <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#707070] truncate max-w-full mb-1">
+                    <span className="text-xs font-medium uppercase tracking-[0.08em] text-[#707070] truncate max-w-full mb-1">
                       {collectionLabel || 'Koleksi FAZCH'}
                     </span>
                     <p className="font-display text-sm font-semibold text-[#1F1F1F] line-clamp-2 mb-1">
@@ -818,7 +869,7 @@ export function AdminProductEditor({
                   </div>
                 </div>
 
-                <p className="text-[11px] text-[#707070] text-center tabular-nums">
+                <p className="text-xs text-[#707070] text-center tabular-nums">
                   Total stok: {previewTotalStock} pcs · {variants.length} varian
                 </p>
               </div>
@@ -826,7 +877,7 @@ export function AdminProductEditor({
           </div>
 
           <div className="mt-6 pt-4 border-t border-[#E1E1E1] flex items-center justify-end gap-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={handleRequestClose}>
               Batal
             </Button>
             <Button type="submit" variant="primary" loading={saving}>
@@ -834,6 +885,7 @@ export function AdminProductEditor({
             </Button>
           </div>
         </form>
+        {DiscardDialog}
       </div>
     </div>
   );

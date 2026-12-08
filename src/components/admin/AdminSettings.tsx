@@ -1,16 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Edit3, Shield, Trash2 } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
 import { formatDateIndo } from '../../utils/format';
 import type { AdminUserSummary, FaqItem, SiteSettings } from '../../types/fazch';
 import { IMAGE_PRESETS } from './adminTypes';
 import { AdminMediaUploader } from './AdminMediaUploader';
 import { Button, ConfirmDialog } from '../ui/Primitives';
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 
 interface AdminSettingsProps {
   settings: SiteSettings;
   faqs: FaqItem[];
   users: AdminUserSummary[];
   adminToken: string;
+  onDirtyChange?: (dirty: boolean) => void;
   onSaveSettings: (patch: Partial<SiteSettings>) => Promise<boolean>;
   onSaveFaq: (
     payload: { question: string; answer: string; sortOrder: number; isActive: boolean },
@@ -25,11 +28,13 @@ export function AdminSettings({
   faqs,
   users,
   adminToken,
+  onDirtyChange,
   onSaveSettings,
   onSaveFaq,
   onDeleteFaq,
   onUpdateUserRole,
 }: AdminSettingsProps) {
+  const { showToast } = useStore();
   const [subTab, setSubTab] = useState<'store' | 'editorial' | 'faq' | 'users'>('store');
   const [deleteFaqTarget, setDeleteFaqTarget] = useState<FaqItem | null>(null);
   const [deletingFaq, setDeletingFaq] = useState(false);
@@ -81,15 +86,120 @@ export function AdminSettings({
   const [faqActive, setFaqActive] = useState(true);
   const [savingFaq, setSavingFaq] = useState(false);
 
+  const storeSnapshot = JSON.stringify({
+    freeEnabled,
+    freeThreshold,
+    exchangeEnabled,
+    exchangeDays,
+    exchangeSummary,
+    exchangeTerms,
+    shippingMode,
+    contactWhatsapp,
+    contactEmail,
+    contactAddress,
+    contactHours,
+    contactMapUrl,
+  });
+  const storeBaseline = JSON.stringify({
+    freeEnabled: settings.freeShippingEnabled,
+    freeThreshold: String(settings.freeShippingThreshold),
+    exchangeEnabled: settings.exchangePolicyEnabled,
+    exchangeDays: String(settings.exchangePolicyDays),
+    exchangeSummary: settings.exchangePolicySummary,
+    exchangeTerms: settings.exchangePolicyTerms,
+    shippingMode: settings.shippingProviderMode ?? 'mock',
+    contactWhatsapp: settings.contactWhatsapp,
+    contactEmail: settings.contactEmail,
+    contactAddress: settings.contactAddress,
+    contactHours: settings.contactHours,
+    contactMapUrl: settings.contactMapUrl || '',
+  });
+  const isStoreDirty = storeSnapshot !== storeBaseline;
+
+  const editorialSnapshot = JSON.stringify({
+    announcementText,
+    matEyebrow,
+    matTitle,
+    matSubtitle,
+    matBody,
+    matImageUrl,
+    matHighlightsText,
+    matCtaLabel,
+    matCtaUrl,
+  });
+  const editorialBaseline = JSON.stringify({
+    announcementText: settings.announcementText || '',
+    matEyebrow: settings.materialHighlight?.eyebrow || 'Material & Jahitan Studio FAZCH',
+    matTitle: settings.materialHighlight?.title || 'Serat Alami Bernapas untuk Iklim Tropis',
+    matSubtitle: settings.materialHighlight?.subtitle || '',
+    matBody: settings.materialHighlight?.body || '',
+    matImageUrl: settings.materialHighlight?.imageUrl || IMAGE_PRESETS[3].url,
+    matHighlightsText: (settings.materialHighlight?.highlights || []).join('\n'),
+    matCtaLabel: settings.materialHighlight?.ctaLabel || 'Pelajari Filosofi Bahan',
+    matCtaUrl: settings.materialHighlight?.ctaUrl || '/tentang',
+  });
+  const isEditorialDirty = editorialSnapshot !== editorialBaseline;
+
+  const faqSnapshot = JSON.stringify({
+    editingFaqId,
+    faqQ,
+    faqA,
+    faqOrder,
+    faqActive,
+  });
+  const [faqBaseline, setFaqBaseline] = useState(faqSnapshot);
+  const isFaqDirty = faqSnapshot !== faqBaseline;
+
+  const isAnyDirty = isStoreDirty || isEditorialDirty || isFaqDirty;
+
+  useEffect(() => {
+    onDirtyChange?.(isAnyDirty);
+  }, [isAnyDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
+
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({ isDirty: isAnyDirty });
+
+  const resetStoreFields = () => {
+    setFreeEnabled(settings.freeShippingEnabled);
+    setFreeThreshold(String(settings.freeShippingThreshold));
+    setExchangeEnabled(settings.exchangePolicyEnabled);
+    setExchangeDays(String(settings.exchangePolicyDays));
+    setExchangeSummary(settings.exchangePolicySummary);
+    setExchangeTerms(settings.exchangePolicyTerms);
+    setShippingMode(settings.shippingProviderMode ?? 'mock');
+    setContactWhatsapp(settings.contactWhatsapp);
+    setContactEmail(settings.contactEmail);
+    setContactAddress(settings.contactAddress);
+    setContactHours(settings.contactHours);
+    setContactMapUrl(settings.contactMapUrl || '');
+  };
+
+  const resetEditorialFields = () => {
+    setAnnouncementText(settings.announcementText || '');
+    setMatEyebrow(settings.materialHighlight?.eyebrow || 'Material & Jahitan Studio FAZCH');
+    setMatTitle(settings.materialHighlight?.title || 'Serat Alami Bernapas untuk Iklim Tropis');
+    setMatSubtitle(settings.materialHighlight?.subtitle || '');
+    setMatBody(settings.materialHighlight?.body || '');
+    setMatImageUrl(settings.materialHighlight?.imageUrl || IMAGE_PRESETS[3].url);
+    setMatHighlightsText((settings.materialHighlight?.highlights || []).join('\n'));
+    setMatCtaLabel(settings.materialHighlight?.ctaLabel || 'Pelajari Filosofi Bahan');
+    setMatCtaUrl(settings.materialHighlight?.ctaUrl || '/tentang');
+  };
+
   const handleSaveStore = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingSettings(true);
     try {
-      await onSaveSettings({
+      const nextThreshold = Number(freeThreshold) || 0;
+      const nextDays = Math.max(1, Number(exchangeDays) || 7);
+      const ok = await onSaveSettings({
         freeShippingEnabled: freeEnabled,
-        freeShippingThreshold: Number(freeThreshold) || 0,
+        freeShippingThreshold: nextThreshold,
         exchangePolicyEnabled: exchangeEnabled,
-        exchangePolicyDays: Math.max(1, Number(exchangeDays) || 7),
+        exchangePolicyDays: nextDays,
         exchangePolicySummary: exchangeSummary.trim(),
         exchangePolicyTerms: exchangeTerms.trim(),
         shippingProviderMode: shippingMode,
@@ -99,17 +209,63 @@ export function AdminSettings({
         contactHours: contactHours.trim(),
         contactMapUrl: contactMapUrl.trim(),
       });
+      if (ok) {
+        setFreeThreshold(String(nextThreshold));
+        setExchangeDays(String(nextDays));
+        setExchangeSummary(exchangeSummary.trim());
+        setExchangeTerms(exchangeTerms.trim());
+        setContactWhatsapp(contactWhatsapp.trim());
+        setContactEmail(contactEmail.trim());
+        setContactAddress(contactAddress.trim());
+        setContactHours(contactHours.trim());
+        setContactMapUrl(contactMapUrl.trim());
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan pengaturan toko. Periksa koneksi lalu coba lagi.',
+        'error'
+      );
     } finally {
       setSavingSettings(false);
     }
   };
 
   const resetFaq = () => {
+    const nextOrder = String(faqs.length + 1);
     setEditingFaqId(null);
     setFaqQ('');
     setFaqA('');
-    setFaqOrder(String(faqs.length + 1));
+    setFaqOrder(nextOrder);
     setFaqActive(true);
+    setFaqBaseline(
+      JSON.stringify({
+        editingFaqId: null,
+        faqQ: '',
+        faqA: '',
+        faqOrder: nextOrder,
+        faqActive: true,
+      })
+    );
+  };
+
+  const startEditFaq = (f: FaqItem) => {
+    const nextOrder = String(f.sortOrder);
+    setEditingFaqId(f.id);
+    setFaqQ(f.question);
+    setFaqA(f.answer);
+    setFaqOrder(nextOrder);
+    setFaqActive(f.isActive);
+    setFaqBaseline(
+      JSON.stringify({
+        editingFaqId: f.id,
+        faqQ: f.question,
+        faqA: f.answer,
+        faqOrder: nextOrder,
+        faqActive: f.isActive,
+      })
+    );
   };
 
   const handleFaqSubmit = async (e: React.FormEvent) => {
@@ -126,9 +282,34 @@ export function AdminSettings({
         editingFaqId ?? undefined
       );
       if (ok) resetFaq();
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan tanya jawab. Periksa koneksi lalu coba lagi.',
+        'error'
+      );
     } finally {
       setSavingFaq(false);
     }
+  };
+
+  const handleSwitchSubTab = (nextTab: 'store' | 'editorial' | 'faq' | 'users') => {
+    if (nextTab === subTab) return;
+    const currentDirty =
+      (subTab === 'store' && isStoreDirty) ||
+      (subTab === 'editorial' && isEditorialDirty) ||
+      (subTab === 'faq' && isFaqDirty);
+    if (!currentDirty) {
+      setSubTab(nextTab);
+      return;
+    }
+    confirmDiscard(() => {
+      if (subTab === 'store') resetStoreFields();
+      else if (subTab === 'editorial') resetEditorialFields();
+      else if (subTab === 'faq') resetFaq();
+      setSubTab(nextTab);
+    });
   };
 
   return (
@@ -141,7 +322,7 @@ export function AdminSettings({
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Kategori pengaturan toko" className="flex flex-wrap gap-2">
         {[
           { id: 'store' as const, label: 'Toko & Ongkir' },
           { id: 'editorial' as const, label: 'Pengumuman & Bahan' },
@@ -151,8 +332,10 @@ export function AdminSettings({
           <button
             key={t.id}
             type="button"
-            onClick={() => setSubTab(t.id)}
-            className={`min-h-[38px] px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+            role="tab"
+            aria-selected={subTab === t.id}
+            onClick={() => handleSwitchSubTab(t.id)}
+            className={`min-h-11 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
               subTab === t.id
                 ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                 : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F]'
@@ -175,7 +358,7 @@ export function AdminSettings({
             </h2>
 
             <div className="rounded-xl bg-[#F5F5F5] p-3.5 space-y-2.5">
-              <label className="flex items-center gap-2.5 text-sm font-semibold text-[#1F1F1F] cursor-pointer">
+              <label className="min-h-11 flex items-center gap-2.5 text-sm font-semibold text-[#1F1F1F] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={freeEnabled}
@@ -197,13 +380,13 @@ export function AdminSettings({
                   min={0}
                   value={freeThreshold}
                   onChange={(e) => setFreeThreshold(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
                 />
               </div>
             </div>
 
             <div className="rounded-xl bg-[#F5F5F5] p-3.5 space-y-2.5">
-              <label className="flex items-center gap-2.5 text-sm font-semibold text-[#1F1F1F] cursor-pointer">
+              <label className="min-h-11 flex items-center gap-2.5 text-sm font-semibold text-[#1F1F1F] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={exchangeEnabled}
@@ -227,7 +410,7 @@ export function AdminSettings({
                     max={30}
                     value={exchangeDays}
                     onChange={(e) => setExchangeDays(e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                    className="w-full min-h-11 h-11 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
                   />
                 </div>
                 <div className="col-span-2">
@@ -241,7 +424,7 @@ export function AdminSettings({
                     id="set-exchange-summary"
                     value={exchangeSummary}
                     onChange={(e) => setExchangeSummary(e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs"
+                    className="w-full min-h-11 h-11 px-2.5 rounded-lg bg-white border border-[#E1E1E1] text-xs"
                   />
                 </div>
               </div>
@@ -274,7 +457,7 @@ export function AdminSettings({
                 id="set-shipping-mode"
                 value={shippingMode}
                 onChange={(e) => setShippingMode(e.target.value as typeof shippingMode)}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
               >
                 <option value="mock">Tarif Standar Bawaan Toko</option>
                 <option value="biteship">Biteship (Tarif Kurir Otomatis)</option>
@@ -301,7 +484,7 @@ export function AdminSettings({
                   required
                   value={contactWhatsapp}
                   onChange={(e) => setContactWhatsapp(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm tabular-nums"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm tabular-nums"
                 />
               </div>
               <div>
@@ -317,7 +500,7 @@ export function AdminSettings({
                   type="email"
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm"
                 />
               </div>
             </div>
@@ -330,7 +513,7 @@ export function AdminSettings({
                 id="set-hours"
                 value={contactHours}
                 onChange={(e) => setContactHours(e.target.value)}
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm"
               />
             </div>
 
@@ -356,7 +539,7 @@ export function AdminSettings({
                 value={contactMapUrl}
                 onChange={(e) => setContactMapUrl(e.target.value)}
                 placeholder="https://maps.google.com/?q=…"
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs text-[#1F1F1F]"
+                className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-xs text-[#1F1F1F]"
               />
             </div>
 
@@ -379,7 +562,10 @@ export function AdminSettings({
                 .map((l) => l.trim())
                 .filter(Boolean)
                 .slice(0, 5);
-              await onSaveSettings({
+              const nextHighlights =
+                highlights.length > 0 ? highlights : ['Katun Linen pilihan yang sejuk'];
+              const nextCtaUrl = matCtaUrl.trim().startsWith('/') ? matCtaUrl.trim() : '/tentang';
+              const ok = await onSaveSettings({
                 announcementText: announcementText.trim(),
                 materialHighlight: {
                   eyebrow: matEyebrow.trim(),
@@ -387,11 +573,29 @@ export function AdminSettings({
                   subtitle: matSubtitle.trim(),
                   body: matBody.trim(),
                   imageUrl: matImageUrl.trim(),
-                  highlights: highlights.length > 0 ? highlights : ['Katun Linen pilihan yang sejuk'],
+                  highlights: nextHighlights,
                   ctaLabel: matCtaLabel.trim(),
-                  ctaUrl: matCtaUrl.trim().startsWith('/') ? matCtaUrl.trim() : '/tentang',
+                  ctaUrl: nextCtaUrl,
                 },
               });
+              if (ok) {
+                setAnnouncementText(announcementText.trim());
+                setMatEyebrow(matEyebrow.trim());
+                setMatTitle(matTitle.trim());
+                setMatSubtitle(matSubtitle.trim());
+                setMatBody(matBody.trim());
+                setMatImageUrl(matImageUrl.trim());
+                setMatHighlightsText(nextHighlights.join('\n'));
+                setMatCtaLabel(matCtaLabel.trim());
+                setMatCtaUrl(nextCtaUrl);
+              }
+            } catch (err) {
+              showToast(
+                err instanceof Error
+                  ? err.message
+                  : 'Gagal menyimpan pengumuman & info bahan. Periksa koneksi lalu coba lagi.',
+                'error'
+              );
             } finally {
               setSavingEditorial(false);
             }
@@ -419,7 +623,7 @@ export function AdminSettings({
                 value={announcementText}
                 onChange={(e) => setAnnouncementText(e.target.value)}
                 placeholder="Kosongkan untuk info gratis ongkir otomatis…"
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm"
               />
             </div>
 
@@ -454,7 +658,7 @@ export function AdminSettings({
                   required
                   value={matEyebrow}
                   onChange={(e) => setMatEyebrow(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm"
                 />
               </div>
               <div>
@@ -466,7 +670,7 @@ export function AdminSettings({
                   required
                   value={matTitle}
                   onChange={(e) => setMatTitle(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm"
                 />
               </div>
             </div>
@@ -532,7 +736,7 @@ export function AdminSettings({
                   required
                   value={matCtaLabel}
                   onChange={(e) => setMatCtaLabel(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm"
                 />
               </div>
               <div>
@@ -547,7 +751,7 @@ export function AdminSettings({
                   required
                   value={matCtaUrl}
                   onChange={(e) => setMatCtaUrl(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm"
                 />
               </div>
             </div>
@@ -571,7 +775,7 @@ export function AdminSettings({
                 {editingFaqId ? 'Ubah Tanya Jawab' : 'Tambah Tanya Jawab'}
               </h2>
               {editingFaqId && (
-                <Button type="button" variant="ghost" size="sm" onClick={resetFaq}>
+                <Button type="button" variant="ghost" size="sm" onClick={() => confirmDiscard(resetFaq)}>
                   Batal
                 </Button>
               )}
@@ -586,7 +790,7 @@ export function AdminSettings({
                 value={faqQ}
                 onChange={(e) => setFaqQ(e.target.value)}
                 placeholder="Contoh: Apakah bisa tukar ukuran jika kebesaran?…"
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm"
+                className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm"
               />
             </div>
             <div>
@@ -614,10 +818,10 @@ export function AdminSettings({
                   min={0}
                   value={faqOrder}
                   onChange={(e) => setFaqOrder(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm tabular-nums"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm tabular-nums"
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
+              <label className="min-h-11 flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={faqActive}
@@ -642,7 +846,7 @@ export function AdminSettings({
                   <div className="flex items-center gap-2">
                     <p className="text-sm font-semibold text-[#1F1F1F]">{f.question}</p>
                     {!f.isActive && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F5F5F5] text-[#707070]">
+                      <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#F5F5F5] text-[#707070]">
                         Disembunyikan
                       </span>
                     )}
@@ -653,13 +857,7 @@ export function AdminSettings({
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => {
-                      setEditingFaqId(f.id);
-                      setFaqQ(f.question);
-                      setFaqA(f.answer);
-                      setFaqOrder(String(f.sortOrder));
-                      setFaqActive(f.isActive);
-                    }}
+                    onClick={() => confirmDiscard(() => startEditFaq(f))}
                   >
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     Ubah
@@ -668,7 +866,7 @@ export function AdminSettings({
                     type="button"
                     onClick={() => setDeleteFaqTarget(f)}
                     aria-label={`Hapus pertanyaan ${f.question}`}
-                    className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 min-h-11 min-w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -727,7 +925,7 @@ export function AdminSettings({
                       </td>
                       <td className="py-3 px-4">
                         <span
-                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                          className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
                             u.role === 'admin'
                               ? 'bg-[#1F1F1F] text-[#FAFAFA] border-[#1F1F1F]'
                               : 'bg-[#F5F5F5] text-[#4B4B4B] border-[#E1E1E1]'
@@ -768,12 +966,20 @@ export function AdminSettings({
           setDeletingFaq(true);
           try {
             await onDeleteFaq(deleteFaqTarget.id);
+          } catch (err) {
+            showToast(
+              err instanceof Error
+                ? err.message
+                : 'Gagal menghapus pertanyaan. Periksa koneksi lalu coba lagi.',
+              'error'
+            );
           } finally {
             setDeletingFaq(false);
             setDeleteFaqTarget(null);
           }
         }}
       />
+      {DiscardDialog}
     </div>
   );
 }

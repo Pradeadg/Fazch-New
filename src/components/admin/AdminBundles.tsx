@@ -1,16 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Edit3, Layers, Plus, Trash2 } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
 import { computeBundlePricingSummary, formatRupiah } from '../../utils/format';
 import { slugifyIndonesian } from '../../utils/adminHelpers';
 import type { Bundle, BundleItem, Product } from '../../types/fazch';
 import { IMAGE_PRESETS } from './adminTypes';
 import { AdminMediaUploader, AdvancedSettingsAccordion } from './AdminMediaUploader';
 import { Button, ConfirmDialog, SafeImage } from '../ui/Primitives';
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 
 interface AdminBundlesProps {
   bundles: Bundle[];
   products: Product[];
   adminToken: string;
+  onDirtyChange?: (dirty: boolean) => void;
   onSaveBundle: (
     payload: {
       title: string;
@@ -34,10 +37,17 @@ export function AdminBundles({
   bundles,
   products,
   adminToken,
+  onDirtyChange,
   onSaveBundle,
   onDeleteBundle,
   onToggleBundle,
 }: AdminBundlesProps) {
+  const { showToast } = useStore();
+  const initialItems = () => {
+    const p1 = products[0]?.id || '';
+    const p2 = products[1]?.id || products[0]?.id || '';
+    return p1 ? [{ productId: p1, qty: 1 }, ...(p2 ? [{ productId: p2, qty: 1 }] : [])] : [];
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
@@ -45,11 +55,7 @@ export function AdminBundles({
   const [subtitle, setSubtitle] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState<string>(IMAGE_PRESETS[5].url);
-  const [items, setItems] = useState<BundleItem[]>(() => {
-    const p1 = products[0]?.id || '';
-    const p2 = products[1]?.id || products[0]?.id || '';
-    return p1 ? [{ productId: p1, qty: 1 }, ...(p2 ? [{ productId: p2, qty: 1 }] : [])] : [];
-  });
+  const [items, setItems] = useState<BundleItem[]>(initialItems);
   const [pricingMode, setPricingMode] = useState<'percent' | 'fixed'>('percent');
   const [discountPercent, setDiscountPercent] = useState('12');
   const [bundlePrice, setBundlePrice] = useState('255000');
@@ -60,7 +66,36 @@ export function AdminBundles({
   const [deleteTarget, setDeleteTarget] = useState<Bundle | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const currentSnapshot = JSON.stringify({
+    editingId,
+    title,
+    slug,
+    subtitle,
+    description,
+    imageUrl,
+    items,
+    pricingMode,
+    discountPercent,
+    bundlePrice,
+    sortOrder,
+    isActive,
+  });
+  const [baseline, setBaseline] = useState(currentSnapshot);
+  const isDirty = currentSnapshot !== baseline;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
+
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({ isDirty });
+
   const resetForm = () => {
+    const nextItems = initialItems();
+    const nextSortOrder = String(bundles.length + 1);
     setEditingId(null);
     setTitle('');
     setSlug('');
@@ -68,18 +103,39 @@ export function AdminBundles({
     setSubtitle('');
     setDescription('');
     setImageUrl(IMAGE_PRESETS[5].url);
-    const p1 = products[0]?.id || '';
-    const p2 = products[1]?.id || products[0]?.id || '';
-    setItems(p1 ? [{ productId: p1, qty: 1 }, ...(p2 ? [{ productId: p2, qty: 1 }] : [])] : []);
+    setItems(nextItems);
     setPricingMode('percent');
     setDiscountPercent('12');
     setBundlePrice('255000');
-    setSortOrder(String(bundles.length + 1));
+    setSortOrder(nextSortOrder);
     setIsActive(true);
     setError(null);
+    setBaseline(
+      JSON.stringify({
+        editingId: null,
+        title: '',
+        slug: '',
+        subtitle: '',
+        description: '',
+        imageUrl: IMAGE_PRESETS[5].url,
+        items: nextItems,
+        pricingMode: 'percent',
+        discountPercent: '12',
+        bundlePrice: '255000',
+        sortOrder: nextSortOrder,
+        isActive: true,
+      })
+    );
   };
 
   const startEdit = (b: Bundle) => {
+    const nextItems = b.items.map((i) => ({ ...i }));
+    const nextMode: 'percent' | 'fixed' =
+      b.bundlePrice !== null && b.bundlePrice > 0 ? 'fixed' : 'percent';
+    const nextDiscount = nextMode === 'percent' ? String(b.discountPercent ?? 10) : discountPercent;
+    const nextFixed = nextMode === 'fixed' ? String(b.bundlePrice) : bundlePrice;
+    const nextSort = String(b.sortOrder);
+
     setEditingId(b.id);
     setTitle(b.title);
     setSlug(b.slug);
@@ -87,17 +143,32 @@ export function AdminBundles({
     setSubtitle(b.subtitle);
     setDescription(b.description);
     setImageUrl(b.imageUrl);
-    setItems(b.items.map((i) => ({ ...i })));
-    if (b.bundlePrice !== null && b.bundlePrice > 0) {
-      setPricingMode('fixed');
-      setBundlePrice(String(b.bundlePrice));
+    setItems(nextItems);
+    setPricingMode(nextMode);
+    if (nextMode === 'fixed') {
+      setBundlePrice(nextFixed);
     } else {
-      setPricingMode('percent');
-      setDiscountPercent(String(b.discountPercent ?? 10));
+      setDiscountPercent(nextDiscount);
     }
-    setSortOrder(String(b.sortOrder));
+    setSortOrder(nextSort);
     setIsActive(b.isActive);
     setError(null);
+    setBaseline(
+      JSON.stringify({
+        editingId: b.id,
+        title: b.title,
+        slug: b.slug,
+        subtitle: b.subtitle,
+        description: b.description,
+        imageUrl: b.imageUrl,
+        items: nextItems,
+        pricingMode: nextMode,
+        discountPercent: nextDiscount,
+        bundlePrice: nextFixed,
+        sortOrder: nextSort,
+        isActive: b.isActive,
+      })
+    );
   };
 
   const previewSummary = useMemo(() => {
@@ -164,6 +235,13 @@ export function AdminBundles({
         editingId ?? undefined
       );
       if (ok) resetForm();
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan paket hemat. Periksa koneksi lalu coba lagi.';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -189,7 +267,7 @@ export function AdminBundles({
               {editingId ? 'Ubah Paket Hemat' : 'Buat Paket Hemat'}
             </h2>
             {editingId && (
-              <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => confirmDiscard(resetForm)}>
                 Batal
               </Button>
             )}
@@ -225,7 +303,7 @@ export function AdminBundles({
                 if (!editingId && !slugTouched) setSlug(slugifyIndonesian(val));
               }}
               placeholder="Contoh: Set Koko Ayah & Anak…"
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+              className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
             />
           </div>
 
@@ -239,7 +317,7 @@ export function AdminBundles({
               value={subtitle}
               onChange={(e) => setSubtitle(e.target.value)}
               placeholder="Contoh: Kurta Arkan + Setelan Anak Rayyan…"
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+              className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
             />
           </div>
 
@@ -269,7 +347,7 @@ export function AdminBundles({
                   const nextProd = products[0]?.id;
                   if (nextProd) setItems((prev) => [...prev, { productId: nextProd, qty: 1 }]);
                 }}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1F1F1F] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 min-h-11 px-2 text-xs font-semibold text-[#1F1F1F] hover:underline cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Tambah Produk</span>
@@ -287,7 +365,7 @@ export function AdminBundles({
                         prev.map((row, i) => (i === idx ? { ...row, productId: e.target.value } : row))
                       )
                     }
-                    className="flex-1 h-9 px-2.5 rounded-lg bg-[#EEEEEE] text-xs text-[#1F1F1F]"
+                    className="flex-1 min-h-11 h-11 px-2.5 rounded-lg bg-[#EEEEEE] text-xs text-[#1F1F1F]"
                   >
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -308,14 +386,14 @@ export function AdminBundles({
                       )
                     }
                     aria-label={`Jumlah produk ke-${idx + 1}`}
-                    className="w-16 h-9 px-2 rounded-lg bg-[#EEEEEE] text-xs text-center tabular-nums"
+                    className="w-16 min-h-11 h-11 px-2 rounded-lg bg-[#EEEEEE] text-xs text-center tabular-nums"
                   />
                   {items.length > 2 && (
                     <button
                       type="button"
                       onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
                       aria-label={`Hapus produk ke-${idx + 1}`}
-                      className="h-9 w-9 rounded-lg border border-[#E1E1E1] text-[#C62828] inline-flex items-center justify-center cursor-pointer"
+                      className="h-11 w-11 min-h-11 min-w-11 rounded-lg border border-[#E1E1E1] text-[#C62828] inline-flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -327,11 +405,13 @@ export function AdminBundles({
 
           {/* Discount / Package Price Mode */}
           <div className="rounded-xl bg-[#F5F5F5] p-3.5 space-y-2.5">
-            <div className="flex gap-2">
+            <div role="tablist" aria-label="Mode harga paket" className="flex gap-2">
               <button
                 type="button"
+                role="tab"
+                aria-selected={pricingMode === 'percent'}
                 onClick={() => setPricingMode('percent')}
-                className={`flex-1 h-8 rounded-full text-xs font-semibold cursor-pointer ${
+                className={`flex-1 min-h-11 h-11 rounded-full text-xs font-semibold cursor-pointer ${
                   pricingMode === 'percent'
                     ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                     : 'bg-white border border-[#E1E1E1] text-[#4B4B4B]'
@@ -341,8 +421,10 @@ export function AdminBundles({
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={pricingMode === 'fixed'}
                 onClick={() => setPricingMode('fixed')}
-                className={`flex-1 h-8 rounded-full text-xs font-semibold cursor-pointer ${
+                className={`flex-1 min-h-11 h-11 rounded-full text-xs font-semibold cursor-pointer ${
                   pricingMode === 'fixed'
                     ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                     : 'bg-white border border-[#E1E1E1] text-[#4B4B4B]'
@@ -367,7 +449,7 @@ export function AdminBundles({
                   max={80}
                   value={discountPercent}
                   onChange={(e) => setDiscountPercent(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
                 />
               </div>
             ) : (
@@ -384,7 +466,7 @@ export function AdminBundles({
                   min={10000}
                   value={bundlePrice}
                   onChange={(e) => setBundlePrice(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
                 />
               </div>
             )}
@@ -422,7 +504,7 @@ export function AdminBundles({
                     setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
                   }}
                   placeholder="otomatis-dari-judul-paket"
-                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3 items-center">
@@ -436,10 +518,10 @@ export function AdminBundles({
                     min={0}
                     value={sortOrder}
                     onChange={(e) => setSortOrder(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                    className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
                   />
                 </div>
-                <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
+                <label className="min-h-11 flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isActive}
@@ -478,8 +560,9 @@ export function AdminBundles({
                     </span>
                     <button
                       type="button"
+                      aria-pressed={b.isActive}
                       onClick={() => void onToggleBundle(b)}
-                      className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer ${
+                      className={`min-h-11 text-xs font-semibold px-3 py-1 rounded-full border cursor-pointer ${
                         b.isActive
                           ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                           : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -503,7 +586,7 @@ export function AdminBundles({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <Button variant="secondary" size="sm" onClick={() => startEdit(b)}>
+                  <Button variant="secondary" size="sm" onClick={() => confirmDiscard(() => startEdit(b))}>
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     Ubah
                   </Button>
@@ -511,7 +594,7 @@ export function AdminBundles({
                     type="button"
                     onClick={() => setDeleteTarget(b)}
                     aria-label={`Hapus ${b.title}`}
-                    className="h-11 w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 min-h-11 min-w-11 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -534,12 +617,20 @@ export function AdminBundles({
           setDeleting(true);
           try {
             await onDeleteBundle(deleteTarget.id);
+          } catch (err) {
+            showToast(
+              err instanceof Error
+                ? err.message
+                : 'Gagal menghapus paket hemat. Periksa koneksi lalu coba lagi.',
+              'error'
+            );
           } finally {
             setDeleting(false);
             setDeleteTarget(null);
           }
         }}
       />
+      {DiscardDialog}
     </div>
   );
 }

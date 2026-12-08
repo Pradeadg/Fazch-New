@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
 import { formatRupiah } from '../../utils/format';
 import type { Category, Product } from '../../types/fazch';
 import { Button, ConfirmDialog, SafeImage } from '../ui/Primitives';
@@ -11,6 +12,7 @@ interface AdminProductsProps {
   adminToken: string;
   editorOpen: boolean;
   editingProduct: Product | null;
+  onDirtyChange?: (dirty: boolean) => void;
   onOpenCreate: () => void;
   onOpenEdit: (product: Product) => void;
   onCloseEditor: () => void;
@@ -29,6 +31,7 @@ export function AdminProducts({
   adminToken,
   editorOpen,
   editingProduct,
+  onDirtyChange,
   onOpenCreate,
   onOpenEdit,
   onCloseEditor,
@@ -37,6 +40,7 @@ export function AdminProducts({
   onQuickStockSave,
   onToggleActive,
 }: AdminProductsProps) {
+  const { showToast } = useStore();
   const [query, setQuery] = useState('');
   const [catFilter, setCatFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'draft' | 'low'>('all');
@@ -44,6 +48,25 @@ export function AdminProducts({
   const [savingStockProductId, setSavingStockProductId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [editorDirty, setEditorDirty] = useState(false);
+
+  const hasStockDraftDirty = useMemo(
+    () =>
+      products.some((p) =>
+        p.variants.some(
+          (v) => stockDrafts[v.id] !== undefined && stockDrafts[v.id] !== v.stock
+        )
+      ),
+    [products, stockDrafts]
+  );
+
+  useEffect(() => {
+    onDirtyChange?.(editorDirty || hasStockDraftDirty);
+  }, [editorDirty, hasStockDraftDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
 
   const categoryNameMap = useMemo(
     () => new Map(categories.map((c) => [c.slug, c.name])),
@@ -105,7 +128,7 @@ export function AdminProducts({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari nama produk, koleksi, atau kode SKU…"
-            className="w-full h-10 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+            className="w-full min-h-11 h-11 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
           />
         </div>
 
@@ -117,7 +140,7 @@ export function AdminProducts({
             id="admin-products-category"
             value={catFilter}
             onChange={(e) => setCatFilter(e.target.value)}
-            className="h-10 px-3.5 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F]"
+            className="min-h-11 h-11 px-3.5 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F]"
           >
             <option value="">Semua Kategori</option>
             {categories.map((c) => (
@@ -136,7 +159,7 @@ export function AdminProducts({
             id="admin-products-status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-            className="h-10 px-3.5 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F]"
+            className="min-h-11 h-11 px-3.5 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F]"
           >
             <option value="all">Semua Status</option>
             <option value="active">Aktif</option>
@@ -181,7 +204,7 @@ export function AdminProducts({
                         {p.name}
                       </h2>
                       <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                        className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                           p.isActive
                             ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                             : 'bg-[#F5F5F5] text-[#707070] border-[#E1E1E1]'
@@ -190,7 +213,7 @@ export function AdminProducts({
                         {p.isActive ? 'Aktif' : 'Draf'}
                       </span>
                       {hasLow && (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#FFF7E6] text-[#B26A00] border border-[#F3D8A8]">
+                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FFF7E6] text-[#B26A00] border border-[#F3D8A8]">
                           Stok Menipis
                         </span>
                       )}
@@ -254,7 +277,7 @@ export function AdminProducts({
                             }))
                           }
                           aria-label={`Stok ${p.name} ${v.colorName} ${v.size}`}
-                          className="w-14 h-7 px-1.5 rounded bg-white border border-[#E1E1E1] text-center font-semibold tabular-nums"
+                          className="w-16 min-w-11 min-h-11 h-11 px-2 rounded bg-white border border-[#E1E1E1] text-center font-semibold tabular-nums"
                         />
                       </label>
                     );
@@ -280,6 +303,13 @@ export function AdminProducts({
                               return next;
                             });
                           }
+                        } catch (err) {
+                          showToast(
+                            err instanceof Error
+                              ? err.message
+                              : 'Gagal memperbarui stok produk. Periksa koneksi lalu coba lagi.',
+                            'error'
+                          );
                         } finally {
                           setSavingStockProductId(null);
                         }
@@ -302,7 +332,11 @@ export function AdminProducts({
           product={editingProduct}
           categories={categories}
           adminToken={adminToken}
-          onClose={onCloseEditor}
+          onDirtyChange={setEditorDirty}
+          onClose={() => {
+            setEditorDirty(false);
+            onCloseEditor();
+          }}
           onSave={onSaveProduct}
         />
       )}
@@ -319,6 +353,13 @@ export function AdminProducts({
           setDeleting(true);
           try {
             await onDeleteProduct(deleteTarget.id);
+          } catch (err) {
+            showToast(
+              err instanceof Error
+                ? err.message
+                : 'Gagal menghapus produk. Periksa koneksi lalu coba lagi.',
+              'error'
+            );
           } finally {
             setDeleting(false);
             setDeleteTarget(null);

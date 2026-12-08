@@ -64,13 +64,13 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari nama, nomor WA, atau email…"
-            className="w-full h-10 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+            className="w-full min-h-11 h-11 pl-10 pr-3.5 rounded-full border border-[#E1E1E1] bg-white text-sm text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
           />
         </div>
       </div>
 
       {/* Segment Filters */}
-      <div className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Filter tipe pelanggan" className="flex flex-wrap gap-2">
         {[
           { id: 'all' as const, label: `Semua (${customers.length})` },
           { id: 'guest' as const, label: `Pembeli Tamu (${customers.filter((c) => c.isGuest).length})` },
@@ -82,8 +82,10 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
           <button
             key={t.id}
             type="button"
+            role="tab"
+            aria-selected={segment === t.id}
             onClick={() => setSegment(t.id)}
-            className={`min-h-[38px] px-4 rounded-full text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
+            className={`min-h-11 px-4 rounded-full text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
               segment === t.id
                 ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                 : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F]'
@@ -126,7 +128,7 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
                     <td className="py-3.5 px-4 font-semibold text-[#1F1F1F]">{cust.name}</td>
                     <td className="py-3.5 px-4">
                       <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
                           cust.isGuest
                             ? 'bg-[#F5F5F5] text-[#4B4B4B] border-[#E1E1E1]'
                             : 'bg-[#1F1F1F] text-[#FAFAFA] border-[#1F1F1F]'
@@ -199,13 +201,13 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
             <div className="flex-1 overflow-y-auto overscroll-contain p-6 space-y-5">
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-[#F5F5F5] p-3.5">
-                  <p className="text-[11px] text-[#707070]">Total Belanja</p>
+                  <p className="text-xs text-[#707070]">Total Belanja</p>
                   <p className="font-display text-xl font-bold text-[#1F1F1F] tabular-nums mt-0.5">
                     {formatRupiah(selected.totalSpend)}
                   </p>
                 </div>
                 <div className="rounded-xl bg-[#F5F5F5] p-3.5">
-                  <p className="text-[11px] text-[#707070]">Total Pesanan</p>
+                  <p className="text-xs text-[#707070]">Total Pesanan</p>
                   <p className="font-display text-xl font-bold text-[#1F1F1F] tabular-nums mt-0.5">
                     {selected.orderCount} ({selected.paidOrderCount} lunas)
                   </p>
@@ -217,7 +219,7 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
                   href={`https://wa.me/${toWa(selected.phone)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black"
+                  className="inline-flex items-center gap-2 min-h-11 px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black"
                 >
                   <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Hubungi WhatsApp ({selected.phone})</span>
@@ -252,7 +254,7 @@ export function AdminCustomers({ customers, onInspectOrder }: AdminCustomersProp
                           <p className="text-sm font-semibold text-[#1F1F1F] tabular-nums">
                             {formatRupiah(o.total)}
                           </p>
-                          <p className="text-[11px] text-[#707070]">
+                          <p className="text-xs text-[#707070]">
                             {formatOrderStatusLabel(o.status)}
                           </p>
                         </div>

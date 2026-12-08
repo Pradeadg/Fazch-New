@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Edit3, Trash2 } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
 import { formatRupiah } from '../../utils/format';
 import type { LookbookItem, Product } from '../../types/fazch';
 import { IMAGE_PRESETS } from './adminTypes';
 import { AdminMediaUploader, AdvancedSettingsAccordion } from './AdminMediaUploader';
 import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primitives';
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 
 interface AdminLookbookProps {
   lookbooks: LookbookItem[];
   products: Product[];
   adminToken: string;
+  onDirtyChange?: (dirty: boolean) => void;
   onSaveLookbook: (
     payload: {
       title: string;
@@ -30,18 +33,19 @@ export function AdminLookbook({
   lookbooks,
   products,
   adminToken,
+  onDirtyChange,
   onSaveLookbook,
   onDeleteLookbook,
   onToggleLookbook,
 }: AdminLookbookProps) {
+  const { showToast } = useStore();
+  const initialProductIds = () => (products[0]?.id ? [products[0].id] : []);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [caption, setCaption] = useState('');
   const [imageUrl, setImageUrl] = useState<string>(IMAGE_PRESETS[5].url);
   const [videoUrl, setVideoUrl] = useState('');
-  const [productIds, setProductIds] = useState<string[]>(() =>
-    products[0]?.id ? [products[0].id] : []
-  );
+  const [productIds, setProductIds] = useState<string[]>(initialProductIds);
   const [sortOrder, setSortOrder] = useState(String(lookbooks.length + 1));
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -49,28 +53,80 @@ export function AdminLookbook({
   const [deleteTarget, setDeleteTarget] = useState<LookbookItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const currentSnapshot = JSON.stringify({
+    editingId,
+    title,
+    caption,
+    imageUrl,
+    videoUrl,
+    productIds,
+    sortOrder,
+    isActive,
+  });
+  const [baseline, setBaseline] = useState(currentSnapshot);
+  const isDirty = currentSnapshot !== baseline;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
+
+  const { confirmDiscard, DiscardDialog } = useUnsavedChangesGuard({ isDirty });
+
   const resetForm = () => {
+    const nextProductIds = initialProductIds();
+    const nextSortOrder = String(lookbooks.length + 1);
     setEditingId(null);
     setTitle('');
     setCaption('');
     setImageUrl(IMAGE_PRESETS[5].url);
     setVideoUrl('');
-    setProductIds(products[0]?.id ? [products[0].id] : []);
-    setSortOrder(String(lookbooks.length + 1));
+    setProductIds(nextProductIds);
+    setSortOrder(nextSortOrder);
     setIsActive(true);
     setError(null);
+    setBaseline(
+      JSON.stringify({
+        editingId: null,
+        title: '',
+        caption: '',
+        imageUrl: IMAGE_PRESETS[5].url,
+        videoUrl: '',
+        productIds: nextProductIds,
+        sortOrder: nextSortOrder,
+        isActive: true,
+      })
+    );
   };
 
   const startEdit = (item: LookbookItem) => {
+    const nextProductIds = [...item.productIds];
+    const nextSortOrder = String(item.sortOrder);
+    const nextVideo = item.videoUrl || '';
     setEditingId(item.id);
     setTitle(item.title);
     setCaption(item.caption);
     setImageUrl(item.imageUrl);
-    setVideoUrl(item.videoUrl || '');
-    setProductIds([...item.productIds]);
-    setSortOrder(String(item.sortOrder));
+    setVideoUrl(nextVideo);
+    setProductIds(nextProductIds);
+    setSortOrder(nextSortOrder);
     setIsActive(item.isActive);
     setError(null);
+    setBaseline(
+      JSON.stringify({
+        editingId: item.id,
+        title: item.title,
+        caption: item.caption,
+        imageUrl: item.imageUrl,
+        videoUrl: nextVideo,
+        productIds: nextProductIds,
+        sortOrder: nextSortOrder,
+        isActive: item.isActive,
+      })
+    );
   };
 
   const toggleProductTag = (pid: string) => {
@@ -103,6 +159,13 @@ export function AdminLookbook({
         editingId ?? undefined
       );
       if (ok) resetForm();
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan inspirasi gaya. Periksa koneksi lalu coba lagi.';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -127,7 +190,7 @@ export function AdminLookbook({
               {editingId ? 'Ubah Inspirasi Gaya' : 'Tambah Inspirasi Gaya'}
             </h2>
             {editingId && (
-              <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => confirmDiscard(resetForm)}>
                 Batal
               </Button>
             )}
@@ -164,7 +227,7 @@ export function AdminLookbook({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Contoh: Jumat Minimalis di Studio…"
-              className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+              className="w-full min-h-11 h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
             />
           </div>
 
@@ -193,7 +256,7 @@ export function AdminLookbook({
                 return (
                   <label
                     key={p.id}
-                    className={`flex items-center gap-3 p-2.5 cursor-pointer ${
+                    className={`min-h-11 flex items-center gap-3 p-2.5 cursor-pointer ${
                       checked ? 'bg-[#F5F5F5]' : 'bg-white hover:bg-[#FAFAFA]'
                     }`}
                   >
@@ -210,7 +273,7 @@ export function AdminLookbook({
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold text-[#1F1F1F] truncate">{p.name}</p>
-                      <p className="text-[11px] text-[#707070] tabular-nums">
+                      <p className="text-xs text-[#707070] tabular-nums">
                         {formatRupiah(p.basePrice)}
                       </p>
                     </div>
@@ -232,10 +295,10 @@ export function AdminLookbook({
                   min={0}
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                  className="w-full min-h-11 h-11 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
+              <label className="min-h-11 flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isActive}
@@ -271,8 +334,9 @@ export function AdminLookbook({
                 />
                 <button
                   type="button"
+                  aria-pressed={look.isActive}
                   onClick={() => void onToggleLookbook(look)}
-                  className={`absolute top-3 left-3 z-20 text-[10px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
+                  className={`absolute top-3 left-3 z-20 min-h-11 text-xs font-semibold px-3 py-1 rounded-full border cursor-pointer ${
                     look.isActive
                       ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
                       : 'bg-white text-[#707070] border-[#E1E1E1]'
@@ -283,7 +347,7 @@ export function AdminLookbook({
               </div>
               <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
                 <div>
-                  <p className="text-[11px] font-medium text-[#707070] tabular-nums">
+                  <p className="text-xs font-medium text-[#707070] tabular-nums">
                     Urutan #{look.sortOrder} · {look.productIds.length} produk ditautkan
                   </p>
                   <h3 className="font-display text-base font-semibold text-[#1F1F1F] mt-0.5">
@@ -292,7 +356,7 @@ export function AdminLookbook({
                   <p className="text-xs text-[#4B4B4B] line-clamp-2 mt-1">{look.caption}</p>
                 </div>
                 <div className="flex items-center gap-2 pt-2 border-t border-[#EEEEEE]">
-                  <Button variant="secondary" size="sm" fullWidth onClick={() => startEdit(look)}>
+                  <Button variant="secondary" size="sm" fullWidth onClick={() => confirmDiscard(() => startEdit(look))}>
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     Ubah
                   </Button>
@@ -300,7 +364,7 @@ export function AdminLookbook({
                     type="button"
                     onClick={() => setDeleteTarget(look)}
                     aria-label={`Hapus ${look.title}`}
-                    className="h-11 w-11 shrink-0 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                    className="h-11 w-11 min-h-11 min-w-11 shrink-0 rounded-full border border-[#E1E1E1] text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -323,12 +387,20 @@ export function AdminLookbook({
           setDeleting(true);
           try {
             await onDeleteLookbook(deleteTarget.id);
+          } catch (err) {
+            showToast(
+              err instanceof Error
+                ? err.message
+                : 'Gagal menghapus inspirasi gaya. Periksa koneksi lalu coba lagi.',
+              'error'
+            );
           } finally {
             setDeleting(false);
             setDeleteTarget(null);
           }
         }}
       />
+      {DiscardDialog}
     </div>
   );
 }
