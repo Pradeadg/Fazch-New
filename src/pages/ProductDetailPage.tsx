@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Heart, Minus, Plus, Ruler, ShieldCheck, Star } from 'lucide-react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
@@ -14,6 +14,74 @@ import { ProductCard } from '../components/shop/ProductCard';
 import { SizeGuideModal } from '../components/shop/SizeGuideModal';
 import { TrustBand } from '../components/layout/TrustBand';
 import { Accordion, Button, Modal, SafeImage, Skeleton } from '../components/ui/Primitives';
+
+function MobilePurchaseBar({
+  price,
+  size,
+  unavailable,
+  onCart,
+  onBuy,
+}: {
+  price: number;
+  size: string;
+  unavailable: boolean;
+  onCart: () => void;
+  onBuy: () => void;
+}) {
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    const updateHeight = () => root.style.setProperty('--pdp-action-height', `${bar.offsetHeight}px`);
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(bar, { box: 'border-box' });
+
+    const revealFocus = (event: FocusEvent) => {
+      const target = event.target;
+      if (
+        bar.offsetHeight && target instanceof HTMLElement && target.matches(':focus-visible') &&
+        target.closest('main, footer') && !target.closest('[role="dialog"]') &&
+        !bar.contains(target) && target.getBoundingClientRect().bottom + 4 > bar.getBoundingClientRect().top
+      ) {
+        target.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
+    };
+    document.addEventListener('focusin', revealFocus);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('focusin', revealFocus);
+      root.style.removeProperty('--pdp-action-height');
+    };
+  }, []);
+
+  return (
+    <div
+      ref={barRef}
+      role="group"
+      aria-label="Aksi pembelian"
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-t border-[#E1E1E1] bg-white/95 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] backdrop-blur md:hidden"
+    >
+      <div className="[overflow-wrap:anywhere]">
+        <p className="text-xs text-[#707070]">
+          {size ? `Ukuran ${size}` : 'Pilih ukuran'}
+        </p>
+        <p className="text-sm font-semibold text-[#1F1F1F] tabular-nums sm:text-base">
+          {formatRupiah(price)}
+        </p>
+      </div>
+      <Button variant="secondary" size="sm" disabled={unavailable} onClick={onCart}>
+        Keranjang
+      </Button>
+      <Button variant="primary" size="sm" disabled={unavailable} onClick={onBuy}>
+        Beli
+      </Button>
+    </div>
+  );
+}
 
 export function ProductDetailPage({ slug }: { slug: string }) {
   const { navigate } = useRouter();
@@ -204,20 +272,20 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   });
 
   return (
-    <div className="pb-20 md:pb-0">
+    <div>
       <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-6 md:py-10">
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="text-xs text-[#707070] mb-6 flex items-center gap-2">
           <Link
             to="/"
-            className="relative hit-44 inline-flex items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
           >
             Beranda
           </Link>
           <span aria-hidden="true">/</span>
           <Link
             to={`/katalog?kategori=${product.categorySlug}`}
-            className="relative hit-44 inline-flex items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+            className="inline-flex min-h-11 min-w-11 max-w-[45%] items-center rounded-md [overflow-wrap:anywhere] hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
           >
             {categoryName}
           </Link>
@@ -228,7 +296,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         {/* Contiguous PDP 2-Column Layout matching Figma */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Left: Studio Portrait Gallery + Dots + Thumbnails */}
-          <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-3.5">
+          <div className="min-w-0 lg:col-span-6 lg:sticky lg:top-24 space-y-3.5">
             <div className="aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA]">
               <SafeImage
                 src={product.images[activeImageIdx]?.url || product.images[0]?.url}
@@ -240,14 +308,14 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             {/* Minimalist dot indicators (>= 44px hit targets) */}
             {product.images.length > 1 && (
               <>
-                <div className="flex items-center justify-center gap-0.5">
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
                   {product.images.map((img, idx) => (
                     <button
                       key={img.id}
                       type="button"
                       onClick={() => setActiveImageIdx(idx)}
                       aria-label={`Foto ${idx + 1}`}
-                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center cursor-pointer"
+                      className="min-h-11 min-w-11 inline-flex items-center justify-center cursor-pointer"
                     >
                       <span
                         className={`h-2 rounded-full transition-[width,background-color] ${
@@ -264,7 +332,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                       type="button"
                       onClick={() => setActiveImageIdx(idx)}
                       aria-label={`Lihat foto ${idx + 1} dari ${product.name}`}
-                      className={`h-20 w-16 rounded-lg overflow-hidden bg-[#EAEAEA] border-2 shrink-0 cursor-pointer transition-colors ${
+                      className={`h-20 w-16 rounded-lg overflow-hidden bg-[#EAEAEA] border-2 shrink-0 cursor-pointer transition-colors focus-visible:-outline-offset-4 ${
                         idx === activeImageIdx ? 'border-[#1F1F1F]' : 'border-transparent hover:border-[#CACACA]'
                       }`}
                     >
@@ -353,7 +421,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                         setSelectedSize(matching.length === 1 ? matching[0].size : '');
                         setSelectionError(null);
                       }}
-                      className={`relative hit-44 h-9 w-9 rounded-full cursor-pointer transition-transform focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F1F1F] ${
+                      className={`h-11 w-11 rounded-full cursor-pointer transition-transform focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F1F1F] ${
                         active
                           ? 'ring-2 ring-[#1F1F1F] ring-offset-2 scale-105'
                           : 'ring-1 ring-black/15 hover:scale-105'
@@ -374,7 +442,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
             {/* Pilihan Ukuran + Panduan Ukuran (R8.4, R8.5, R8.7) */}
             <div>
-              <div className="flex items-center justify-between gap-2 mb-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-medium text-[#707070]">Pilihan Ukuran</span>
                   {selectedVariant &&
@@ -389,7 +457,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   <button
                     type="button"
                     onClick={() => setSizeGuideOpen(true)}
-                    className="relative hit-44 inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-[#1F1F1F] underline hover:text-[#403F3F] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+                    className="inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-md text-xs font-semibold text-[#1F1F1F] underline hover:text-[#403F3F] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
                   >
                     <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Panduan Ukuran</span>
@@ -874,34 +942,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         <TrustBand />
       </div>
 
-      {/* Mobile Sticky Action Bar (R8.11 — slim <= 15% mobile viewport) */}
-      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur border-t border-[#E1E1E1] px-4 py-2.5 flex items-center gap-3">
-        <div className="min-w-0">
-          <p className="text-xs text-[#707070] truncate">
-            {selectedSize ? `Ukuran ${selectedSize}` : 'Pilih ukuran'}
-          </p>
-          <p className="text-base font-semibold text-[#1F1F1F] tabular-nums">
-            {formatRupiah(activePrice)}
-          </p>
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={availableStock <= 0}
-          onClick={handleAddToCart}
-          className="ml-auto"
-        >
-          Keranjang
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={availableStock <= 0}
-          onClick={handleBuyNow}
-        >
-          Beli
-        </Button>
-      </div>
+      <MobilePurchaseBar
+        price={activePrice}
+        size={selectedSize}
+        unavailable={availableStock <= 0}
+        onCart={handleAddToCart}
+        onBuy={handleBuyNow}
+      />
 
       <SizeGuideModal
         open={sizeGuideOpen}

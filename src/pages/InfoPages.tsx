@@ -530,8 +530,16 @@ export function PrivacyPage() {
         </section>
 
         <div className="pt-4 border-t border-[#E1E1E1]">
-          <Button variant="secondary" size="sm" onClick={() => setConfirmClearOpen(true)}>
-            Hapus Semua Data Tersimpan di Perangkat Ini
+          <Button
+            variant="secondary"
+            size="sm"
+            className="max-w-full"
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              setConfirmClearOpen(true);
+            }}
+          >
+            <span className="whitespace-normal text-center">Hapus Semua Data Tersimpan di Perangkat Ini</span>
           </Button>
         </div>
       </div>

@@ -43,6 +43,7 @@
     font-family: var(--font-body);
     color: var(--text-primary);
     background-color: var(--surface-canvas);
+    scroll-padding-bottom: var(--pdp-action-height, 0px);
   }
 
   h1, h2, h3, h4, .font-display {

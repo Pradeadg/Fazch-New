@@ -541,7 +541,7 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label={`Tutup ${title}`}
-                className="h-11 w-11 -mr-2 inline-flex items-center justify-center rounded-full text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
+                className="h-11 w-11 shrink-0 -mr-2 inline-flex items-center justify-center rounded-full text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>

@@ -7,7 +7,7 @@ import { FazchLogo } from './TrustBand';
 
 const COPYRIGHT_YEAR = new Date().getFullYear();
 
-export function Footer() {
+export function Footer({ largeMobileTargets = false }: { largeMobileTargets?: boolean }) {
   const { settings, showToast } = useStore();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +45,11 @@ export function Footer() {
   };
 
   return (
-    <footer className="bg-white border-t border-[#E1E1E1] text-[#1F1F1F]">
+    <footer className={`bg-white border-t border-[#E1E1E1] text-[#1F1F1F] ${
+      largeMobileTargets
+        ? 'max-md:[&_a]:inline-flex max-md:[&_a]:min-h-11 max-md:[&_a]:min-w-11 max-md:[&_a]:items-center max-md:[&_a.hit-44]:after:hidden'
+        : ''
+    }`}>
       <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 pt-14 pb-8">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#E1E1E1]">
           {/* Col 1: Brand & Contact info matching Figma left column */}

@@ -72,7 +72,8 @@ function PageView() {
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={clean}
-        initial={{ opacity: 0, y: 7 }}
+        // A transform here would make the fixed PDP purchase bar relative to the page during entry.
+        initial={{ opacity: 0, y: clean.startsWith('/produk/') ? 0 : 7 }}
         animate={{
           opacity: 1,
           y: 0,
@@ -109,7 +110,7 @@ function StorefrontShell() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#1F1F1F]">
+    <div className="min-h-screen flex flex-col bg-white text-[#1F1F1F] pb-[var(--pdp-action-height,0px)]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2.5 focus:rounded-full focus:bg-[#1F1F1F] focus:text-[#FAFAFA] focus:text-sm focus:font-semibold"
@@ -121,13 +122,13 @@ function StorefrontShell() {
       <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         <PageView />
       </main>
-      <Footer />
+      <Footer largeMobileTargets={hasMobileStickyBar || clean === '/privasi'} />
       <CartPanel />
       <VariantPickerModal />
       <ToastViewport
         toasts={toasts}
         onDismiss={dismissToast}
-        bottomOffsetClass={hasMobileStickyBar ? 'bottom-24 md:bottom-5' : 'bottom-5'}
+        bottomOffsetClass={hasMobileStickyBar ? 'bottom-[calc(var(--pdp-action-height,0px)+1.25rem)]' : 'bottom-5'}
       />
     </div>
   );
