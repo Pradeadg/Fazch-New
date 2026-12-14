@@ -223,6 +223,15 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 | H10 | Help & Documentation | 3/4 | 4/4 | "Panduan Ukuran" touch target ≥ 44 px; tombol panduan selalu terjangkau di mobile (18.12) |
 | **Total** | | **29/40** | **38/40** | **+9 poin — target ≥ 36/40 tercapai ✓** |
 
+## Fase 9J — Audit UI/UX Batch 2 (PDP & Privasi Mobile)
+
+> Sumber: `audit-fazch-ui-ux.md`, P1-3, P2-3, dan urutan perbaikan 2.
+
+- [x] 19.1 **Spec-first batch 2:** tetapkan penerimaan, desain, dan matriks pembuktian sebelum implementasi — _R8.11–8.12, R19.10, R20.9; design §4.3, §4.9, §13.1_
+- [ ] 19.2 **PDP mobile:** telusuri dan perbaiki sumber overflow, sesuaikan bilah transaksi dengan visual viewport dan safe area, serta pulihkan ruang gulir dan fokus untuk kontrol varian/ukuran, galeri, dan wishlist — _R8.11–8.12, R20.9; design §4.3_
+- [ ] 19.3 **Privasi mobile & target sentuh terdampak:** muat CTA hapus data di area konten dengan mempertahankan dialog yang ada. Selesaikan audit dan penyesuaian area sentuh efektif pada kontrol PDP dan Privasi yang dicakup R20.9 — _R11.5, R19.10, R20.9, R22.11; design §4.3, §4.9, §11_
+- [ ] 19.4 **Buktikan regresi batch 2 setelah 19.2–19.3:** jalankan matriks Arkan, Peci Sulaiman, dan Privasi sesuai design §13.1. Lampirkan ukuran dokumen/visual viewport dan target sentuh, tangkapan layar, hasil tap dan keyboard, serta catatan ketersediaan Safari iOS — _R8.11–8.12, R19.10, R20.9; design §13.1_
+
 ## Fase 10 — Kualitas & Rilis
 
 - [x] 10.1 Verifikasi analytics funnel end-to-end & pastikan nol PII di `analytics_events` dan log server — _R21.3, R19.8_
