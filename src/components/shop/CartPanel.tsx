@@ -23,7 +23,7 @@ export function CartPanel() {
     appliedBundles,
     products,
     settings,
-    selectedArea,
+    checkoutDraft,
     selectedRate,
     ratesLoading,
     orderTotals,
@@ -280,8 +280,8 @@ export function CartPanel() {
                     <AreaSearchInput
                       id="cart-area-search"
                       label="Estimasi Ongkir ke Tujuan kamu"
-                      selectedLabel={selectedArea?.label || ''}
-                      onSelect={(area) => void selectShippingArea(area)}
+                      selectedLabel={checkoutDraft.areaLabel}
+                      onSelect={selectShippingArea}
                       compact
                     />
                     {ratesLoading && (

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { clearAllFazchLocalData, useLocalStore } from '../hooks/useLocalStore';
 import { track } from '../utils/analytics';
 import {
@@ -100,13 +100,12 @@ interface StoreContextValue {
   cartSubtotal: number;
   appliedBundles: AppliedBundleSummary[];
   cartWeightGrams: number;
-  selectedArea: ShippingArea | null;
   availableRates: ShippingRate[];
   outOfStandardCoverage: boolean;
   ratesLoading: boolean;
   selectedRate: ShippingRate | null;
   orderTotals: ReturnType<typeof calculateOrderTotals>;
-  selectShippingArea: (area: ShippingArea | null) => Promise<void>;
+  selectShippingArea: (area: ShippingArea | null) => void;
   selectShippingRateId: (rateId: string) => void;
   addToCart: (variantId: string, qty?: number, options?: { openCart?: boolean; silent?: boolean }) => boolean;
   addMultipleToCart: (
@@ -190,23 +189,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     preselectedColorName?: string;
   } | null>(null);
 
-  const [selectedArea, setSelectedArea] = useState<ShippingArea | null>(() =>
-    checkoutDraft.areaCode
-      ? {
-          code: checkoutDraft.areaCode,
-          label: checkoutDraft.areaLabel,
-          subdistrict: checkoutDraft.district,
-          district: checkoutDraft.district,
-          city: checkoutDraft.city,
-          province: '',
-          postalCode: checkoutDraft.postalCode,
-          zone: 'jabodetabek',
-        }
-      : null
-  );
-  const [availableRates, setAvailableRates] = useState<ShippingRate[]>([]);
-  const [outOfStandardCoverage, setOutOfStandardCoverage] = useState(false);
-  const [ratesLoading, setRatesLoading] = useState(false);
+  const [shippingQuote, setShippingQuote] = useState<{
+    areaCode: string;
+    weightGrams: number;
+    rates: ShippingRate[];
+    outOfStandardCoverage: boolean;
+  } | null>(null);
 
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
@@ -330,15 +318,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [resolvedCart]
   );
 
-  // Fetch shipping rates whenever area or weight changes
-  const fetchRatesForArea = useCallback(
-    async (areaCode: string, weightGrams: number, preferredRateId?: string) => {
-      setRatesLoading(true);
+  const { areaCode } = checkoutDraft;
+  useEffect(() => {
+    if (!areaCode) return;
+    const controller = new AbortController();
+    const request = { areaCode, weightGrams: cartWeightGrams };
+    setShippingQuote(null);
+
+    async function fetchRates() {
       try {
         const res = await fetch('/api/shipping/rates', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ areaCode, weightGrams }),
+          body: JSON.stringify(request),
+          signal: controller.signal,
         });
         if (!res.ok) throw new Error('Rates error');
         const data = (await res.json()) as {
@@ -346,63 +339,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           rates: ShippingRate[];
           outOfStandardCoverage: boolean;
         };
-        setSelectedArea(data.area);
-        setAvailableRates(data.rates);
-        setOutOfStandardCoverage(data.outOfStandardCoverage);
-        const match =
-          data.rates.find((r) => r.id === (preferredRateId || checkoutDraft.shippingRateId)) ??
-          data.rates[0];
-        if (match) {
-          setCheckoutDraft((prev) => ({
+        if (controller.signal.aborted) return;
+        if (data.area.code !== request.areaCode) throw new Error('Rates area mismatch');
+        setShippingQuote({
+          ...request,
+          rates: data.rates,
+          outOfStandardCoverage: data.outOfStandardCoverage,
+        });
+        setCheckoutDraft((prev) => {
+          if (prev.areaCode !== request.areaCode || controller.signal.aborted) return prev;
+          const match = data.rates.find((rate) => rate.id === prev.shippingRateId) ?? data.rates[0];
+          return {
             ...prev,
-            areaCode: data.area.code,
             areaLabel: data.area.label,
             city: data.area.city,
             district: data.area.district,
             postalCode: data.area.postalCode,
-            shippingRateId: match.id,
-          }));
-        }
+            shippingRateId: match?.id ?? '',
+          };
+        });
         setOffline(false);
       } catch {
-        setAvailableRates([]);
-      } finally {
-        setRatesLoading(false);
+        if (controller.signal.aborted) return;
+        setShippingQuote({ ...request, rates: [], outOfStandardCoverage: false });
+        setCheckoutDraft((prev) => prev.areaCode === request.areaCode && !controller.signal.aborted
+          ? { ...prev, shippingRateId: '' }
+          : prev);
       }
-    },
-    [checkoutDraft.shippingRateId, setCheckoutDraft]
-  );
-
-  const initialRateLoaded = useRef(false);
-  useEffect(() => {
-    if (!initialRateLoaded.current && checkoutDraft.areaCode) {
-      initialRateLoaded.current = true;
-      void fetchRatesForArea(checkoutDraft.areaCode, cartWeightGrams, checkoutDraft.shippingRateId);
     }
-  }, [checkoutDraft.areaCode, checkoutDraft.shippingRateId, cartWeightGrams, fetchRatesForArea]);
+
+    void fetchRates();
+    return () => controller.abort();
+  }, [areaCode, cartWeightGrams, setCheckoutDraft]);
 
   const selectShippingArea = useCallback(
-    async (area: ShippingArea | null) => {
-      if (!area) {
-        setSelectedArea(null);
-        setAvailableRates([]);
-        setOutOfStandardCoverage(false);
-        setCheckoutDraft((prev) => ({
-          ...prev,
-          areaCode: '',
-          areaLabel: '',
-          city: '',
-          district: '',
-          postalCode: '',
-          shippingRateId: '',
-        }));
-        return;
-      }
-      setSelectedArea(area);
-      track('add_shipping_info', { areaZone: area.zone });
-      await fetchRatesForArea(area.code, cartWeightGrams);
+    (area: ShippingArea | null) => {
+      if (area?.code !== areaCode) setShippingQuote(null);
+      setCheckoutDraft((prev) => ({
+        ...prev,
+        areaCode: area?.code ?? '',
+        areaLabel: area?.label ?? '',
+        city: area?.city ?? '',
+        district: area?.district ?? '',
+        postalCode: area?.postalCode ?? '',
+        shippingRateId: area && area.code === prev.areaCode ? prev.shippingRateId : '',
+      }));
+      if (area) track('add_shipping_info', { areaZone: area.zone });
     },
-    [cartWeightGrams, fetchRatesForArea, setCheckoutDraft]
+    [areaCode, setCheckoutDraft]
   );
 
   const selectShippingRateId = useCallback(
@@ -412,10 +396,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [setCheckoutDraft]
   );
 
-  const selectedRate = useMemo(() => {
-    if (availableRates.length === 0) return null;
-    return availableRates.find((r) => r.id === checkoutDraft.shippingRateId) ?? availableRates[0];
-  }, [availableRates, checkoutDraft.shippingRateId]);
+  const currentQuote = shippingQuote?.areaCode === areaCode && shippingQuote.weightGrams === cartWeightGrams
+    ? shippingQuote
+    : null;
+  const availableRates = currentQuote?.rates ?? [];
+  const outOfStandardCoverage = currentQuote?.outOfStandardCoverage ?? false;
+  const ratesLoading = Boolean(areaCode) && !currentQuote;
+  const selectedRate = availableRates.find((rate) => rate.id === checkoutDraft.shippingRateId) ?? availableRates[0] ?? null;
 
   const bundleCalc = useMemo(
     () =>
@@ -630,8 +617,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     resetCart();
     if (!checkoutDraft.remember) {
       resetCheckoutDraft();
-      setSelectedArea(null);
-      setAvailableRates([]);
     }
   }, [checkoutDraft.remember, resetCart, resetCheckoutDraft]);
 
@@ -642,8 +627,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     resetWishlist();
     resetRecent();
     resetCheckoutDraft();
-    setSelectedArea(null);
-    setAvailableRates([]);
     showToast('Semua data tersimpan di perangkat ini telah dihapus.', 'info');
   }, [resetCart, resetCheckoutDraft, resetRecent, resetWishlist, showToast]);
 
@@ -743,7 +726,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         cartSubtotal,
         appliedBundles: bundleCalc.appliedBundles,
         cartWeightGrams,
-        selectedArea,
         availableRates,
         outOfStandardCoverage,
         ratesLoading,
