@@ -296,6 +296,69 @@ Sumber: laporan audit `audit-fazch-2026-12-05.md` (Item #19). Prioritas: **Criti
 
 ---
 
+## Draft Opsi A — Akses Akun, Ulasan & Interaksi Produk
+
+Status **untuk review pemilik**. Pemilik memilih Opsi A dan menyetujui rekomendasi UX sebagai dasar draft. R23–R27 adalah perilaku target. Jika disetujui, R23 menggantikan alur masuk terpisah pada R1.1/R1.4, R14.1 dan R18.1, R24 menggantikan bagian ulasan R8.10 dan memperjelas D7, R25 memperinci R3.5/R15, R26 menggantikan CTA Checkout pada R3.2–R3.4, dan R27 memperinci galeri R8.1. Lihat [desain dan matriks pengujian](design.md#15-desain-draft-opsi-a) serta [urutan pekerjaan](tasks.md#fase-9k--draft-opsi-a).
+
+## R23 — Masuk, Verifikasi Email & Pemulihan Akses [MUST]
+
+**User story.** Sebagai pelanggan atau admin, saya ingin menggunakan satu pintu masuk dan melanjutkan pekerjaan sesuai akses saya, termasuk ketika perlu memulihkan akun.
+
+1. **R23.1** WHEN pengunjung memilih **Masuk** di header desktop/mobile atau di checkout THEN sistem SHALL membuka formulir email dan kata sandi yang sama, tanpa pilihan peran. Login pelanggan SHALL kembali ke tujuan storefront yang sah, dengan query/hash yang diizinkan, atau ke **Akun Saya** bila tujuan kosong atau ditolak. Checkout SHALL tetap dapat digunakan sebagai tamu. Login dari checkout SHALL mempertahankan varian, jumlah, dan isian draf pada perangkat yang sama, menggabungkan keranjang/wishlist sekali tanpa duplikasi sesuai R14.5, dan memvalidasi kembali stok serta ongkir sebelum transaksi.
+2. **R23.2** WHEN kredensial cocok dan server menentukan peran admin THEN sistem SHALL menampilkan verifikasi tambahan, mengutamakan **Gunakan passkey**, dengan **Gunakan aplikasi autentikator** sebagai alternatif yang sudah terdaftar. Setelah faktor sah, admin SHALL masuk ke **Dashboard Admin**. Akses langsung ke `/admin` dan seluruh baca/tulis data admin SHALL mensyaratkan peran admin aktif dan sesi admin dengan verifikasi tambahan yang masih berlaku di server. Sesi pelanggan atau sesi tantangan SHALL gagal mengakses data admin, termasuk setelah perubahan peran, sampai melalui login admin baru.
+3. **R23.3** WHEN permintaan reset dikirim dengan email berformat sah THEN sistem SHALL memberi status dan pesan generik yang sama untuk alamat terdaftar dan tidak terdaftar. Tautan reset SHALL berlaku 30 menit, dapat ditebus sekali secara atomik, dan hanya memberi akses mengatur kata sandi. Setelah reset berhasil, sistem SHALL mencabut sesi dan tautan reset lain untuk akun itu serta menawarkan **Kembali ke Masuk**. Tautan salah, terpakai, atau kedaluwarsa SHALL menawarkan **Minta tautan baru**. Admin SHALL tetap menyelesaikan faktor terdaftar saat masuk kembali.
+4. **R23.4** WHEN formulir masuk dibuka THEN **Tetap masuk di perangkat ini** SHALL kosong secara default. Untuk pelanggan, mode biasa berakhir setelah 30 menit tanpa aktivitas atau 12 jam absolut, dan memakai cookie sesi browser. Mode dipilih berakhir setelah 7 hari tanpa aktivitas atau 30 hari absolut. **Keluar** mencabut sesi perangkat itu, reset/perubahan kata sandi mencabut semua sesi. Perubahan email, kata sandi, atau penghapusan akun SHALL memerlukan autentikasi ulang bila bukti terakhir lebih dari 5 menit. Admin memakai sesi tanpa opsi persisten, maksimal 15 menit tanpa aktivitas atau 8 jam absolut, dengan verifikasi ulang untuk perubahan peran, faktor atau recovery.
+5. **R23.5** WHEN akun pelanggan baru dibuat THEN sistem SHALL mengirim tautan verifikasi email sekali pakai, berlaku 24 jam, dengan jalur kirim ulang dan penggantian tautan lama. Akun baru memperoleh sesi pelanggan hanya setelah email terverifikasi dan pengguna masuk kembali. Pembatalan atau kedaluwarsa verifikasi SHALL tetap memberi jalan ke checkout tamu.
+6. **R23.6** WHEN akun admin lama ditransisikan atau perangkat faktor hilang THEN sistem SHALL menyediakan enrollment dengan identitas dan peran yang disahkan serta recovery yang diaudit dan memulihkan akses hanya setelah verifikasi tambahan. Email reset, bantuan CS, dan kredensial admin lama sendiri SHALL gagal menerbitkan sesi admin. Admin legacy SHALL tetap memiliki jalur pemulihan yang telah diuji sebelum cutover.
+
+## R24 — Identitas, Media, Penelusuran & Ringkasan Ulasan [MUST]
+
+**User story.** Sebagai calon pembeli, saya ingin melihat pengalaman pembeli dengan konteks yang jelas dan dapat menulis ulasan sambil mengetahui nama yang akan tampil.
+
+1. **R24.1** WHEN formulir **Tulis ulasan** dibuka THEN sistem SHALL menampilkan **Nama yang tampil** tanpa field edit. Server SHALL menetapkan nama profil saat pengiriman bagi pelanggan yang masuk, atau alias acak terpisah per ulasan tamu berformat **Anonim · FZ-7K4M** yang independen dari data pribadi. Badge **Pembelian terverifikasi** SHALL tampil hanya untuk produk yang tercantum pada pesanan lunas dengan kepemilikan yang bisa dibuktikan oleh server.
+2. **R24.2** WHEN pengguna mengirim ulasan THEN sistem SHALL meminta tepat satu nilai bintang 1–5 dengan pilihan awal kosong, dan menerima topik, teks, dan foto sebagai isian opsional. Foto tamu SHALL masuk moderasi sebelum bisa dilihat publik, termasuk lewat URL dan galeri **Foto pembeli**. Ulasan bintang/teks yang diterima dapat langsung tampil tanpa fotonya. Galeri SHALL hanya menampilkan foto yang lolos aturan publikasi.
+3. **R24.3** WHEN filter ulasan berubah THEN sistem SHALL menggabungkan filter media **Dengan foto**, nilai bintang, dan topik **Kualitas barang**, **Pelayanan penjual**, **Kemasan barang**, **Sesuai deskripsi**, atau **Pengiriman**. Sistem SHALL menampilkan jumlah hasil yang cocok, termasuk 0, dan menyediakan **Reset filter**. Filter media SHALL menghitung foto publik saja.
+4. **R24.4** WHEN pengguna memilih urutan THEN daftar SHALL mendukung **Paling membantu**, **Terbaru**, **Rating tertinggi**, dan **Rating rendah**. Aksi **Membantu** SHALL menambah maksimal satu suara aktif per ulasan dan pemilih, dapat dibatalkan, serta menjaga jumlah saat permintaan diulang. Urutan **Paling membantu** SHALL memakai **Terbaru** saat kandidat belum memiliki suara dan untuk pemecah seri.
+5. **R24.5** WHEN produk memiliki ulasan publik berbintang valid THEN sistem SHALL menampilkan rata-rata 1 desimal, jumlah ulasan, **Persentase ulasan berbintang 4–5**, dan **Kategori kepuasan** sebagai label terpisah. Persentase SHALL dihitung dari jumlah ulasan publik bintang 4–5 dibagi semua ulasan publik bintang 1–5 pada produk, dikali 100, dibulatkan ke bilangan bulat terdekat (0,5 ke atas), lalu dipetakan memakai angka yang sama dengan tampilan. Filter SHALL mengubah daftar dan jumlah hasil saja. Produk tanpa ulasan publik valid SHALL menampilkan **Belum ada ulasan** dan menyembunyikan rata-rata, persentase dan kategori. Data lama mengikuti aturan publikasi, identitas, dan bukti pembelian di desain §15.3.
+
+| Persentase tampil | Kategori kepuasan |
+|---|---|
+| 90–100% | Sangat puas |
+| 70–89% | Puas |
+| 55–69% | Cukup puas |
+| 40–54% | Tidak puas |
+| 30–39% | Mengecewakan |
+| 0–29% | Sangat mengecewakan |
+
+## R25 — Wishlist [MUST]
+
+**User story.** Sebagai pembeli, saya ingin mudah mengenali dan membatalkan penyimpanan produk.
+
+1. **R25.1** WHEN produk disimpan atau dihapus dari wishlist THEN kartu produk, PDP, dan daftar tersimpan SHALL menggunakan status yang sama. Ikon outline SHALL menjadi hati merah solid ketika tersimpan, dengan animasi simpan ≤ 200 ms. Penghapusan SHALL mengembalikan outline dan mengeluarkan produk dari daftar tersimpan. Nama aksi, `aria-pressed`, dan pengumuman status SHALL mengikuti hasil aksi. Bila perangkat memilih reduced motion, perubahan status SHALL tampil seketika tanpa animasi.
+
+## R26 — Lihat Cepat dari Kartu Produk [MUST]
+
+**User story.** Sebagai pembeli, saya ingin memeriksa dan memilih varian dari daftar produk tanpa kehilangan tempat saya.
+
+1. **R26.1** WHEN **Lihat cepat** di kartu diaktifkan THEN sistem SHALL membuka dialog desktop atau panel bawah mobile, termasuk untuk produk habis, dengan foto, harga, varian, stok, **Tambah ke keranjang** dan **Lihat detail lengkap**. Aksi harus dapat digunakan dengan keyboard dan sentuh. Gambar dan nama produk SHALL tetap menautkan ke PDP.
+2. **R26.2** WHEN **Tambah ke keranjang** ditekan THEN sistem SHALL memvalidasi pilihan varian yang wajib dan stok yang dapat dijual. Pilihan belum lengkap atau stok berubah SHALL memunculkan pesan yang dapat ditindaklanjuti tanpa menutup panel atau memindahkan rute. Penambahan sukses SHALL memperbarui keranjang sekali dan mengumumkannya tanpa berpindah ke checkout.
+3. **R26.3** WHEN panel ditutup tanpa navigasi THEN sistem SHALL memulihkan posisi gulir, filter, urutan/paginasi, dan fokus ke pemicu atau padanan logis jika pemicu hilang. Fokus SHALL tetap di dalam panel selama terbuka, dengan **Tutup** dan Escape yang bisa digunakan.
+
+## R27 — Galeri Foto Detail [MUST]
+
+**User story.** Sebagai pembeli, saya ingin melihat detail foto produk pada ukuran layar penuh dengan kontrol yang bisa saya gunakan.
+
+1. **R27.1** WHEN foto PDP diklik, ditap atau diaktifkan lewat keyboard THEN galeri layar penuh SHALL dibuka pada foto aktif dengan thumbnail foto detail. Mobile SHALL mendukung swipe dan pinch. Semua perangkat SHALL menyediakan kontrol sebelumnya/berikutnya, perbesar/perkecil, reset zoom dan tutup yang berlabel, keyboard, indikator posisi dan pemulihan fokus. Kontrol tetangga dan area sentuh SHALL mengikuti R20.2/R20.9. Hover zoom desktop PDP masuk opsi fase lanjutan **[COULD]** dengan persetujuan implementasi tersendiri.
+
+## Keputusan Terbuka Draft Opsi A (review pemilik)
+
+| ID | Usulan dan hal yang perlu diputuskan |
+|---|---|
+| OA1 | Setujui durasi sesi/tautan dan kebijakan pelanggan lama. Usulan meminta verifikasi email pada login pertama pascamigrasi bila belum ada bukti terdahulu. Tinjau dampak akses akun dan kesiapan pengiriman email. |
+| OA2 | Setujui sumber peran, domain/origin admin dan prosedur cutover serta penanggung jawab recovery. Passkey diutamakan karena tahan phishing. Aplikasi autentikator membantu perangkat yang belum siap dengan tingkat perlindungan phishing yang lebih rendah. |
+| OA3 | Setujui bukti yang dapat menautkan pesanan tamu, perlakuan nama/badge lama, pemilik antrean moderasi, SLA/retensi foto, dan pemilih Membantu per perangkat. |
+| OA4 | Setujui batas unggah, aturan tabrakan kuantitas saat merge, dan perlakuan produk habis di Lihat cepat. Putuskan hover zoom desktop secara terpisah setelah review galeri. |
+
 ## Open Decisions (asumsi default — mohon dikonfirmasi)
 
 | ID | Keputusan | Asumsi default di spec |

@@ -232,6 +232,37 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 - [ ] 19.3 **Privasi mobile & target sentuh terdampak:** muat CTA hapus data di area konten dengan mempertahankan dialog yang ada. Selesaikan audit dan penyesuaian area sentuh efektif pada kontrol PDP dan Privasi yang dicakup R20.9 — _R11.5, R19.10, R20.9, R22.11; design §4.3, §4.9, §11_
 - [ ] 19.4 **Buktikan regresi batch 2 setelah 19.2–19.3:** jalankan matriks Arkan, Peci Sulaiman, dan Privasi sesuai design §13.1. Lampirkan ukuran dokumen/visual viewport dan target sentuh, tangkapan layar, hasil tap dan keyboard, serta catatan ketersediaan Safari iOS — _R8.11–8.12, R19.10, R20.9; design §13.1_
 
+## Fase 9K — Draft Opsi A
+
+Status **draft untuk review pemilik**. Seluruh item di bawah adalah pekerjaan mendatang. Gunakan [desain dan matriks pengujian](design.md#155-matriks-penerimaan-dan-integrasi) untuk mencatat bukti, lalu centang implementasi setelah penerimaan terkait terpenuhi. Checklist fase sebelumnya mencatat lingkup historisnya.
+
+### Batch 1 — Login & recovery
+
+- [ ] 20.1 **Putuskan prasyarat dan migrasi.** Review OA1–OA2, sepakati durasi, sender email & HTTPS, sumber peran, domain passkey, migrasi akun lama dan kustodian recovery. Catat kriteria cutover dan rollback yang mempertahankan guard admin. Dep. persetujuan pemilik terhadap draft. — _Req: R23.2–R23.6; T23.2–T23.6_
+- [ ] 20.2 **Bangun lifecycle autentikasi dan email.** Sesi pelanggan biasa/persisten, revokasi, autentikasi ulang, verifikasi email dan reset bertoken dengan pengiriman terisolasi. Dep. 20.1. — _Req: R23.3–R23.5; T23.3–T23.5_
+- [ ] 20.3 **Guard admin, faktor dan transisi.** Terapkan cek server pada rute langsung/API, passkey dan TOTP, enrollment/recovery, pencabutan sesi, dan rencana penghentian akses legacy. Uji migrasi/cutover dan pemulihan dengan fixture. Dep. 20.1–20.2. — _Req: R23.2–R23.4, R23.6; T23.2–T23.4, T23.6_
+- [ ] 20.4 **Satukan Masuk dan tujuan kembali.** Hubungkan header/checkout, pertahankan keranjang dan draf, terapkan form dan copy email/reset sesuai desain, serta integrasikan alur faktor admin. Dep. 20.2–20.3. — _Req: R23.1–R23.5; T23.1–T23.5_
+- [ ] 20.5 **Review Batch 1.** Jalankan T23.1–T23.6, termasuk regresi checkout terbaru, dan minta pemilik meninjau copy, alur serta bukti guard, email dan recovery. Dep. 20.3–20.4. — _Req: R23.1–R23.6_
+
+### Batch 2 — Ulasan
+
+- [ ] 20.6 **Kontrak ulasan, bukti pembelian dan migrasi.** Review OA3 dan batas unggah OA4. Terapkan identitas publik, enum/validasi, bukti pembelian, backfill, agregat dan query filter/urutan publik. Dep. review 20.5. — _Req: R24.1–R24.5; T24.1–T24.5_
+- [ ] 20.7 **Media, moderasi dan suara Membantu.** Simpan foto privat selama ditinjau, terbitkan proyeksi aman dan galeri, serta buat suara idempoten dan deduplikasi saat login. Dep. 20.3 dan 20.6. — _Req: R24.2–R24.4; T24.2–T24.4_
+- [ ] 20.8 **Form, daftar dan ringkasan PDP.** Hubungkan formulir rating/topik/teks/foto, preview nama, badge, filter/jumlah/reset, suara/urutan, Foto pembeli dan dua label kepuasan. Dep. 20.6–20.7. — _Req: R24.1–R24.5; T24.1–T24.5_
+- [ ] 20.9 **Review Batch 2.** Jalankan T24.1–T24.5, validasi sampel migrasi dan antrean moderasi, lalu minta pemilik meninjau nama publik, badge, copy, kategori dan moderasi. Dep. 20.8. — _Req: R24.1–R24.5_
+
+### Batch 3 — Wishlist, Lihat cepat & Galeri
+
+- [ ] 20.10 **Wishlist lintas permukaan.** Terapkan hati merah, toggle penghapusan, feedback, sinkron/fokus dan reduced motion. Dep. review 20.9. — _Req: R25.1; T25.1_
+- [ ] 20.11 **Lihat cepat di kartu.** Terapkan modal desktop/panel bawah, validasi varian dan stok, aksi tambah dan PDP, serta pemulihan state daftar. Dep. review 20.9 dan keputusan OA4 terkait kondisi stok habis. — _Req: R26.1–R26.3; T26.1–T26.3_
+- [ ] 20.12 **Galeri layar penuh.** Hubungkan foto aktif, thumbnail, swipe/pinch, pan, tombol/keyboard dan pemulihan fokus. Dep. review 20.9. — _Req: R27.1; T27.1_
+- [ ] 20.13 **Review Batch 3.** Jalankan T25.1–T27.1 dan matriks existing PDP mobile §13.1; minta pemilik meninjau feedback, tampilan desktop/mobile dan kontrol galeri. Dep. 20.10–20.12. — _Req: R25.1, R26.1–R26.3, R27.1_
+
+### Integrasi & review akhir
+
+- [ ] 20.14 **Integrasi lintas batch.** Jalankan T-INT, suite unit/API dan browser yang relevan (`npm run lint`, `npm test`, `npm run test:checkout`, `npm run test:mobile-layout`). Verifikasi build dan adapter Vercel di lingkungan implementasi terisolasi, termasuk regresi akses admin, media publik dan checkout. Dep. review 20.5, 20.9 dan 20.13. — _Req: R23–R27; design §15.5_
+- [ ] 20.15 **Review akhir pemilik.** Serahkan hasil per batch, bukti integrasi, keputusan OA1–OA4 dan kasus tertunda. Putuskan hover zoom desktop PDP sebagai pekerjaan lanjutan tersendiri. Dep. 20.14. — _Req: R23–R27_
+
 ## Fase 10 — Kualitas & Rilis
 
 - [x] 10.1 Verifikasi analytics funnel end-to-end & pastikan nol PII di `analytics_events` dan log server — _R21.3, R19.8_
