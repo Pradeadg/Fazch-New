@@ -11,7 +11,6 @@ interface AdminSettingsProps {
   settings: SiteSettings;
   faqs: FaqItem[];
   users: AdminUserSummary[];
-  adminToken: string;
   onSaveSettings: (patch: Partial<SiteSettings>) => Promise<boolean>;
   onSaveFaq: (
     payload: { question: string; answer: string; sortOrder: number; isActive: boolean },
@@ -25,7 +24,6 @@ export function AdminSettings({
   settings,
   faqs,
   users,
-  adminToken,
   onSaveSettings,
   onSaveFaq,
   onDeleteFaq,
@@ -483,7 +481,6 @@ export function AdminSettings({
                 allowAspectSwitch
                 imageUrl={matImageUrl}
                 onChangeImageUrl={setMatImageUrl}
-                adminToken={adminToken}
                 required
               />
             </div>

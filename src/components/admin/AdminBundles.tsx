@@ -11,7 +11,6 @@ import { Button, ConfirmDialog, SafeImage } from '../ui/Primitives';
 interface AdminBundlesProps {
   bundles: Bundle[];
   products: Product[];
-  adminToken: string;
   onSaveBundle: (
     payload: {
       title: string;
@@ -34,7 +33,6 @@ interface AdminBundlesProps {
 export function AdminBundles({
   bundles,
   products,
-  adminToken,
   onSaveBundle,
   onDeleteBundle,
   onToggleBundle,
@@ -239,7 +237,6 @@ export function AdminBundles({
             allowAspectSwitch
             imageUrl={imageUrl}
             onChangeImageUrl={setImageUrl}
-            adminToken={adminToken}
             required
           />
 

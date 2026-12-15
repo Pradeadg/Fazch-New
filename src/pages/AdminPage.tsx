@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Lock } from 'lucide-react';
-import { Link, useRouter } from '../context/RouterContext';
+import { useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import type { AnalyticsPeriod, Banner, Bundle, LookbookItem, OrderStatus, Product } from '../types/fazch';
-import { Button, PasswordInput, Skeleton } from '../components/ui/Primitives';
+import { Skeleton } from '../components/ui/Primitives';
 import type { AdminOverviewData, AdminView } from '../components/admin/adminTypes';
 import { AdminShell } from '../components/admin/AdminShell';
 import { AdminOverview } from '../components/admin/AdminOverview';
@@ -17,39 +17,15 @@ import { AdminBanners, AdminBlog, AdminCategories } from '../components/admin/Ad
 import { AdminSettings } from '../components/admin/AdminSettings';
 import { useNavigationGuard } from '../components/admin/useUnsavedChangesGuard';
 
-const VALID_ADMIN_VIEWS: AdminView[] = [
-  'overview',
-  'orders',
-  'products',
-  'bundles',
-  'categories',
-  'customers',
-  'banners',
-  'lookbooks',
-  'blog',
-  'settings',
-];
-
-function parseAdminView(raw: string | null): AdminView {
-  if (raw && VALID_ADMIN_VIEWS.includes(raw as AdminView)) {
-    return raw as AdminView;
-  }
-  return 'overview';
-}
+import { adminTab } from '../utils/authNavigation';
+import { authPost } from './SignInPage';
 
 export function AdminPage() {
   const { refreshBootstrap, showToast } = useStore();
   const { searchParams, setQueryParams } = useRouter();
 
-  // Keep admin token strictly in React memory (never localStorage)
-  const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
-  const [passwordInput, setPasswordInput] = useState('');
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
-
   const [activeView, setActiveViewState] = useState<AdminView>(() =>
-    parseAdminView(searchParams.get('tab'))
+    adminTab(searchParams.get('tab'))
   );
   const [period, setPeriod] = useState<AnalyticsPeriod>('30d');
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
@@ -66,7 +42,7 @@ export function AdminPage() {
   const orderParam = searchParams.get('order');
 
   useEffect(() => {
-    setActiveViewState(parseAdminView(tabParam));
+    setActiveViewState(adminTab(tabParam));
   }, [tabParam]);
 
   useEffect(() => {
@@ -97,62 +73,27 @@ export function AdminPage() {
   );
 
   useEffect(() => {
-    fetch('/api/admin/status')
-      .then((r) => r.json())
-      .then((d) => setNeedsSetup(Boolean(d.needsSetup)))
-      .catch(() => setNeedsSetup(false));
-  }, []);
+    void authPost('admin-tab', { tab: activeView }).catch(() => {});
+  }, [activeView]);
 
-  const loadOverview = useCallback(
-    async (token: string, nextPeriod: AnalyticsPeriod = period) => {
-      setLoadingData(true);
-      try {
-        const res = await fetch(`/api/admin/overview?period=${nextPeriod}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) {
-          setAdminToken(null);
-          return;
-        }
-        const data = (await res.json()) as AdminOverviewData;
-        setOverview(data);
-      } finally {
-        setLoadingData(false);
-      }
-    },
-    [period]
-  );
-
-  useEffect(() => {
-    if (adminToken) void loadOverview(adminToken, period);
-  }, [adminToken, period, loadOverview]);
-
-  const handleAdminAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    setAuthLoading(true);
+  const loadOverview = useCallback(async (nextPeriod: AnalyticsPeriod) => {
+    setLoadingData(true);
     try {
-      const endpoint = needsSetup ? '/api/admin/bootstrap' : '/api/admin/login';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: passwordInput }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setAuthError(data.message || 'Kata sandi tidak cocok. Silakan coba lagi.');
+      const res = await fetch('/api/admin/overview?period=' + nextPeriod);
+      if (res.status === 403) {
+        window.location.replace(window.location.href);
         return;
       }
-      setAdminToken(data.token);
-      setNeedsSetup(false);
-      setPasswordInput('');
-      showToast('Selamat datang di Pengelola Toko FAZCH.', 'success');
+      if (!res.ok) throw new Error('Dashboard gagal dimuat');
+      setOverview(await res.json() as AdminOverviewData);
     } catch {
-      setAuthError('Koneksi bermasalah. Periksa internet kamu lalu coba lagi.');
+      showToast('Dashboard belum bisa dimuat. Coba lagi.', 'error');
     } finally {
-      setAuthLoading(false);
+      setLoadingData(false);
     }
-  };
+  }, [showToast]);
+
+  useEffect(() => { void loadOverview(period); }, [period, loadOverview]);
 
   const handleApiAction = async (
     url: string,
@@ -160,18 +101,21 @@ export function AdminPage() {
     body?: unknown,
     successMsg?: string
   ): Promise<boolean> => {
-    if (!adminToken) return false;
     try {
       const res = await fetch(url, {
         method,
         headers: {
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-          Authorization: `Bearer ${adminToken}`,
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (data.code === 'REAUTH_REQUIRED') {
+          confirmNavigate(() => window.location.assign('/masuk?mode=reauth'));
+          return false;
+        }
+        if (res.status === 403) window.location.replace(window.location.href);
         const message =
           data.code === 'ORDER_CLOSED' || data.message
             ? data.message
@@ -180,87 +124,13 @@ export function AdminPage() {
         return false;
       }
       if (successMsg) showToast(successMsg, 'success');
-      await Promise.all([loadOverview(adminToken, period), refreshBootstrap()]);
+      await Promise.all([loadOverview(period), refreshBootstrap()]);
       return true;
     } catch {
       showToast('Koneksi terputus saat menghubungi server. Periksa koneksi internet lalu coba lagi.', 'error');
       return false;
     }
   };
-
-  // Auth Gate (Monochrome Studio Login / First-Run Setup)
-  if (!adminToken) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12 bg-[#F5F5F5]">
-        <div className="w-full max-w-md space-y-6">
-          <div className="text-center space-y-2">
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#1F1F1F] text-[#FAFAFA] font-display text-base font-bold tracking-wider">
-              FZ
-            </span>
-            <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">
-              {needsSetup ? 'Buat Kata Sandi Admin' : 'Masuk ke Pengelola Toko'}
-            </h1>
-            <p className="text-sm text-[#707070] max-w-sm mx-auto">
-              {needsSetup
-                ? 'Atur kata sandi pertama kali (minimal 8 karakter) untuk mengakses dasbor toko FAZCH.'
-                : 'Kelola pesanan, katalog produk, dan tampilan toko FAZCH dari satu tempat.'}
-            </p>
-          </div>
-
-          <form
-            onSubmit={handleAdminAuth}
-            className="p-6 rounded-2xl border border-[#E1E1E1] bg-white space-y-4 fazch-media-shadow"
-          >
-            <div>
-              <label
-                htmlFor="admin-pass"
-                className="flex items-center gap-2 text-sm font-medium text-[#1F1F1F] mb-1.5"
-              >
-                <Lock className="h-3.5 w-3.5 text-[#707070]" aria-hidden="true" />
-                <span>{needsSetup ? 'Kata Sandi Baru' : 'Kata Sandi Admin'}</span>
-              </label>
-              <PasswordInput
-                id="admin-pass"
-                name="adminPassword"
-                autoComplete={needsSetup ? 'new-password' : 'current-password'}
-                required
-                minLength={needsSetup ? 8 : 1}
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="Minimal 8 karakter…"
-                toggleLabel="kata sandi admin"
-                inputClassName="w-full h-11 pl-3.5 pr-12 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F] placeholder:text-[#595959]"
-              />
-            </div>
-            {authError && (
-              <p role="alert" className="text-xs font-medium text-[#C62828]">
-                {authError}
-              </p>
-            )}
-            <Button
-              type="submit"
-              variant="primary"
-              fullWidth
-              loading={authLoading}
-              disabled={needsSetup === null}
-            >
-              {needsSetup ? 'Simpan & Masuk' : 'Masuk'}
-            </Button>
-          </form>
-
-          <div className="text-center">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#403F3F] hover:text-[#1F1F1F] hover:underline"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Kembali ke Beranda Toko</span>
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <>
@@ -282,10 +152,16 @@ export function AdminPage() {
             setQueryParams({ tab: 'orders', order: orderId }, true);
           });
         }}
+        onViewStore={(event) => {
+          event.preventDefault();
+          confirmNavigate(() => {
+            void authPost('admin-tab', { tab: activeView }).catch(() => {}).finally(() => window.location.assign('/'));
+          });
+        }}
+        onManageFactors={() => confirmNavigate(() => window.location.assign('/masuk?mode=faktor'))}
         onLogout={() => {
           confirmNavigate(() => {
-            setAdminToken(null);
-            setOverview(null);
+            void authPost('logout').then(() => window.location.assign('/masuk')).catch(() => showToast('Belum bisa keluar. Coba lagi.', 'error'));
           });
         }}
         overview={overview}
@@ -333,7 +209,6 @@ export function AdminPage() {
               <AdminProducts
                 products={overview.products}
                 categories={overview.categories}
-                adminToken={adminToken}
                 editorOpen={productEditorOpen}
                 editingProduct={editingProduct}
                 onOpenCreate={() => {
@@ -387,7 +262,6 @@ export function AdminPage() {
               <AdminBundles
                 bundles={overview.bundles}
                 products={overview.products}
-                adminToken={adminToken}
                 onSaveBundle={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/bundles/${existingId}` : '/api/admin/bundles',
@@ -418,7 +292,6 @@ export function AdminPage() {
             {activeView === 'categories' && (
               <AdminCategories
                 categories={overview.categories}
-                adminToken={adminToken}
                 onSaveCategory={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/categories/${existingId}` : '/api/admin/categories',
@@ -453,7 +326,6 @@ export function AdminPage() {
               <AdminBanners
                 banners={overview.banners}
                 categories={overview.categories}
-                adminToken={adminToken}
                 onSaveBanner={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/banners/${existingId}` : '/api/admin/banners',
@@ -485,7 +357,6 @@ export function AdminPage() {
               <AdminLookbook
                 lookbooks={overview.lookbooks}
                 products={overview.products}
-                adminToken={adminToken}
                 onSaveLookbook={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/lookbooks/${existingId}` : '/api/admin/lookbooks',
@@ -516,7 +387,6 @@ export function AdminPage() {
             {activeView === 'blog' && (
               <AdminBlog
                 posts={overview.posts}
-                adminToken={adminToken}
                 onSavePost={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/posts/${existingId}` : '/api/admin/posts',
@@ -541,7 +411,6 @@ export function AdminPage() {
                 settings={overview.settings}
                 faqs={overview.faqs}
                 users={overview.users}
-                adminToken={adminToken}
                 onSaveSettings={(patch) =>
                   handleApiAction(
                     '/api/admin/settings',

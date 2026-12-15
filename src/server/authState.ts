@@ -1,0 +1,62 @@
+import type { WebAuthnCredential } from '@simplewebauthn/server';
+
+export const MINUTE = 60_000;
+export const DAY = 24 * 60 * MINUTE;
+export const RECOVERY_WINDOW = 15 * MINUTE;
+
+export const SESSION_LIMITS = {
+  customer: { idle: 30 * MINUTE, absolute: 12 * 60 * MINUTE },
+  persistent: { idle: 7 * DAY, absolute: 30 * DAY },
+  pending: { idle: 5 * MINUTE, absolute: 5 * MINUTE },
+  admin: { idle: 15 * MINUTE, absolute: 8 * 60 * MINUTE },
+} as const;
+
+export interface DeviceSession {
+  userId: string;
+  kind: keyof typeof SESSION_LIMITS;
+  createdAt: number;
+  activeAt: number;
+  provedAt: number;
+  tab?: string;
+  recoveryKey?: string;
+  webauthn?: { challenge: string; purpose: 'login' | 'enroll' | 'reauth'; expiresAt: number };
+  enrollmentKey?: string;
+  pendingTotp?: string;
+}
+
+export function expiresAt(session: DeviceSession): number {
+  const limits = SESSION_LIMITS[session.kind];
+  return Math.min(session.createdAt + limits.absolute, session.activeAt + limits.idle);
+}
+
+export interface Passkey {
+  id: string;
+  publicKey: string;
+  counter: number;
+  transports?: WebAuthnCredential['transports'];
+}
+
+export interface Factors {
+  passkeys: Passkey[];
+  totp?: { secret: string; lastStep: number };
+}
+
+export type MailPurpose = 'verify' | 'reset';
+
+export interface AuthState {
+  sessions: Record<string, DeviceSession>;
+  links: Record<string, { userId: string; purpose: MailPurpose; expiresAt: number }>;
+  factors: Record<string, Factors>;
+  enrollment: Record<string, { userId: string; expiresAt: number }>;
+  audit: { userId: string; action: string; at: number; approvals?: string[] }[];
+}
+
+export function emptyAuthState(): AuthState {
+  return { sessions: {}, links: {}, factors: {}, enrollment: {}, audit: [] };
+}
+
+export function revokeSessions(state: AuthState, userId: string): void {
+  for (const [key, session] of Object.entries(state.sessions)) {
+    if (session.userId === userId) delete state.sessions[key];
+  }
+}

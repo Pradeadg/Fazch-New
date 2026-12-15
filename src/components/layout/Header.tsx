@@ -30,7 +30,7 @@ const OCCASION_ENTRIES: Array<{ key: OccasionTag; label: string }> = [
 ];
 
 export function Header() {
-  const { pathname, navigate } = useRouter();
+  const { pathname, search, hash, navigate } = useRouter();
   const {
     products,
     settings,
@@ -50,6 +50,39 @@ export function Header() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [showDashboard, setShowDashboard] = useState(false);
+  const signIn = `/masuk?next=${encodeURIComponent(pathname + search + hash)}`;
+  const dashboardLinkStyle = 'min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-[#1F1F1F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F]';
+
+  useEffect(() => {
+    let current: AbortController | undefined;
+    const refresh = async () => {
+      current?.abort();
+      const request = new AbortController();
+      current = request;
+      try {
+        const response = await fetch('/api/auth/admin-navigation', { signal: request.signal });
+        const data = await response.json();
+        if (!request.signal.aborted) setShowDashboard(response.ok && data.allowed === true);
+      } catch {
+        if (!request.signal.aborted) setShowDashboard(false);
+      }
+    };
+    const checkVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    setShowDashboard(false);
+    void refresh();
+    const timer = window.setInterval(checkVisible, 3000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', checkVisible);
+    return () => {
+      current?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', refresh);
+      document.removeEventListener('visibilitychange', checkVisible);
+    };
+  }, [pathname, search, mobileMenuOpen]);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const searchDialogRef = useRef<HTMLDivElement>(null);
@@ -573,7 +606,7 @@ export function Header() {
                   </>
                 ) : (
                   <Link
-                    to="/akun"
+                    to={signIn}
                     ariaLabel="Masuk atau Akun"
                     className="h-11 w-11 inline-flex items-center justify-center rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] transition-colors"
                   >
@@ -581,6 +614,8 @@ export function Header() {
                   </Link>
                 )}
               </div>
+
+              {showDashboard && <a href="/admin/kembali" className={`hidden md:inline-flex ${dashboardLinkStyle}`}>Kembali ke Dashboard</a>}
 
               {/* Desktop Track Order: Icon-only (>= 44x44px) */}
               <Link
@@ -998,8 +1033,10 @@ export function Header() {
                       <span>Lacak Pesanan</span>
                     </Link>
 
+                    {showDashboard && <a href="/admin/kembali" className={`inline-flex w-full ${dashboardLinkStyle}`}>Kembali ke Dashboard</a>}
+
                     <Link
-                      to="/akun"
+                      to={userProfile ? '/akun' : signIn}
                       onClick={() => setMobileMenuOpen(false)}
                       className="w-full min-h-[44px] px-3.5 rounded-full hover:bg-[#F5F5F5] flex items-center justify-between text-sm font-medium text-[#1F1F1F] transition-colors"
                     >

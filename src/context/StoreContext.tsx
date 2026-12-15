@@ -104,6 +104,7 @@ interface StoreContextValue {
   outOfStandardCoverage: boolean;
   ratesLoading: boolean;
   selectedRate: ShippingRate | null;
+  shippingNeedsSelection: boolean;
   orderTotals: ReturnType<typeof calculateOrderTotals>;
   selectShippingArea: (area: ShippingArea | null) => void;
   selectShippingRateId: (rateId: string) => void;
@@ -140,13 +141,12 @@ interface StoreContextValue {
   activeOrder: Order | null;
   setActiveOrder: (order: Order | null) => void;
 
-  // Optional user account (in-memory Bearer token — never stored in localStorage)
-  authToken: string | null;
+  sessionReady: boolean;
   userProfile: UserProfile | null;
-  loginUser: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  loginUser: (input: { email: string; password: string; remember: boolean; destination?: string; enrollment?: string }) => Promise<{ ok: boolean; error?: string; status?: string; destination?: string }>;
   registerUser: (input: { fullName: string; email: string; phone: string; password: string }) => Promise<{ ok: boolean; error?: string; fields?: Record<string, string> }>;
   logoutUser: () => void;
-  setUserProfile: (profile: UserProfile) => void;
+  setUserProfile: (profile: UserProfile | null) => void;
 
   // Toasts
   toasts: ToastMessage[];
@@ -179,7 +179,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [checkoutDraft, setCheckoutDraft, resetCheckoutDraft] = useLocalStore<CheckoutDraft>(
     'checkout',
     DEFAULT_CHECKOUT_DRAFT,
-    350
+    0
   );
 
   const [cartOpen, setCartOpen] = useState(false);
@@ -195,9 +195,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     rates: ShippingRate[];
     outOfStandardCoverage: boolean;
   } | null>(null);
+  const [shippingReview, setShippingReview] = useState<{ areaCode: string; rateId: string; cost?: number; weight: number } | null>(null);
+  const shippingNeedsSelection = checkoutDraft.shippingNeedsSelection === true;
 
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -237,7 +239,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     ) => {
       try {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (authToken) headers.Authorization = `Bearer ${authToken}`;
         const res = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews`, {
           method: 'POST',
           headers,
@@ -264,7 +265,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Koneksi bermasalah saat mengirim ulasan. Coba lagi.' };
       }
     },
-    [authToken, showToast]
+    [showToast]
   );
 
   useEffect(() => {
@@ -341,6 +342,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         };
         if (controller.signal.aborted) return;
         if (data.area.code !== request.areaCode) throw new Error('Rates area mismatch');
+        const priorRate = shippingReview?.areaCode === request.areaCode
+          ? data.rates.find((rate) => rate.id === shippingReview.rateId)
+          : undefined;
+        const changedAfterLogin = Boolean(shippingReview?.areaCode === request.areaCode
+          && (!priorRate || priorRate.cost !== shippingReview.cost || request.weightGrams !== shippingReview.weight));
         setShippingQuote({
           ...request,
           rates: data.rates,
@@ -348,7 +354,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
         setCheckoutDraft((prev) => {
           if (prev.areaCode !== request.areaCode || controller.signal.aborted) return prev;
-          const match = data.rates.find((rate) => rate.id === prev.shippingRateId) ?? data.rates[0];
+          const mustSelect = changedAfterLogin || prev.shippingNeedsSelection;
+          const match = mustSelect ? null : data.rates.find((rate) => rate.id === prev.shippingRateId) ?? data.rates[0];
           return {
             ...prev,
             areaLabel: data.area.label,
@@ -356,6 +363,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             district: data.area.district,
             postalCode: data.area.postalCode,
             shippingRateId: match?.id ?? '',
+            shippingNeedsSelection: mustSelect || undefined,
           };
         });
         setOffline(false);
@@ -370,11 +378,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     void fetchRates();
     return () => controller.abort();
-  }, [areaCode, cartWeightGrams, setCheckoutDraft]);
+  }, [areaCode, cartWeightGrams, setCheckoutDraft, shippingReview]);
 
   const selectShippingArea = useCallback(
     (area: ShippingArea | null) => {
-      if (area?.code !== areaCode) setShippingQuote(null);
+      if (area?.code !== areaCode) {
+        setShippingQuote(null);
+        setShippingReview(null);
+      }
       setCheckoutDraft((prev) => ({
         ...prev,
         areaCode: area?.code ?? '',
@@ -383,6 +394,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         district: area?.district ?? '',
         postalCode: area?.postalCode ?? '',
         shippingRateId: area && area.code === prev.areaCode ? prev.shippingRateId : '',
+        shippingNeedsSelection: area && area.code === prev.areaCode ? prev.shippingNeedsSelection : undefined,
       }));
       if (area) track('add_shipping_info', { areaZone: area.zone });
     },
@@ -391,7 +403,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const selectShippingRateId = useCallback(
     (rateId: string) => {
-      setCheckoutDraft((prev) => ({ ...prev, shippingRateId: rateId }));
+      setCheckoutDraft((prev) => ({ ...prev, shippingRateId: rateId, shippingNeedsSelection: undefined }));
     },
     [setCheckoutDraft]
   );
@@ -402,7 +414,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const availableRates = currentQuote?.rates ?? [];
   const outOfStandardCoverage = currentQuote?.outOfStandardCoverage ?? false;
   const ratesLoading = Boolean(areaCode) && !currentQuote;
-  const selectedRate = availableRates.find((rate) => rate.id === checkoutDraft.shippingRateId) ?? availableRates[0] ?? null;
+  const selectedRate = shippingNeedsSelection ? null
+    : availableRates.find((rate) => rate.id === checkoutDraft.shippingRateId) ?? availableRates[0] ?? null;
 
   const bundleCalc = useMemo(
     () =>
@@ -432,17 +445,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Sync wishlist & cart to account when authenticated
   const syncAccountData = useCallback(
     (nextCart: LocalCartItem[], nextWishlist: string[]) => {
-      if (!authToken) return;
+      if (!userProfile) return;
       fetch('/api/auth/sync', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify({ cartItems: nextCart, wishlistProductIds: nextWishlist }),
       }).catch(() => {});
     },
-    [authToken]
+    [userProfile]
   );
 
   const addToCart = useCallback(
@@ -631,31 +643,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [resetCart, resetCheckoutDraft, resetRecent, resetWishlist, showToast]);
 
   const loginUser = useCallback(
-    async (email: string, password: string) => {
+    async (input: { email: string; password: string; remember: boolean; destination?: string; enrollment?: string }) => {
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            email,
-            password,
+            ...input,
             localWishlist: wishlist,
             localCart: cart,
           }),
         });
         const data = await res.json();
         if (!res.ok) return { ok: false, error: data.message || 'Gagal masuk.' };
-        setAuthToken(data.token);
+        if (data.status !== 'customer') {
+          if (data.status === 'factor') setUserProfile(null);
+          return { ok: true, status: data.status };
+        }
         setUserProfile(data.profile);
+        if (data.destination === '/checkout' && checkoutDraft.areaCode && checkoutDraft.shippingRateId) {
+          setShippingQuote(null);
+          setShippingReview({
+            areaCode: checkoutDraft.areaCode, rateId: checkoutDraft.shippingRateId,
+            cost: selectedRate?.cost, weight: cartWeightGrams,
+          });
+        }
         setWishlist(mergeLocalAndServerWishlist(wishlist, data.wishlistProductIds || []));
         setCart(mergeLocalAndServerCart(cart, data.cartItems || []));
         showToast(`Selamat datang kembali, ${data.profile.fullName}.`, 'success');
-        return { ok: true };
+        return { ok: true, status: data.status, destination: data.destination };
       } catch {
         return { ok: false, error: 'Koneksi bermasalah. Coba lagi.' };
       }
     },
-    [cart, setCart, setWishlist, showToast, wishlist]
+    [cart, cartWeightGrams, checkoutDraft.areaCode, checkoutDraft.shippingRateId, selectedRate?.cost, setCart, setWishlist, showToast, wishlist]
   );
 
   const registerUser = useCallback(
@@ -670,22 +691,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!res.ok) {
           return { ok: false, error: data.message || 'Pendaftaran gagal.', fields: data.fields };
         }
-        setAuthToken(data.token);
-        setUserProfile(data.profile);
-        syncAccountData(cart, wishlist);
-        showToast('Akun FAZCH berhasil dibuat.', 'success');
         return { ok: true };
       } catch {
         return { ok: false, error: 'Koneksi bermasalah. Coba lagi.' };
       }
     },
-    [cart, showToast, syncAccountData, wishlist]
+    []
   );
 
-  const logoutUser = useCallback(() => {
-    setAuthToken(null);
-    setUserProfile(null);
-    showToast('Kamu telah keluar dari akun.', 'info');
+  useEffect(() => {
+    const controller = new AbortController();
+    let initialized = false;
+    let latest = 0;
+    const restore = async () => {
+      const request = ++latest;
+      try {
+        const reply = await fetch('/api/auth/session', { signal: controller.signal });
+        if (!reply.ok) throw new Error('Session status unavailable');
+        const data = await reply.json();
+        if (controller.signal.aborted || request !== latest) return;
+        if (data.status === 'customer') {
+          setUserProfile((current) => current?.id === data.profile.id ? current : data.profile);
+          if (!initialized) {
+            setCart((current) => mergeLocalAndServerCart(current, data.cartItems));
+            setWishlist((current) => mergeLocalAndServerWishlist(current, data.wishlistProductIds));
+          }
+        } else setUserProfile(null);
+      } catch {
+        if (!controller.signal.aborted && request === latest) setUserProfile(null);
+      } finally {
+        if (!controller.signal.aborted && request === latest) {
+          initialized = true;
+          setSessionReady(true);
+        }
+      }
+    };
+    void restore();
+    window.addEventListener('focus', restore);
+    window.addEventListener('pageshow', restore);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void restore();
+    }, 30_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', restore);
+      window.removeEventListener('pageshow', restore);
+    };
+  }, [setCart, setWishlist]);
+
+  const logoutUser = useCallback(async () => {
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST' });
+      if (!response.ok) throw new Error('Logout failed');
+      setUserProfile(null);
+      showToast('Kamu telah keluar dari akun.', 'info');
+    } catch {
+      showToast('Belum bisa keluar. Coba lagi.', 'error');
+    }
   }, [showToast]);
 
   const promoBanners = useMemo(
@@ -730,6 +793,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         outOfStandardCoverage,
         ratesLoading,
         selectedRate,
+        shippingNeedsSelection,
         orderTotals,
         selectShippingArea,
         selectShippingRateId,
@@ -755,7 +819,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         clearSavedDeviceData,
         activeOrder,
         setActiveOrder,
-        authToken,
+        sessionReady,
         userProfile,
         loginUser,
         registerUser,

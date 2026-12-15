@@ -37,6 +37,7 @@ import {
   DEFAULT_MATERIAL_HIGHLIGHT,
 } from './seedData.js';
 import { getSupabaseClient, loadStateFromSupabase, syncStateToSupabase } from './supabase.js';
+import type { AuthState } from './authState.js';
 
 export type StockPhase = 'reserved' | 'committed' | 'released';
 
@@ -95,6 +96,7 @@ export interface StoredUser {
   wishlistProductIds: string[];
   cartItems: LocalCartItem[];
   createdAt: string;
+  emailVerifiedAt?: number;
 }
 
 export interface AnalyticsRecord {
@@ -119,6 +121,7 @@ export interface DatabaseState {
   newsletterSubscribers: Array<{ email: string; createdAt: string }>;
   analytics: AnalyticsRecord[];
   processedWebhookKeys: string[];
+  auth?: AuthState;
 }
 
 const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -130,11 +133,9 @@ const OVERRIDE_DATA_DIR = process.env.FAZCH_DATA_DIR
 const WRITABLE_DATA_DIR =
   OVERRIDE_DATA_DIR ?? (process.env.VERCEL ? path.resolve('/tmp', 'fazch-data') : BUNDLED_DATA_DIR);
 const STORE_PATH = path.resolve(WRITABLE_DATA_DIR, 'fazch-store.json');
+export const LOCAL_DATA_DIR = WRITABLE_DATA_DIR;
 export const UPLOADS_DIR = path.resolve(WRITABLE_DATA_DIR, 'uploads');
 export const AVATARS_DIR = path.resolve(UPLOADS_DIR, 'avatars');
-
-// Ephemeral fallback signing key when SESSION_SECRET env var is unset (never written to disk)
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -150,43 +151,6 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   const storedBuf = Buffer.from(keyHex, 'hex');
   if (derived.length !== storedBuf.length) return false;
   return crypto.timingSafeEqual(derived, storedBuf);
-}
-
-export interface SessionPayload {
-  sub: string;
-  role: 'user' | 'admin';
-  email: string;
-  exp: number;
-}
-
-export function signSessionToken(payload: Omit<SessionPayload, 'exp'>, ttlSeconds = 60 * 60 * 24): string {
-  const full: SessionPayload = {
-    ...payload,
-    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
-  };
-  const encoded = Buffer.from(JSON.stringify(full)).toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
-  return `${encoded}.${sig}`;
-}
-
-export function verifySessionToken(token: string | undefined): SessionPayload | null {
-  if (!token) return null;
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const [encoded, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
-  const sigBuf = Buffer.from(sig);
-  const expectedBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
-    if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
 }
 
 export function verifyMidtransSignature(params: {
@@ -416,12 +380,7 @@ class FazchStore {
 
   public persist(): Promise<void> {
     try {
-      if (STORE_PATH.startsWith(WRITABLE_DATA_DIR + path.sep)) {
-        if (!fs.existsSync(WRITABLE_DATA_DIR)) {
-          fs.mkdirSync(WRITABLE_DATA_DIR, { recursive: true });
-        }
-        fs.writeFileSync(STORE_PATH, JSON.stringify(this.state, null, 2), 'utf8');
-      }
+      this.writeLocalState();
     } catch {
       // Keep running in memory if filesystem is read-only (e.g. Vercel Serverless)
     }
@@ -443,6 +402,28 @@ class FazchStore {
     } catch (err) {
       console.warn('[FAZCH][Supabase] persist skipped:', err);
       return Promise.resolve();
+    }
+  }
+
+  private writeLocalState(): void {
+    fs.mkdirSync(WRITABLE_DATA_DIR, { recursive: true, mode: 0o700 });
+    const temporary = `${STORE_PATH}.next`;
+    fs.writeFileSync(temporary, JSON.stringify(this.state, null, 2), { mode: 0o600, flush: true });
+    fs.renameSync(temporary, STORE_PATH);
+  }
+
+  public commitLocalAuth<T>(update: (state: DatabaseState) => T): T {
+    if (process.env.VERCEL || this.isUsingSupabase()) throw new Error('Transactional auth store unavailable');
+    const previousUsers = structuredClone(this.state.users);
+    const previousAuth = structuredClone(this.state.auth);
+    try {
+      const result = update(this.state);
+      this.writeLocalState();
+      return result;
+    } catch (error) {
+      this.state.users = previousUsers;
+      this.state.auth = previousAuth;
+      throw error;
     }
   }
 

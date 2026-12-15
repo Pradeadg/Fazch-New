@@ -234,14 +234,14 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 
 ## Fase 9K — Draft Opsi A
 
-Status **draft untuk review pemilik**. Seluruh item di bawah adalah pekerjaan mendatang. Gunakan [desain dan matriks pengujian](design.md#155-matriks-penerimaan-dan-integrasi) untuk mencatat bukti, lalu centang implementasi setelah penerimaan terkait terpenuhi. Checklist fase sebelumnya mencatat lingkup historisnya.
+Batch 1 disetujui untuk implementasi dan pengujian lokal. Batch berikutnya menunggu review sesuai dependensinya. Gunakan [desain dan matriks pengujian](design.md#155-matriks-penerimaan-dan-integrasi) untuk mencatat bukti, serta [panduan preview Batch 1](batch-1-local.md) untuk menjalankan fixture. Checklist fase sebelumnya mencatat lingkup historisnya.
 
 ### Batch 1 — Login & recovery
 
 - [x] 20.1 **Putuskan prasyarat dan migrasi lokal.** Default OA1–OA2 dan batas pembuktian Batch 1 dicatat di §15.2.2 berdasarkan persetujuan item 30 atas `d5a3658c996ed9f034fbcb1514fa6b03ad17e026`. Gerbang deployment dijalankan setelah review. — _Req: R23.2–R23.6; T23.2–T23.6_
-- [ ] 20.2 **Bangun lifecycle autentikasi dan email.** Sesi pelanggan biasa/persisten, revokasi, autentikasi ulang, verifikasi email dan reset bertoken dengan pengiriman terisolasi. Dep. 20.1. — _Req: R23.3–R23.5; T23.3–T23.5_
-- [ ] 20.3 **Guard admin, faktor dan transisi.** Terapkan cek server pada rute langsung/API, passkey dan TOTP, enrollment/recovery, pencabutan sesi, dan rencana penghentian akses legacy. Uji migrasi/cutover dan pemulihan dengan fixture. Dep. 20.1–20.2. — _Req: R23.2–R23.4, R23.6; T23.2–T23.4, T23.6_
-- [ ] 20.4 **Satukan Masuk dan tujuan kembali.** Hubungkan header/checkout, pertahankan keranjang dan draf, terapkan form dan copy email/reset sesuai desain, serta integrasikan alur faktor admin. Hubungkan **Lihat toko** dan **Kembali ke Dashboard** pada desktop/mobile dengan status sesi dari server, penyimpanan tujuan yang terbatas dan fallback Ringkasan. Tambahkan copy kedaluwarsa dan pemulihan melalui alur Masuk yang sama. Dep. 20.2–20.3. — _Req: R23.1–R23.5, R23.7–R23.9; T23.1–T23.5, T23.7–T23.9_
+- [x] 20.2 **Bangun lifecycle autentikasi dan email lokal.** Sesi pelanggan biasa/persisten, revokasi, autentikasi ulang, verifikasi email dan reset bertoken dengan sink lokal. Dep. 20.1. — _Req: R23.3–R23.5; T23.3–T23.5_
+- [x] 20.3 **Guard admin, faktor dan transisi lokal.** Cek server pada rute langsung/API, passkey dan TOTP, enrollment/recovery, pencabutan sesi, dan penghentian akses legacy. Uji migrasi/cutover dan pemulihan dengan fixture. Dep. 20.1–20.2. — _Req: R23.2–R23.4, R23.6; T23.2–T23.4, T23.6_
+- [x] 20.4 **Satukan Masuk dan tujuan kembali.** Hubungkan header/checkout, pertahankan keranjang dan draf, terapkan form dan copy email/reset sesuai desain, serta integrasikan alur faktor admin. Hubungkan **Lihat toko** dan **Kembali ke Dashboard** pada desktop/mobile dengan status sesi dari server, penyimpanan tujuan yang terbatas dan fallback Ringkasan. Tambahkan copy kedaluwarsa dan pemulihan melalui alur Masuk yang sama. Dep. 20.2–20.3. — _Req: R23.1–R23.5, R23.7–R23.9; T23.1–T23.5, T23.7–T23.9_
 - [ ] 20.5 **Review Batch 1.** Jalankan T23.1–T23.9, termasuk regresi checkout terbaru dan navigasi Dashboard ↔ toko pada sesi aktif, kedaluwarsa, logout serta role dicabut. Minta pemilik meninjau copy, alur serta bukti guard, email dan recovery. Dep. 20.3–20.4. — _Req: R23.1–R23.9_
 
 ### Batch 2 — Ulasan

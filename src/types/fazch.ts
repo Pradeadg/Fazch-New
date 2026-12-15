@@ -320,6 +320,7 @@ export interface CheckoutDraft {
   postalCode: string;
   streetAddress: string;
   shippingRateId: string;
+  shippingNeedsSelection?: boolean;
   paymentMethod: PaymentMethodId;
   remember: boolean;
 }

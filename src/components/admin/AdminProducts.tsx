@@ -8,7 +8,6 @@ import { AdminProductEditor, type ProductSavePayload } from './AdminProductEdito
 interface AdminProductsProps {
   products: Product[];
   categories: Category[];
-  adminToken: string;
   editorOpen: boolean;
   editingProduct: Product | null;
   onOpenCreate: () => void;
@@ -26,7 +25,6 @@ interface AdminProductsProps {
 export function AdminProducts({
   products,
   categories,
-  adminToken,
   editorOpen,
   editingProduct,
   onOpenCreate,
@@ -301,7 +299,6 @@ export function AdminProducts({
           open={editorOpen}
           product={editingProduct}
           categories={categories}
-          adminToken={adminToken}
           onClose={onCloseEditor}
           onSave={onSaveProduct}
         />

@@ -14,7 +14,6 @@ import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primit
    ========================================================= */
 interface AdminCategoriesProps {
   categories: Category[];
-  adminToken: string;
   onSaveCategory: (
     payload: {
       name: string;
@@ -31,7 +30,6 @@ interface AdminCategoriesProps {
 
 export function AdminCategories({
   categories,
-  adminToken,
   onSaveCategory,
   onDeleteCategory,
 }: AdminCategoriesProps) {
@@ -133,7 +131,6 @@ export function AdminCategories({
             allowAspectSwitch
             imageUrl={imageUrl}
             onChangeImageUrl={setImageUrl}
-            adminToken={adminToken}
             required
           />
 
@@ -296,7 +293,6 @@ export function AdminCategories({
 interface AdminBannersProps {
   banners: Banner[];
   categories: Category[];
-  adminToken: string;
   onSaveBanner: (
     payload: {
       slot: BannerSlot;
@@ -337,7 +333,6 @@ const SLOT_LABELS: Record<BannerSlot, { label: string; desc: string }> = {
 export function AdminBanners({
   banners,
   categories,
-  adminToken,
   onSaveBanner,
   onDeleteBanner,
   onToggleBanner,
@@ -542,7 +537,6 @@ export function AdminBanners({
             onChangeImageUrl={setImageUrl}
             videoUrl={videoUrl}
             onChangeVideoUrl={setVideoUrl}
-            adminToken={adminToken}
             required
           />
 
@@ -818,7 +812,6 @@ export function AdminBanners({
    ========================================================= */
 interface AdminBlogProps {
   posts: BlogPost[];
-  adminToken: string;
   onSavePost: (
     payload: {
       title: string;
@@ -837,7 +830,7 @@ interface AdminBlogProps {
   onDeletePost: (id: string) => Promise<void>;
 }
 
-export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: AdminBlogProps) {
+export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
@@ -988,7 +981,6 @@ export function AdminBlog({ posts, adminToken, onSavePost, onDeletePost }: Admin
             allowAspectSwitch
             imageUrl={coverUrl}
             onChangeImageUrl={setCoverUrl}
-            adminToken={adminToken}
             required
           />
 

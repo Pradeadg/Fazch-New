@@ -348,7 +348,7 @@ export function mergeLocalAndServerCart(
 ): LocalCartItem[] {
   const map = new Map<string, number>();
   for (const item of serverItems) {
-    if (item.qty > 0) map.set(item.variantId, item.qty);
+    if (item.qty > 0) map.set(item.variantId, Math.max(map.get(item.variantId) ?? 0, item.qty));
   }
   for (const item of localItems) {
     if (item.qty <= 0) continue;

@@ -95,7 +95,6 @@ export function getAspectFrameClass(aspect: '16:9' | '5:7' | '4:3' | '1:1'): str
 
 export async function uploadAdminMedia(
   file: File,
-  adminToken: string,
   kind: 'image' | 'video' = 'image'
 ): Promise<{ url: string; mediaType?: 'image' | 'video' }> {
   const allowedImages = ['image/jpeg', 'image/png', 'image/webp'];
@@ -128,7 +127,6 @@ export async function uploadAdminMedia(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${adminToken}`,
     },
     body: JSON.stringify({
       filename: file.name,

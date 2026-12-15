@@ -10,7 +10,6 @@ import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primit
 interface AdminLookbookProps {
   lookbooks: LookbookItem[];
   products: Product[];
-  adminToken: string;
   onSaveLookbook: (
     payload: {
       title: string;
@@ -30,7 +29,6 @@ interface AdminLookbookProps {
 export function AdminLookbook({
   lookbooks,
   products,
-  adminToken,
   onSaveLookbook,
   onDeleteLookbook,
   onToggleLookbook,
@@ -170,7 +168,6 @@ export function AdminLookbook({
             onChangeImageUrl={setImageUrl}
             videoUrl={videoUrl}
             onChangeVideoUrl={setVideoUrl}
-            adminToken={adminToken}
             required
           />
 

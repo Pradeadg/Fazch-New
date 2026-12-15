@@ -46,6 +46,7 @@ export function CheckoutPage() {
     outOfStandardCoverage,
     ratesLoading,
     selectedRate,
+    shippingNeedsSelection,
     orderTotals,
     appliedBundles,
     selectShippingArea,
@@ -157,7 +158,8 @@ export function CheckoutPage() {
         const key = String(issue.path[0] || 'form');
         if (!nextErrors[key]) {
           nextErrors[key] = key === 'shippingRateId' && checkoutDraft.areaCode
-            ? (ratesLoading ? 'Tunggu hingga tarif pengiriman tersedia.' : 'Tarif pengiriman belum tersedia untuk area ini.')
+            ? (ratesLoading ? 'Tunggu hingga tarif pengiriman tersedia.' : shippingNeedsSelection
+              ? 'Pilih ulang metode pengiriman.' : 'Tarif pengiriman belum tersedia untuk area ini.')
             : issue.message;
         }
       }
@@ -402,6 +404,7 @@ export function CheckoutPage() {
               <p className="text-xs text-[#707070] mt-1">
                 Checkout langsung sebagai tamu tanpa wajib membuat akun.
               </p>
+              {!userProfile && <Link to="/masuk?next=%2Fcheckout" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Masuk</Link>}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -522,6 +525,7 @@ export function CheckoutPage() {
 
           {/* 2. Pilih Metode Pengiriman (R10.5 & EC-8 — grouped consistent list, single clean price) */}
           <section id="checkout-shipping-section" tabIndex={-1} aria-labelledby="sec-ship" className="space-y-3 pt-6 border-t border-[#EEEEEE]">
+            {shippingNeedsSelection && <p role="status" className="text-sm">Tarif pengiriman berubah. Pilih ulang metode pengiriman.</p>}
             <h2 id="sec-ship" className="font-display text-lg font-semibold text-[#1F1F1F]">
               Metode Pengiriman
             </h2>

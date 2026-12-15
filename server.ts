@@ -8,8 +8,6 @@ import { z } from 'zod';
 import {
   calculateBundleDiscounts,
   calculateOrderTotals,
-  mergeLocalAndServerCart,
-  mergeLocalAndServerWishlist,
   normalizeWhatsapp,
   selectRecommendations,
 } from './src/utils/format.js';
@@ -18,11 +16,9 @@ import {
   changePasswordSchema,
   checkoutFormSchema,
   detectMediaExtension,
-  loginSchema,
   mediaUrlSchema,
   newsletterSchema,
   optionalVideoUrlSchema,
-  registerSchema,
   reviewCreateSchema,
   trackOrderSchema,
 } from './src/utils/schemas.js';
@@ -30,16 +26,12 @@ import { shippingProvider } from './src/server/shipping.js';
 import {
   AVATARS_DIR,
   db,
-  hashPassword,
   nextOrderNumber,
-  signSessionToken,
   stockPhaseOf,
   toPublicProfile,
   UPLOADS_DIR,
   verifyMidtransSignature,
   verifyPassword,
-  verifySessionToken,
-  type SessionPayload,
 } from './src/server/store.js';
 import {
   deleteAvatarFromSupabaseStorage,
@@ -48,46 +40,16 @@ import {
 } from './src/server/supabase.js';
 import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, Review, ValidatedCartItem } from './src/types/fazch.js';
 
-interface AuthedRequest extends Request {
-  session?: SessionPayload;
-}
+import {
+  activeSession, authBoundary, authChange, configuredOrigin, dashboardGuard, installAuthRoutes, noStore,
+  optionalAuth, requireAdmin, requireAuth, revokePassword, type AuthRequest as AuthedRequest,
+} from './src/server/auth.js';
+import { MINUTE, revokeSessions } from './src/server/authState.js';
 
 function getClientIp(req: Request): string {
   const fwd = req.headers['x-forwarded-for'];
   if (typeof fwd === 'string' && fwd.length > 0) return fwd.split(',')[0].trim();
   return req.socket.remoteAddress || 'local';
-}
-
-function getBearerToken(req: Request): string | undefined {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return undefined;
-  return header.slice(7).trim();
-}
-
-function optionalAuth(req: AuthedRequest, _res: Response, next: NextFunction): void {
-  const session = verifySessionToken(getBearerToken(req));
-  if (session) req.session = session;
-  next();
-}
-
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const session = verifySessionToken(getBearerToken(req));
-  if (!session) {
-    res.status(401).json({ code: 'UNAUTHORIZED', message: 'Silakan masuk ke akun terlebih dahulu.' });
-    return;
-  }
-  req.session = session;
-  next();
-}
-
-function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const session = verifySessionToken(getBearerToken(req));
-  if (!session || session.role !== 'admin') {
-    res.status(403).json({ code: 'FORBIDDEN', message: 'Akses khusus admin FAZCH.' });
-    return;
-  }
-  req.session = session;
-  next();
 }
 
 function generatePaymentCode(method: PaymentMethodId, orderNo: string): string {
@@ -194,17 +156,17 @@ function validateCartItemsServerSide(rawItems: Array<{ variantId: string; qty: n
   return { items, hasIssues, totalWeightGrams };
 }
 
-function getSafeAdminConfigured(): { envConfigured: boolean; claimed: boolean } {
-  const envConfigured = Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.trim().length >= 8);
-  const claimed = Boolean(db.getState().adminCredentialHash);
-  return { envConfigured, claimed };
-}
-
 export async function createApp(options: { attachFrontend?: boolean } = {}): Promise<express.Express> {
   const { attachFrontend = true } = options;
   await db.init();
 
   const app = express();
+  app.use(authBoundary);
+  app.get(/^\/admin(?:\/.*)?$/i, dashboardGuard);
+  app.get(['/masuk', '/atur-ulang-sandi', '/verifikasi-email'], (_req, res, next) => {
+    noStore(res);
+    next();
+  });
   const defaultJsonParser = express.json({ limit: '8mb' });
   const uploadJsonParser = express.json({ limit: '24mb' });
   app.use((req, res, next) => {
@@ -218,7 +180,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   // Basic security headers (no X-Frame-Options to preserve iframe compatibility in preview)
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (!res.hasHeader('Referrer-Policy')) res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
 
@@ -916,102 +878,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ ok: true });
   });
 
-  // --- Optional User Account Auth (R14) ---
-  app.post('/api/auth/register', async (req, res) => {
-    const ip = getClientIp(req);
-    if (!db.checkRateLimit(`auth:${ip}`, 15, 60_000)) {
-      res.status(429).json({ code: 'RATE_LIMITED', message: 'Terlalu banyak percobaan. Coba lagi nanti.' });
-      return;
-    }
-    const parsed = registerSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json(formatZodError(parsed.error));
-      return;
-    }
-    const state = db.getState();
-    if (state.users.some((u) => u.email === parsed.data.email)) {
-      res.status(409).json({
-        code: 'EMAIL_EXISTS',
-        message: 'Email sudah terdaftar. Silakan masuk dengan kata sandi kamu.',
-        fields: { email: 'Email sudah terdaftar.' },
-      });
-      return;
-    }
-
-    const user = {
-      id: `usr-${crypto.randomUUID().slice(0, 10)}`,
-      email: parsed.data.email,
-      fullName: parsed.data.fullName,
-      phone: parsed.data.phone,
-      role: 'user' as const,
-      passwordHash: hashPassword(parsed.data.password),
-      addresses: [],
-      wishlistProductIds: [],
-      cartItems: [],
-      createdAt: new Date().toISOString(),
-    };
-    state.users.push(user);
-
-    // Link existing guest orders matching this phone to the new account
-    for (const ord of state.orders) {
-      if (!ord.userId && normalizeWhatsapp(ord.customerPhone) === user.phone) {
-        ord.userId = user.id;
-      }
-    }
-    await db.persist();
-
-    const token = signSessionToken({ sub: user.id, role: 'user', email: user.email });
-    res.status(201).json({
-      token,
-      profile: toPublicProfile(user),
-      wishlistProductIds: user.wishlistProductIds,
-      cartItems: user.cartItems,
-    });
-  });
-
-  app.post('/api/auth/login', async (req, res) => {
-    const ip = getClientIp(req);
-    if (!db.checkRateLimit(`auth:${ip}`, 15, 60_000)) {
-      res.status(429).json({ code: 'RATE_LIMITED', message: 'Terlalu banyak percobaan masuk. Coba lagi nanti.' });
-      return;
-    }
-    const parsed = loginSchema
-      .extend({
-        localWishlist: z.array(z.string()).optional(),
-        localCart: z.array(z.object({ variantId: z.string(), qty: z.number().int().min(1) })).optional(),
-      })
-      .safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json(formatZodError(parsed.error));
-      return;
-    }
-
-    const user = db.getState().users.find((u) => u.email === parsed.data.email);
-    if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
-      res.status(401).json({ code: 'INVALID_CREDENTIALS', message: 'Email atau kata sandi salah.' });
-      return;
-    }
-
-    // Merge guest cart & wishlist without duplication (R14.5)
-    if (parsed.data.localWishlist) {
-      user.wishlistProductIds = mergeLocalAndServerWishlist(
-        parsed.data.localWishlist,
-        user.wishlistProductIds
-      );
-    }
-    if (parsed.data.localCart) {
-      user.cartItems = mergeLocalAndServerCart(parsed.data.localCart, user.cartItems);
-    }
-    await db.persist();
-
-    const token = signSessionToken({ sub: user.id, role: user.role, email: user.email });
-    res.json({
-      token,
-      profile: toPublicProfile(user),
-      wishlistProductIds: user.wishlistProductIds,
-      cartItems: user.cartItems,
-    });
-  });
+  installAuthRoutes(app);
 
   app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
     const user = db.getState().users.find((u) => u.id === req.session!.sub);
@@ -1182,8 +1049,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       });
       return;
     }
-    user.passwordHash = hashPassword(parsed.data.newPassword);
-    await db.persist();
+    revokePassword(user.id, parsed.data.newPassword);
     res.json({ ok: true, message: 'Kata sandi berhasil diperbarui.' });
   });
 
@@ -1271,67 +1137,10 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ orders });
   });
 
-  // --- Admin Auth & First-Run Claim (R18.1, R19.3) ---
-  app.get('/api/admin/status', (_req, res) => {
-    const { envConfigured, claimed } = getSafeAdminConfigured();
-    res.json({ needsSetup: !envConfigured && !claimed });
+  app.all(['/api/admin/bootstrap', '/api/admin/login'], (_req, res) => {
+    res.status(410).json({ message: 'Gunakan Masuk untuk mengakses akun admin.' });
   });
 
-  app.post('/api/admin/bootstrap', async (req, res) => {
-    const { envConfigured, claimed } = getSafeAdminConfigured();
-    if (envConfigured || claimed) {
-      res.status(403).json({
-        code: 'ALREADY_CONFIGURED',
-        message: 'Akses admin sudah dikonfigurasi. Silakan masuk dengan kata sandi admin.',
-      });
-      return;
-    }
-    const schema = z.object({
-      password: z.string().min(8, 'Kata sandi admin minimal 8 karakter').max(72),
-    });
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json(formatZodError(parsed.error));
-      return;
-    }
-    db.getState().adminCredentialHash = hashPassword(parsed.data.password);
-    await db.persist();
-    const token = signSessionToken({ sub: 'admin-root', role: 'admin', email: 'admin@fazch.id' });
-    res.status(201).json({ token });
-  });
-
-  app.post('/api/admin/login', (req, res) => {
-    const ip = getClientIp(req);
-    if (!db.checkRateLimit(`admin-login:${ip}`, 10, 60_000)) {
-      res.status(429).json({ code: 'RATE_LIMITED', message: 'Terlalu banyak percobaan masuk admin.' });
-      return;
-    }
-    const schema = z.object({ password: z.string().min(1) });
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json(formatZodError(parsed.error));
-      return;
-    }
-
-    const envPass = process.env.ADMIN_PASSWORD?.trim();
-    let valid = false;
-    if (envPass && envPass.length >= 8) {
-      const a = Buffer.from(parsed.data.password, 'utf8');
-      const b = Buffer.from(envPass, 'utf8');
-      valid = a.length === b.length && crypto.timingSafeEqual(a, b);
-    } else if (db.getState().adminCredentialHash) {
-      valid = verifyPassword(parsed.data.password, db.getState().adminCredentialHash!);
-    }
-
-    if (!valid) {
-      res.status(401).json({ code: 'INVALID_CREDENTIALS', message: 'Kata sandi admin tidak valid.' });
-      return;
-    }
-    const token = signSessionToken({ sub: 'admin-root', role: 'admin', email: 'admin@fazch.id' });
-    res.json({ token });
-  });
-
-  // --- Admin Protected Endpoints (R18, R21) ---
   app.get('/api/admin/overview', requireAdmin, (req, res) => {
     const state = db.getState();
     const rawPeriod = String(req.query.period || '30d');
@@ -1361,7 +1170,12 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ users: db.getAdminUsers() });
   });
 
-  app.patch('/api/admin/users/:id/role', requireAdmin, async (req: AuthedRequest, res) => {
+  app.patch('/api/admin/users/:id/role', requireAdmin, (req: AuthedRequest, res) => {
+    const active = activeSession(req);
+    if (!active || Date.now() - active.session.provedAt >= 5 * MINUTE) {
+      res.status(403).json({ code: 'REAUTH_REQUIRED', message: 'Verifikasi ulang akses admin sebelum mengubah peran.' });
+      return;
+    }
     const schema = z.object({
       role: z.enum(['user', 'admin']),
     });
@@ -1385,8 +1199,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     }
     if (parsed.data.role === 'user' && target.role === 'admin') {
       const otherAdmins = users.filter((u) => u.id !== target.id && u.role === 'admin').length;
-      const { envConfigured, claimed } = getSafeAdminConfigured();
-      if (otherAdmins === 0 && !envConfigured && !claimed) {
+      if (otherAdmins === 0) {
         res.status(409).json({
           code: 'LAST_ADMIN',
           message: 'Minimal satu akun admin harus tetap aktif.',
@@ -1394,8 +1207,15 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
         return;
       }
     }
-    target.role = parsed.data.role;
-    await db.persist();
+    if (target.role !== parsed.data.role) authChange((auth) => {
+      target.role = parsed.data.role;
+      revokeSessions(auth, target.id);
+      delete auth.factors[target.id];
+      for (const [key, grant] of Object.entries(auth.enrollment)) {
+        if (grant.userId === target.id) delete auth.enrollment[key];
+      }
+      auth.audit.push({ userId: target.id, action: 'role_changed', at: Date.now() });
+    });
     res.json({ user: toPublicProfile(target) });
   });
 
@@ -2383,7 +2203,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       });
       app.use(vite.middlewares);
     } else {
-      const distDir = path.resolve(process.cwd(), 'dist');
+      const distDir = path.resolve(process.env.FAZCH_BUILD_DIR || 'dist');
       app.use(express.static(distDir));
       app.get('*', (_req, res) => {
         res.sendFile(path.join(distDir, 'index.html'));
@@ -2413,10 +2233,12 @@ const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : '';
 const currentFile = fileURLToPath(import.meta.url);
 if (!process.env.VERCEL && entryFile === currentFile) {
   const PORT = Number(process.env.PORT) || 3000;
+  const origin = configuredOrigin();
+  const host = origin ? '127.0.0.1' : '0.0.0.0';
   createApp({ attachFrontend: true })
     .then((app) => {
-      app.listen(PORT, '0.0.0.0', () => {
-        console.log(`FAZCH storefront listening on http://0.0.0.0:${PORT}`);
+      app.listen(PORT, host, () => {
+        console.log('FAZCH storefront listening on ' + (origin?.origin ?? 'http://' + host + ':' + PORT));
       });
     })
     .catch((err) => {

@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   FileText,
   FolderTree,
   Image as ImageIcon,
@@ -21,7 +20,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { Link } from '../../context/RouterContext';
 import { formatRupiah } from '../../utils/format';
 import { formatOrderStatusLabel } from '../../utils/adminHelpers';
 import { useFocusTrap } from '../ui/Primitives';
@@ -33,6 +31,8 @@ interface AdminShellProps {
   onQuickCreateProduct: () => void;
   onInspectOrder: (orderId: string) => void;
   onLogout: () => void;
+  onViewStore: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+  onManageFactors: () => void;
   overview: AdminOverviewData | null;
   children: React.ReactNode;
 }
@@ -56,6 +56,8 @@ export function AdminShell({
   onQuickCreateProduct,
   onInspectOrder,
   onLogout,
+  onViewStore,
+  onManageFactors,
   overview,
   children,
 }: AdminShellProps) {
@@ -408,18 +410,6 @@ export function AdminShell({
           );
         })}
 
-        <div className="my-2 border-t border-[#E1E1E1]" />
-
-        <Link
-          to="/"
-          className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] ${
-            collapsed && !isMobileDrawer ? 'justify-center px-2' : ''
-          }`}
-          title="Lihat Toko"
-        >
-          <ExternalLink className="h-[18px] w-[18px] shrink-0 text-[#707070]" aria-hidden="true" />
-          {(!collapsed || isMobileDrawer) && <span>Lihat Toko</span>}
-        </Link>
       </nav>
 
       {/* Sidebar Footer */}
@@ -509,13 +499,13 @@ export function AdminShell({
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="Buka pencarian cepat"
-              className="relative flex h-9 w-48 sm:w-72 items-center rounded-lg border border-[#E1E1E1] bg-[#F5F5F5] pl-9 pr-3 text-left text-xs sm:text-sm text-[#707070] hover:border-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
+              className="relative flex h-11 w-11 sm:w-64 items-center rounded-lg border border-[#E1E1E1] bg-[#F5F5F5] sm:pl-9 sm:pr-3 text-left text-xs sm:text-sm text-[#707070] hover:border-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
             >
               <Search
                 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#707070]"
                 aria-hidden="true"
               />
-              <span className="truncate">Cari pesanan, produk, menu…</span>
+              <span className="hidden truncate sm:inline">Cari pesanan, produk, menu…</span>
               <kbd className="hidden sm:inline-block ml-auto rounded border border-[#E1E1E1] bg-white px-1.5 py-0.5 text-xs font-semibold text-[#403F3F]">
                 ⌘K
               </kbd>
@@ -523,6 +513,7 @@ export function AdminShell({
           </div>
 
           <div className="flex items-center gap-2">
+            <a href="/" onClick={onViewStore} className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-semibold hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">Lihat toko</a>
             <button
               type="button"
               onClick={onQuickCreateProduct}
@@ -626,6 +617,9 @@ export function AdminShell({
                     className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] cursor-pointer"
                   >
                     Pengaturan &amp; Tim Admin
+                  </button>
+                  <button type="button" onClick={onManageFactors} className="w-full min-h-11 rounded-lg px-3 text-left text-xs font-medium hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
+                    Kelola faktor admin
                   </button>
                   <button
                     type="button"

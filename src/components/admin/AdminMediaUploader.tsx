@@ -25,7 +25,6 @@ interface AdminMediaUploaderProps {
   allowVideo?: boolean;
   videoUrl?: string;
   onChangeVideoUrl?: (url: string) => void;
-  adminToken: string;
   required?: boolean;
   allowAspectSwitch?: boolean;
 }
@@ -39,7 +38,6 @@ export function AdminMediaUploader({
   allowVideo = false,
   videoUrl = '',
   onChangeVideoUrl,
-  adminToken,
   required = false,
   allowAspectSwitch = false,
 }: AdminMediaUploaderProps) {
@@ -58,7 +56,7 @@ export function AdminMediaUploader({
     setError(null);
     setUploadingImage(true);
     try {
-      const { url } = await uploadAdminMedia(file, adminToken, 'image');
+      const { url } = await uploadAdminMedia(file, 'image');
       onChangeImageUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengunggah gambar.');
@@ -72,7 +70,7 @@ export function AdminMediaUploader({
     setError(null);
     setUploadingVideo(true);
     try {
-      const { url } = await uploadAdminMedia(file, adminToken, 'video');
+      const { url } = await uploadAdminMedia(file, 'video');
       onChangeVideoUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengunggah video.');
@@ -338,7 +336,6 @@ export function AdminMediaUploader({
           imageSrc={cropSource}
           initialAspect={aspectRatio}
           allowAspectSwitch={allowAspectSwitch}
-          adminToken={adminToken}
           onClose={() => setCropSource(null)}
           onCropped={(newUrl) => onChangeImageUrl(newUrl)}
         />
@@ -358,7 +355,6 @@ interface AdminMultiImageUploaderProps {
   images: ProductGalleryImage[];
   productName: string;
   onChangeImages: (next: ProductGalleryImage[]) => void;
-  adminToken: string;
   showAltFields?: boolean;
 }
 
@@ -366,7 +362,6 @@ export function AdminMultiImageUploader({
   images,
   productName,
   onChangeImages,
-  adminToken,
   showAltFields = false,
 }: AdminMultiImageUploaderProps) {
   const inputId = useId();
@@ -385,7 +380,7 @@ export function AdminMultiImageUploader({
     try {
       const uploaded: ProductGalleryImage[] = [];
       for (const file of files) {
-        const { url } = await uploadAdminMedia(file, adminToken, 'image');
+        const { url } = await uploadAdminMedia(file, 'image');
         uploaded.push({
           url,
           alt: productName.trim() || 'Foto produk FAZCH',
@@ -634,7 +629,6 @@ export function AdminMultiImageUploader({
           imageSrc={images[cropIndex].url}
           initialAspect="5:7"
           allowAspectSwitch
-          adminToken={adminToken}
           onClose={() => setCropIndex(null)}
           onCropped={(newUrl) => {
             onChangeImages(

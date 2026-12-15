@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -38,6 +38,7 @@ before(async () => {
     server = app.listen(0, '127.0.0.1', resolve).once('error', reject);
   });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  process.env.FAZCH_AUTH_ORIGIN = base;
   browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
 });
 
@@ -264,12 +265,21 @@ test('The shared combobox works with keyboard in cart and with a click in profil
     assert.equal(await page.locator('#checkout-area-search').inputValue(), '');
 
     await page.goto(`${base}/akun`);
-    await page.getByRole('tab', { name: 'Buat Akun' }).click();
-    await page.locator('#acc-name').fill('Pengguna Uji');
-    await page.locator('#acc-phone').fill('081200005432');
-    await page.locator('#acc-email').fill('checkout-browser@example.test');
-    await page.locator('#acc-password').fill('Browser-test-2026!');
+    await page.getByRole('button', { name: 'Buat akun', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Nama lengkap' }).fill('Pengguna Uji');
+    await page.getByRole('textbox', { name: 'Nomor WhatsApp' }).fill('081200005432');
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill('checkout-browser@example.test');
+    await page.locator('input[name=password]').fill('Browser-test-2026!');
     await page.locator('main form button[type=submit]').click();
+    await page.getByRole('heading', { name: 'Verifikasi email kamu' }).waitFor();
+    const message = JSON.parse(readFileSync(join(dataDir, 'auth-mail.jsonl'), 'utf8').trim());
+    await page.goto(message.url);
+    await page.getByRole('button', { name: 'Verifikasi email', exact: true }).click();
+    await page.getByText('Email berhasil diverifikasi.', { exact: true }).waitFor();
+    await page.getByRole('link', { name: 'Kembali ke Masuk' }).click();
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill('checkout-browser@example.test');
+    await page.locator('input[name=password]').fill('Browser-test-2026!');
+    await page.getByRole('button', { name: 'Masuk', exact: true }).click();
     await page.getByRole('heading', { name: 'Profil Kamu' }).waitFor();
     await page.locator('#addr-label').fill('Alamat Fixture');
     const profileArea = page.locator('#acc-area-search');

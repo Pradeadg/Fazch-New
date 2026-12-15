@@ -15,6 +15,7 @@ import { PaymentPage } from './pages/PaymentPage';
 import { TrackOrderPage } from './pages/TrackOrderPage';
 import { WishlistPage } from './pages/WishlistPage';
 import { AccountPage } from './pages/AccountPage';
+import { EmailLinkPage, SignInPage } from './pages/SignInPage';
 import { BlogDetailPage, BlogListPage } from './pages/BlogPages';
 import { AboutPage, ContactPage, NotFoundPage, PrivacyPage } from './pages/InfoPages';
 
@@ -36,6 +37,39 @@ function AdminLoadingSkeleton() {
   );
 }
 
+function AdminGate() {
+  const [allowed, setAllowed] = React.useState(false);
+  React.useEffect(() => {
+    let current: AbortController | undefined;
+    const verify = async () => {
+      current?.abort();
+      const request = new AbortController();
+      current = request;
+      try {
+        const response = await fetch('/api/auth/admin-navigation', { signal: request.signal });
+        const data = await response.json();
+        if (request.signal.aborted) return;
+        setAllowed(response.ok && data.allowed === true);
+        if (response.ok && data.allowed !== true) window.location.replace(window.location.href);
+      } catch {
+        if (!request.signal.aborted) setAllowed(false);
+      }
+    };
+    const checkVisible = () => { if (document.visibilityState === 'visible') void verify(); };
+    void verify();
+    window.addEventListener('pageshow', verify);
+    window.addEventListener('focus', verify);
+    const timer = window.setInterval(checkVisible, 5000);
+    return () => {
+      current?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('pageshow', verify);
+      window.removeEventListener('focus', verify);
+    };
+  }, []);
+  return allowed ? <AdminPage /> : <AdminLoadingSkeleton />;
+}
+
 function PageView() {
   const { pathname } = useRouter();
   const clean = pathname.replace(/\/+$/, '') || '/';
@@ -53,6 +87,9 @@ function PageView() {
   } else if (clean === '/lacak') content = <TrackOrderPage />;
   else if (clean === '/wishlist') content = <WishlistPage />;
   else if (clean === '/akun') content = <AccountPage />;
+  else if (clean === '/masuk') content = <SignInPage />;
+  else if (clean === '/atur-ulang-sandi') content = <EmailLinkPage purpose="reset" />;
+  else if (clean === '/verifikasi-email') content = <EmailLinkPage purpose="verify" />;
   else if (clean === '/blog') content = <BlogListPage />;
   else if (clean.startsWith('/blog/')) {
     const slug = decodeURIComponent(clean.slice('/blog/'.length));
@@ -60,13 +97,7 @@ function PageView() {
   } else if (clean === '/tentang') content = <AboutPage />;
   else if (clean === '/kontak') content = <ContactPage />;
   else if (clean === '/privasi') content = <PrivacyPage />;
-  else if (clean === '/admin') {
-    content = (
-      <React.Suspense fallback={<AdminLoadingSkeleton />}>
-        <AdminPage />
-      </React.Suspense>
-    );
-  } else content = <NotFoundPage />;
+  else content = <NotFoundPage />;
 
   return (
     <AnimatePresence mode="wait" initial={false}>
@@ -94,7 +125,7 @@ function StorefrontShell() {
   const { pathname } = useRouter();
   const { offline, refreshBootstrap, toasts, dismissToast } = useStore();
   const clean = pathname.replace(/\/+$/, '') || '/';
-  const isAdminRoute = clean === '/admin';
+  const isAdminRoute = clean.toLowerCase() === '/admin';
   const hasMobileStickyBar = clean.startsWith('/produk/');
 
   if (isAdminRoute) {
@@ -102,7 +133,7 @@ function StorefrontShell() {
       <div className="min-h-screen flex flex-col bg-[#F5F5F5] text-[#1F1F1F]">
         <OfflineBanner offline={offline} onRetry={() => void refreshBootstrap()} />
         <React.Suspense fallback={<AdminLoadingSkeleton />}>
-          <AdminPage />
+          <AdminGate />
         </React.Suspense>
         <ToastViewport toasts={toasts} onDismiss={dismissToast} />
       </div>

@@ -183,25 +183,18 @@ test('POST and DELETE /api/auth/avatar validate magic bytes, max 5MB, and update
     assert.ok(addr && typeof addr !== 'string');
     const base = `http://127.0.0.1:${addr.port}`;
 
-    const regRes = await fetch(`${base}/api/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fullName: 'Avatar Tester',
-        email: `avatar-${Date.now()}@fazch.test`,
-        phone: '081234567899',
-        password: 'Password123!',
-      }),
-    });
-    assert.equal(regRes.status, 201);
-    const { token } = (await regRes.json()) as { token: string };
+    process.env.FAZCH_AUTH_ORIGIN = base;
+    const { addTestAccount, authRequest, FIXTURE_PASSWORD, readCookie } = await import('./authTestFixture.js');
+    const user = addTestAccount('user');
+    const login = await authRequest(base, '/api/auth/login', { email: user.email, password: FIXTURE_PASSWORD });
+    const cookie = readCookie(login);
 
     // Reject spoofed non-PNG bytes
     const badRes = await fetch(`${base}/api/auth/avatar`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        Origin: base, Cookie: cookie,
       },
       body: JSON.stringify({
         filename: 'evil.png',
@@ -220,7 +213,7 @@ test('POST and DELETE /api/auth/avatar validate magic bytes, max 5MB, and update
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        Origin: base, Cookie: cookie,
       },
       body: JSON.stringify({
         filename: 'avatar.png',
@@ -235,7 +228,7 @@ test('POST and DELETE /api/auth/avatar validate magic bytes, max 5MB, and update
     // Delete avatar
     const delRes = await fetch(`${base}/api/auth/avatar`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Origin: base, Cookie: cookie },
     });
     assert.equal(delRes.status, 200);
     const delJson = (await delRes.json()) as { profile: { avatarUrl: string | null } };
