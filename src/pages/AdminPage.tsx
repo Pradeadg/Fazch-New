@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Lock } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
-import type { AnalyticsPeriod, Banner, Bundle, LookbookItem, OrderStatus, Product } from '../types/fazch';
+import type { AnalyticsPeriod, Banner, BannerSlot, Bundle, LookbookItem, OrderStatus, Product } from '../types/fazch';
 import { Skeleton } from '../components/ui/Primitives';
-import type { AdminOverviewData, AdminView } from '../components/admin/adminTypes';
+import type { AdminOverviewData, AdminSubNavConfig, AdminView, SettingsSubTab } from '../components/admin/adminTypes';
 import { AdminShell } from '../components/admin/AdminShell';
 import { AdminOverview } from '../components/admin/AdminOverview';
 import { AdminOrders } from '../components/admin/AdminOrders';
@@ -21,12 +20,33 @@ import { useNavigationGuard } from '../components/admin/useUnsavedChangesGuard';
 import { adminTab } from '../utils/authNavigation';
 import { authPost } from './SignInPage';
 
+function resolveSettingsSubTab(params: URLSearchParams, hash: string): SettingsSubTab {
+  if (hash === '#akses-pemilik') return 'users';
+  const bagian = params.get('bagian');
+  if (bagian === 'store' || bagian === 'editorial' || bagian === 'faq' || bagian === 'users') {
+    return bagian;
+  }
+  return 'store';
+}
+
+function resolveBannerSlot(params: URLSearchParams): BannerSlot {
+  const raw = params.get('bagian') ?? params.get('slot');
+  if (raw === 'hero' || raw === 'promo' || raw === 'category_tile') return raw;
+  return 'hero';
+}
+
 export function AdminPage() {
   const { refreshBootstrap, showToast } = useStore();
-  const { searchParams, setQueryParams } = useRouter();
+  const { searchParams, hash, navigate, setQueryParams } = useRouter();
 
   const [activeView, setActiveViewState] = useState<AdminView>(() =>
     adminTab(searchParams.get('tab'))
+  );
+  const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>(() =>
+    resolveSettingsSubTab(searchParams, hash)
+  );
+  const [bannerSlotTab, setBannerSlotTab] = useState<BannerSlot>(() =>
+    resolveBannerSlot(searchParams)
   );
   const [period, setPeriod] = useState<AnalyticsPeriod>('30d');
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
@@ -40,11 +60,20 @@ export function AdminPage() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
   const tabParam = searchParams.get('tab');
+  const bagianParam = searchParams.get('bagian');
+  const slotParam = searchParams.get('slot');
   const orderParam = searchParams.get('order');
 
   useEffect(() => {
-    setActiveViewState(adminTab(tabParam));
-  }, [tabParam]);
+    const resolvedView = adminTab(tabParam);
+    setActiveViewState(resolvedView);
+    const params = new URLSearchParams(window.location.search);
+    if (resolvedView === 'settings') {
+      setSettingsSubTab(resolveSettingsSubTab(params, hash));
+    } else if (resolvedView === 'banners') {
+      setBannerSlotTab(resolveBannerSlot(params));
+    }
+  }, [tabParam, bagianParam, slotParam, hash]);
 
   useEffect(() => {
     setSelectedOrderIdState(orderParam);
@@ -53,17 +82,146 @@ export function AdminPage() {
   // Navigation guard (R22.10, EC-10): any admin form with unsaved edits asks before leaving
   const { confirmDiscard: confirmNavigate, DiscardDialog: NavigationDiscardDialog } =
     useNavigationGuard();
+  const pendingFocusIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const targetId = pendingFocusIdRef.current;
+    if (!targetId) return;
+    const el = document.getElementById(targetId);
+    if (el) {
+      pendingFocusIdRef.current = null;
+      el.focus({ preventScroll: true });
+    }
+  }, [activeView, settingsSubTab, bannerSlotTab]);
 
   const setActiveView = useCallback(
     (view: AdminView) => {
       if (view === activeView) return;
       confirmNavigate(() => {
         setActiveViewState(view);
-        setQueryParams({ tab: view, ...(view !== 'orders' ? { order: null } : {}) }, true);
+        if (view === 'settings') setSettingsSubTab('store');
+        if (view === 'banners') setBannerSlotTab('hero');
+        if (view !== 'orders') setSelectedOrderIdState(null);
+        navigate(`/admin?tab=${view}`, { replace: true });
       });
     },
-    [activeView, confirmNavigate, setQueryParams]
+    [activeView, confirmNavigate, navigate]
   );
+
+  const selectSettingsSubTab = useCallback(
+    (next: SettingsSubTab, options?: { moveFocus?: boolean }) => {
+      if (activeView === 'settings' && next === settingsSubTab) return;
+      confirmNavigate(() => {
+        if (options?.moveFocus) {
+          pendingFocusIdRef.current = `settings-subtab-${next}`;
+        }
+        setActiveViewState('settings');
+        setSettingsSubTab(next);
+        const targetUrl =
+          next === 'users'
+            ? '/admin?tab=settings#akses-pemilik'
+            : next === 'store'
+              ? '/admin?tab=settings'
+              : `/admin?tab=settings&bagian=${next}`;
+        navigate(targetUrl, { replace: true });
+      });
+    },
+    [activeView, settingsSubTab, confirmNavigate, navigate]
+  );
+
+  const selectBannerSlot = useCallback(
+    (next: BannerSlot, options?: { moveFocus?: boolean }) => {
+      if (activeView === 'banners' && next === bannerSlotTab) return;
+      confirmNavigate(() => {
+        if (options?.moveFocus) {
+          pendingFocusIdRef.current = `banners-subtab-${next}`;
+        }
+        setActiveViewState('banners');
+        setBannerSlotTab(next);
+        const targetUrl = next === 'hero' ? '/admin?tab=banners' : `/admin?tab=banners&bagian=${next}`;
+        navigate(targetUrl, { replace: true });
+      });
+    },
+    [activeView, bannerSlotTab, confirmNavigate, navigate]
+  );
+
+  const subNavsByView = useMemo<Partial<Record<AdminView, AdminSubNavConfig>>>(() => {
+    const bannersList = overview?.banners ?? [];
+    const countForSlot = (slot: BannerSlot) =>
+      bannersList.filter((b) => (b.slot || 'promo') === slot).length;
+
+    return {
+      banners: {
+        title: 'Hero & Banner',
+        subtitle: 'Posisi Tayang',
+        asideAriaLabel: 'Navigasi Hero & Banner',
+        tablistAriaLabel: 'Jenis banner',
+        items: [
+          {
+            id: 'hero',
+            label: 'Hero Utama',
+            badge: overview ? countForSlot('hero') : undefined,
+            active: bannerSlotTab === 'hero',
+            buttonId: 'banners-subtab-hero',
+            onSelect: (opts) => selectBannerSlot('hero', opts),
+          },
+          {
+            id: 'promo',
+            label: 'Banner Promo',
+            badge: overview ? countForSlot('promo') : undefined,
+            active: bannerSlotTab === 'promo',
+            buttonId: 'banners-subtab-promo',
+            onSelect: (opts) => selectBannerSlot('promo', opts),
+          },
+          {
+            id: 'category_tile',
+            label: 'Kartu Kategori',
+            badge: overview ? countForSlot('category_tile') : undefined,
+            active: bannerSlotTab === 'category_tile',
+            buttonId: 'banners-subtab-category_tile',
+            onSelect: (opts) => selectBannerSlot('category_tile', opts),
+          },
+        ],
+      },
+      settings: {
+        title: 'Pengaturan Toko',
+        subtitle: 'Subbagian',
+        asideAriaLabel: 'Navigasi pengaturan',
+        tablistAriaLabel: 'Bagian pengaturan',
+        items: [
+          {
+            id: 'store',
+            label: 'Toko & Ongkir',
+            active: settingsSubTab === 'store',
+            buttonId: 'settings-subtab-store',
+            onSelect: (opts) => selectSettingsSubTab('store', opts),
+          },
+          {
+            id: 'editorial',
+            label: 'Pengumuman & Bahan',
+            active: settingsSubTab === 'editorial',
+            buttonId: 'settings-subtab-editorial',
+            onSelect: (opts) => selectSettingsSubTab('editorial', opts),
+          },
+          {
+            id: 'faq',
+            label: 'Tanya Jawab',
+            badge: overview ? overview.faqs.length : undefined,
+            active: settingsSubTab === 'faq',
+            buttonId: 'settings-subtab-faq',
+            onSelect: (opts) => selectSettingsSubTab('faq', opts),
+          },
+          {
+            id: 'users',
+            label: 'Akses Pemilik',
+            active: settingsSubTab === 'users',
+            buttonId: 'settings-subtab-users',
+            onSelect: (opts) => selectSettingsSubTab('users', opts),
+          },
+        ],
+      },
+    };
+  }, [overview, bannerSlotTab, settingsSubTab, selectBannerSlot, selectSettingsSubTab]);
 
   const setSelectedOrderId = useCallback(
     (orderId: string | null) => {
@@ -138,10 +296,11 @@ export function AdminPage() {
       <AdminShell
         activeView={activeView}
         onSelectView={setActiveView}
+        subNavsByView={subNavsByView}
         onQuickCreateProduct={() => {
           confirmNavigate(() => {
             setActiveViewState('products');
-            setQueryParams({ tab: 'products', order: null }, true);
+            navigate('/admin?tab=products', { replace: true });
             setEditingProduct(null);
             setProductEditorOpen(true);
           });
@@ -150,7 +309,7 @@ export function AdminPage() {
           confirmNavigate(() => {
             setActiveViewState('orders');
             setSelectedOrderIdState(orderId);
-            setQueryParams({ tab: 'orders', order: orderId }, true);
+            navigate(`/admin?tab=orders&order=${encodeURIComponent(orderId)}`, { replace: true });
           });
         }}
         onViewStore={(event) => {
@@ -329,6 +488,13 @@ export function AdminPage() {
               <AdminBanners
                 banners={overview.banners}
                 categories={overview.categories}
+                activeSlot={bannerSlotTab}
+                onSelectSlot={(slot) => {
+                  setBannerSlotTab(slot);
+                  navigate(slot === 'hero' ? '/admin?tab=banners' : `/admin?tab=banners&bagian=${slot}`, {
+                    replace: true,
+                  });
+                }}
                 onSaveBanner={(payload, existingId) =>
                   handleApiAction(
                     existingId ? `/api/admin/banners/${existingId}` : '/api/admin/banners',
@@ -411,6 +577,7 @@ export function AdminPage() {
 
             {activeView === 'settings' && (
               <AdminSettings
+                activeSubTab={settingsSubTab}
                 settings={overview.settings}
                 faqs={overview.faqs}
                 users={overview.users}

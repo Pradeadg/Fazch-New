@@ -1,11 +1,17 @@
 import React, { useState } from 'react';
 import { useFormDirtySnapshot, useUnsavedChangesGuard } from './useUnsavedChangesGuard';
-import { ArrowLeft, Edit3, Film, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Edit3, Film, Plus, Trash2 } from 'lucide-react';
 import { formatRupiah } from '../../utils/format';
 import type { LookbookItem, Product } from '../../types/fazch';
 import { IMAGE_PRESETS } from './adminTypes';
 import { AdminMediaUploader, AdvancedSettingsAccordion } from './AdminMediaUploader';
+import { AdminEditorStepper, type EditorStepItem } from './AdminEditorStepper';
 import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primitives';
+
+const LOOKBOOK_STEPS: EditorStepItem[] = [
+  { id: 'media', label: 'Media & Preview' },
+  { id: 'details', label: 'Tandai Produk & Rincian' },
+];
 
 interface AdminLookbookProps {
   lookbooks: LookbookItem[];
@@ -34,6 +40,7 @@ export function AdminLookbook({
   onToggleLookbook,
 }: AdminLookbookProps) {
   const [editorOpen, setEditorOpen] = useState(false);
+  const [step, setStep] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [caption, setCaption] = useState('');
@@ -62,6 +69,7 @@ export function AdminLookbook({
 
   const resetForm = () => {
     setFormVersion((v) => v + 1);
+    setStep(0);
     setEditingId(null);
     setTitle('');
     setCaption('');
@@ -80,6 +88,7 @@ export function AdminLookbook({
 
   const startEdit = (item: LookbookItem) => {
     setFormVersion((v) => v + 1);
+    setStep(0);
     setEditingId(item.id);
     setTitle(item.title);
     setCaption(item.caption);
@@ -99,6 +108,27 @@ export function AdminLookbook({
     });
   };
 
+  const validateStep = (targetStep: number): boolean => {
+    if (targetStep === 0 && !imageUrl.trim()) {
+      setError('Unggah atau pilih foto inspirasi gaya terlebih dahulu.');
+      return false;
+    }
+    return true;
+  };
+
+  const goToStep = (nextStep: number) => {
+    if (nextStep === step) return;
+    if (nextStep < step) {
+      setError(null);
+      setStep(nextStep);
+      return;
+    }
+    if (nextStep === 1 && validateStep(0)) {
+      setError(null);
+      setStep(1);
+    }
+  };
+
   const toggleProductTag = (pid: string) => {
     setProductIds((prev) =>
       prev.includes(pid) ? prev.filter((id) => id !== pid) : [...prev, pid]
@@ -107,9 +137,23 @@ export function AdminLookbook({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (step !== 1) return;
     setError(null);
+    if (!imageUrl.trim()) {
+      setError('Unggah atau pilih foto inspirasi gaya terlebih dahulu.');
+      setStep(0);
+      return;
+    }
     if (productIds.length === 0) {
       setError('Tandai minimal 1 produk yang dikenakan pada foto atau video ini.');
+      return;
+    }
+    if (!title.trim()) {
+      setError('Isi judul gaya terlebih dahulu.');
+      return;
+    }
+    if (!caption.trim()) {
+      setError('Isi keterangan gaya terlebih dahulu.');
       return;
     }
 
@@ -223,7 +267,7 @@ export function AdminLookbook({
           )}
         </>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="max-w-3xl space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
@@ -240,31 +284,40 @@ export function AdminLookbook({
             </div>
           </div>
 
+          <AdminEditorStepper
+            steps={LOOKBOOK_STEPS}
+            currentStep={step}
+            onSelectStep={goToStep}
+            ariaLabel="Tahapan editor inspirasi gaya"
+          />
+
           {error && (
             <p role="alert" className="p-3 rounded-xl bg-[#FDECEC] text-xs font-medium text-[#C62828]">
               {error}
             </p>
           )}
 
-          {/* Familiar Instagram-style flow: 1) Upload/Crop + Live Preview -> 2) Tag Produk & Caption -> 3) Simpan */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          {step === 0 ? (
+            <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-5">
               <AdminMediaUploader
-                label="1. Foto atau Video Gaya"
-                helperText="Unggah foto (5:7) atau potong manual, lalu lihat pratinjaunya."
+                label="Unggah Foto atau Video Gaya"
+                helperText="Unggah foto (5:7) atau potong manual, lalu periksa pratinjaunya sebelum menandai produk."
                 aspectRatio="5:7"
                 allowAspectSwitch
                 allowVideo
                 imageUrl={imageUrl}
-                onChangeImageUrl={setImageUrl}
+                onChangeImageUrl={(val) => {
+                  setImageUrl(val);
+                  if (error) setError(null);
+                }}
                 videoUrl={videoUrl}
                 onChangeVideoUrl={setVideoUrl}
                 required
               />
 
-              <div className="space-y-2 pt-2 border-t border-[#EEEEEE]">
+              <div className="space-y-2 pt-3 border-t border-[#EEEEEE]">
                 <p className="text-xs font-semibold text-[#707070]">Pratinjau Kartu Gaya</p>
-                <div className="rounded-xl border border-[#E1E1E1] overflow-hidden bg-[#F5F5F5]">
+                <div className="max-w-xs rounded-xl border border-[#E1E1E1] overflow-hidden bg-[#F5F5F5]">
                   <div className="relative aspect-[5/7] bg-[#EAEAEA]">
                     <VideoBannerMedia
                       imageUrl={imageUrl}
@@ -286,11 +339,11 @@ export function AdminLookbook({
                 </div>
               </div>
             </div>
-
-            <div className="lg:col-span-7 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          ) : (
+            <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
               <div className="space-y-2">
                 <span className="block text-xs font-semibold text-[#1F1F1F]">
-                  2. Tandai Produk dalam Foto ({productIds.length} dipilih) *
+                  Tandai Produk dalam Foto ({productIds.length} dipilih) *
                 </span>
                 <div className="max-h-56 overflow-y-auto rounded-xl border border-[#E1E1E1] divide-y divide-[#EEEEEE]">
                   {products.map((p) => {
@@ -298,14 +351,17 @@ export function AdminLookbook({
                     return (
                       <label
                         key={p.id}
-                        className={`flex items-center gap-3 p-2.5 cursor-pointer ${
+                        className={`flex min-h-11 items-center gap-3 p-2.5 cursor-pointer ${
                           checked ? 'bg-[#F5F5F5]' : 'bg-white hover:bg-[#FAFAFA]'
                         }`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() => toggleProductTag(p.id)}
+                          onChange={() => {
+                            toggleProductTag(p.id);
+                            if (error) setError(null);
+                          }}
                           className="h-4 w-4 accent-[#1F1F1F]"
                         />
                         <SafeImage
@@ -333,7 +389,10 @@ export function AdminLookbook({
                   id="lookbook-title"
                   required
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (error) setError(null);
+                  }}
                   placeholder="Contoh: Jumat Minimalis di Studio…"
                   className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                 />
@@ -348,7 +407,10 @@ export function AdminLookbook({
                   required
                   rows={3}
                   value={caption}
-                  onChange={(e) => setCaption(e.target.value)}
+                  onChange={(e) => {
+                    setCaption(e.target.value);
+                    if (error) setError(null);
+                  }}
                   placeholder="Ceritakan paduan busana yang dikenakan…"
                   className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                 />
@@ -381,15 +443,39 @@ export function AdminLookbook({
                 </div>
               </AdvancedSettingsAccordion>
             </div>
-          </div>
+          )}
 
-          <div className="sticky bottom-2 z-20 flex items-center justify-end gap-2.5 rounded-2xl border border-[#E1E1E1] bg-white/95 p-3.5 backdrop-blur shadow-sm lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
-            <Button type="button" variant="secondary" size="sm" onClick={closeEditor}>
-              Batal
-            </Button>
-            <Button type="submit" variant="primary" size="sm" className="flex-1 lg:flex-initial" loading={saving}>
-              {editingId ? 'Simpan Perubahan' : 'Simpan Inspirasi Gaya'}
-            </Button>
+          <div className="sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#E1E1E1] bg-white/95 p-3.5 backdrop-blur shadow-sm lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+            <div className="flex items-center gap-2">
+              {step > 0 ? (
+                <Button type="button" variant="secondary" size="sm" onClick={() => goToStep(0)}>
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Kembali
+                </Button>
+              ) : (
+                <Button type="button" variant="secondary" size="sm" onClick={closeEditor}>
+                  Batal
+                </Button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+              {step > 0 && (
+                <Button type="button" variant="ghost" size="sm" onClick={closeEditor}>
+                  Batal
+                </Button>
+              )}
+              {step === 0 ? (
+                <Button key="lookbook-next-btn" type="button" variant="primary" size="sm" onClick={() => goToStep(1)}>
+                  <span>Lanjut: Tandai Produk</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              ) : (
+                <Button key="lookbook-submit-btn" type="submit" variant="primary" size="sm" loading={saving}>
+                  {editingId ? 'Simpan Perubahan' : 'Simpan Inspirasi Gaya'}
+                </Button>
+              )}
+            </div>
           </div>
         </form>
       )}

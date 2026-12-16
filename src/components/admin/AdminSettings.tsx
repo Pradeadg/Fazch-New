@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useFormDirtySnapshot, useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 import { Edit3, Shield, Trash2 } from 'lucide-react';
 import { formatDateIndo, isValidContactMapUrl } from '../../utils/format';
 import type { AdminUserSummary, FaqItem, SiteSettings } from '../../types/fazch';
-import { IMAGE_PRESETS } from './adminTypes';
+import { IMAGE_PRESETS, type SettingsSubTab } from './adminTypes';
 import { AdminMediaUploader } from './AdminMediaUploader';
 import { AdminOwnerTransfer } from './AdminOwnerTransfer';
 import { Button, ConfirmDialog } from '../ui/Primitives';
 
 interface AdminSettingsProps {
+  activeSubTab: SettingsSubTab;
   settings: SiteSettings;
   faqs: FaqItem[];
   users: AdminUserSummary[];
@@ -20,7 +21,15 @@ interface AdminSettingsProps {
   onDeleteFaq: (id: string) => Promise<void>;
 }
 
+const SUBTAB_LABELS: Record<SettingsSubTab, string> = {
+  store: 'Toko & Ongkir',
+  editorial: 'Pengumuman & Bahan',
+  faq: 'Tanya Jawab',
+  users: 'Akses Pemilik',
+};
+
 export function AdminSettings({
+  activeSubTab,
   settings,
   faqs,
   users,
@@ -28,9 +37,8 @@ export function AdminSettings({
   onSaveFaq,
   onDeleteFaq,
 }: AdminSettingsProps) {
-  const [subTab, setSubTab] = useState<'store' | 'editorial' | 'faq' | 'users'>(() =>
-    window.location.hash === '#akses-pemilik' ? 'users' : 'store'
-  );
+  const subTab = activeSubTab;
+  const prevSubTabRef = useRef<SettingsSubTab>(activeSubTab);
   const [deleteFaqTarget, setDeleteFaqTarget] = useState<FaqItem | null>(null);
   const [deletingFaq, setDeletingFaq] = useState(false);
 
@@ -101,8 +109,7 @@ export function AdminSettings({
     },
     storeVersion
   );
-  const { confirmDiscard: confirmDiscardStore, DiscardDialog: StoreDiscardDialog } =
-    useUnsavedChangesGuard({ isDirty: subTab === 'store' && isStoreDirty });
+  useUnsavedChangesGuard({ isDirty: subTab === 'store' && isStoreDirty });
 
   const [editorialVersion, setEditorialVersion] = useState(0);
   const isEditorialDirty = useFormDirtySnapshot(
@@ -119,8 +126,7 @@ export function AdminSettings({
     },
     editorialVersion
   );
-  const { confirmDiscard: confirmDiscardEditorial, DiscardDialog: EditorialDiscardDialog } =
-    useUnsavedChangesGuard({ isDirty: subTab === 'editorial' && isEditorialDirty });
+  useUnsavedChangesGuard({ isDirty: subTab === 'editorial' && isEditorialDirty });
 
   const [faqVersion, setFaqVersion] = useState(0);
   const isFaqDirty = useFormDirtySnapshot({ faqQ, faqA, faqOrder, faqActive }, faqVersion);
@@ -130,69 +136,45 @@ export function AdminSettings({
       confirmBody: 'Tanya jawab ini belum disimpan. Buang perubahan?',
     });
 
-  const resetStoreFromSettings = () => {
-    setFreeEnabled(settings.freeShippingEnabled);
-    setFreeThreshold(String(settings.freeShippingThreshold));
-    setExchangeEnabled(settings.exchangePolicyEnabled);
-    setExchangeDays(String(settings.exchangePolicyDays));
-    setExchangeSummary(settings.exchangePolicySummary);
-    setExchangeTerms(settings.exchangePolicyTerms);
-    setShippingMode(settings.shippingProviderMode ?? 'mock');
-    setContactWhatsapp(settings.contactWhatsapp);
-    setContactEmail(settings.contactEmail);
-    setContactAddress(settings.contactAddress);
-    setContactHours(settings.contactHours);
-    setContactMapUrl(settings.contactMapUrl || '');
-    setMapUrlError('');
-    setStoreVersion((v) => v + 1);
-  };
-
-  const resetEditorialFromSettings = () => {
-    setAnnouncementText(settings.announcementText || '');
-    setMatEyebrow(settings.materialHighlight?.eyebrow || 'Material & Jahitan Studio FAZCH');
-    setMatTitle(settings.materialHighlight?.title || 'Serat Alami Bernapas untuk Iklim Tropis');
-    setMatSubtitle(settings.materialHighlight?.subtitle || '');
-    setMatBody(settings.materialHighlight?.body || '');
-    setMatImageUrl(settings.materialHighlight?.imageUrl || IMAGE_PRESETS[3].url);
-    setMatHighlightsText((settings.materialHighlight?.highlights || []).join('\n'));
-    setMatCtaLabel(settings.materialHighlight?.ctaLabel || 'Pelajari Filosofi Bahan');
-    setMatCtaUrl(settings.materialHighlight?.ctaUrl || '/tentang');
-    setEditorialVersion((v) => v + 1);
-  };
-
-  const focusSubTab = (id: 'store' | 'editorial' | 'faq' | 'users', deferred: boolean) => {
-    const focusTarget = () => document.getElementById(`settings-subtab-${id}`)?.focus();
-    if (deferred) {
-      window.setTimeout(focusTarget, 0);
-    } else {
-      focusTarget();
+  useEffect(() => {
+    const prev = prevSubTabRef.current;
+    if (prev === activeSubTab) return;
+    if (prev === 'store') {
+      setFreeEnabled(settings.freeShippingEnabled);
+      setFreeThreshold(String(settings.freeShippingThreshold));
+      setExchangeEnabled(settings.exchangePolicyEnabled);
+      setExchangeDays(String(settings.exchangePolicyDays));
+      setExchangeSummary(settings.exchangePolicySummary);
+      setExchangeTerms(settings.exchangePolicyTerms);
+      setShippingMode(settings.shippingProviderMode ?? 'mock');
+      setContactWhatsapp(settings.contactWhatsapp);
+      setContactEmail(settings.contactEmail);
+      setContactAddress(settings.contactAddress);
+      setContactHours(settings.contactHours);
+      setContactMapUrl(settings.contactMapUrl || '');
+      setMapUrlError('');
+      setStoreVersion((v) => v + 1);
+    } else if (prev === 'editorial') {
+      setAnnouncementText(settings.announcementText || '');
+      setMatEyebrow(settings.materialHighlight?.eyebrow || 'Material & Jahitan Studio FAZCH');
+      setMatTitle(settings.materialHighlight?.title || 'Serat Alami Bernapas untuk Iklim Tropis');
+      setMatSubtitle(settings.materialHighlight?.subtitle || '');
+      setMatBody(settings.materialHighlight?.body || '');
+      setMatImageUrl(settings.materialHighlight?.imageUrl || IMAGE_PRESETS[3].url);
+      setMatHighlightsText((settings.materialHighlight?.highlights || []).join('\n'));
+      setMatCtaLabel(settings.materialHighlight?.ctaLabel || 'Pelajari Filosofi Bahan');
+      setMatCtaUrl(settings.materialHighlight?.ctaUrl || '/tentang');
+      setEditorialVersion((v) => v + 1);
+    } else if (prev === 'faq') {
+      setFaqVersion((v) => v + 1);
+      setEditingFaqId(null);
+      setFaqQ('');
+      setFaqA('');
+      setFaqOrder(String(faqs.length + 1));
+      setFaqActive(true);
     }
-  };
-
-  const handleSelectSubTab = (
-    next: 'store' | 'editorial' | 'faq' | 'users',
-    moveFocus = false
-  ) => {
-    if (next === subTab) return;
-    const applySwitch = (deferred: boolean, resetFn?: () => void) => {
-      resetFn?.();
-      setSubTab(next);
-      if (moveFocus) focusSubTab(next, deferred);
-    };
-    if (subTab === 'store') {
-      confirmDiscardStore(() => applySwitch(isStoreDirty, resetStoreFromSettings));
-      return;
-    }
-    if (subTab === 'editorial') {
-      confirmDiscardEditorial(() => applySwitch(isEditorialDirty, resetEditorialFromSettings));
-      return;
-    }
-    if (subTab === 'faq') {
-      confirmDiscardFaq(() => applySwitch(isFaqDirty, resetFaq));
-      return;
-    }
-    applySwitch(false);
-  };
+    prevSubTabRef.current = activeSubTab;
+  }, [activeSubTab, settings, faqs.length]);
 
   const handleSaveStore = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -251,98 +233,28 @@ export function AdminSettings({
     }
   };
 
-  const subTabs = [
-    { id: 'store' as const, label: 'Toko & Ongkir' },
-    { id: 'editorial' as const, label: 'Pengumuman & Bahan' },
-    { id: 'faq' as const, label: `Tanya Jawab (${faqs.length})` },
-    { id: 'users' as const, label: 'Akses Pemilik' },
-  ];
-
   return (
     <div className="space-y-5">
-      {StoreDiscardDialog}
-      {EditorialDiscardDialog}
       {FaqDiscardDialog}
       <div>
-        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pengaturan Toko</h1>
-        <p className="text-xs sm:text-sm text-[#707070]">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pengaturan Toko</h1>
+          <span className="rounded-full border border-[#E1E1E1] bg-white px-3 py-0.5 text-xs font-semibold text-[#403F3F]">
+            {SUBTAB_LABELS[subTab]}
+          </span>
+        </div>
+        <p className="text-xs sm:text-sm text-[#707070] mt-0.5">
           Atur promo ongkir, kebijakan tukar ukuran, pengumuman, tanya jawab, dan akses pemilik.
         </p>
       </div>
-
-      {/* Mobile Dropdown (< lg) */}
-      <div className="lg:hidden">
-        <label htmlFor="settings-subnav-mobile" className="block text-xs font-medium text-[#403F3F] mb-1.5">
-          Bagian pengaturan
-        </label>
-        <select
-          id="settings-subnav-mobile"
-          value={subTab}
-          onChange={(e) => handleSelectSubTab(e.target.value as typeof subTab)}
-          className="w-full min-h-11 px-3.5 rounded-xl border border-[#E1E1E1] bg-white text-sm font-semibold text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
-        >
-          {subTabs.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Desktop Right Subnav (>= lg) */}
-        <aside
-          aria-label="Navigasi pengaturan"
-          className="hidden lg:block lg:col-span-3 lg:order-2 lg:sticky lg:top-24 rounded-2xl border border-[#E1E1E1] bg-white p-2"
-        >
-          <div role="tablist" aria-orientation="vertical" aria-label="Bagian pengaturan" className="space-y-1">
-            {subTabs.map((t, index) => {
-              const active = subTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  id={`settings-subtab-${t.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  tabIndex={active ? 0 : -1}
-                  onClick={() => handleSelectSubTab(t.id)}
-                  onKeyDown={(e) => {
-                    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
-                    e.preventDefault();
-                    const nextIndex =
-                      e.key === 'Home'
-                        ? 0
-                        : e.key === 'End'
-                          ? subTabs.length - 1
-                          : e.key === 'ArrowDown'
-                            ? (index + 1) % subTabs.length
-                            : (index - 1 + subTabs.length) % subTabs.length;
-                    handleSelectSubTab(subTabs[nextIndex].id, true);
-                  }}
-                  className={`w-full min-h-11 flex items-center rounded-xl px-3.5 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none ${
-                    active
-                      ? 'bg-[#1F1F1F] text-[#FAFAFA]'
-                      : 'text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
-        </aside>
-
-        {/* Main Content on Left */}
-        <div className="lg:col-span-9 lg:order-1 min-w-0">
 
       {/* 1. Store Settings */}
       {subTab === 'store' && (
         <form
           onSubmit={handleSaveStore}
-          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+          className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
         >
-          <div className="lg:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          <div className="xl:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               Ongkos Kirim &amp; Tukar Ukuran
             </h2>
@@ -456,7 +368,7 @@ export function AdminSettings({
             </div>
           </div>
 
-          <div className="lg:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          <div className="xl:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               Kontak &amp; Lokasi Toko
             </h2>
@@ -582,9 +494,9 @@ export function AdminSettings({
               setSavingEditorial(false);
             }
           }}
-          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+          className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
         >
-          <div className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          <div className="xl:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
                 Bilah Pengumuman Atas
@@ -621,7 +533,7 @@ export function AdminSettings({
             </div>
           </div>
 
-          <div className="lg:col-span-7 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          <div className="xl:col-span-7 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               Sorotan Bahan &amp; Jahitan (Halaman Tentang Kami)
             </h2>
@@ -746,10 +658,10 @@ export function AdminSettings({
 
       {/* 2. FAQ CRUD */}
       {subTab === 'faq' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleFaqSubmit}
-            className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-3.5"
+            className="xl:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-3.5"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
@@ -822,7 +734,7 @@ export function AdminSettings({
             </Button>
           </form>
 
-          <div className="lg:col-span-7 space-y-2.5">
+          <div className="xl:col-span-7 space-y-2.5">
             {faqs.map((f) => (
               <div
                 key={f.id}
@@ -932,8 +844,6 @@ export function AdminSettings({
           </div>
         </div>
       )}
-        </div>
-      </div>
 
       <ConfirmDialog
         open={Boolean(deleteFaqTarget)}

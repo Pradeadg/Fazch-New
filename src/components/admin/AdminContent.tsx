@@ -1,11 +1,24 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFormDirtySnapshot, useUnsavedChangesGuard } from './useUnsavedChangesGuard';
-import { ArrowLeft, Bold, Edit3, Film, Heading2, Italic, Link2, List, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bold,
+  Edit3,
+  Film,
+  Heading2,
+  Italic,
+  Link2,
+  List,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { formatDateIndo } from '../../utils/format';
 import { formatPostStatusLabel, slugifyIndonesian } from '../../utils/adminHelpers';
 import type { Banner, BannerSlot, BlogPost, Category } from '../../types/fazch';
 import { IMAGE_PRESETS } from './adminTypes';
 import { AdminMediaUploader, AdvancedSettingsAccordion } from './AdminMediaUploader';
+import { AdminEditorStepper, type EditorStepItem } from './AdminEditorStepper';
 import { AdminViewToggle, type AdminViewMode } from './AdminViewToggle';
 import { SafeMarkdown } from '../../pages/BlogPages';
 import { Button, ConfirmDialog, SafeImage, VideoBannerMedia } from '../ui/Primitives';
@@ -385,6 +398,8 @@ export function AdminCategories({
 interface AdminBannersProps {
   banners: Banner[];
   categories: Category[];
+  activeSlot: BannerSlot;
+  onSelectSlot?: (slot: BannerSlot) => void;
   onSaveBanner: (
     payload: {
       slot: BannerSlot;
@@ -407,30 +422,42 @@ interface AdminBannersProps {
   onToggleBanner: (banner: Banner) => Promise<void>;
 }
 
-const SLOT_LABELS: Record<BannerSlot, { label: string; desc: string }> = {
+const SLOT_LABELS: Record<BannerSlot, { label: string; desc: string; aspectHint: string }> = {
   hero: {
     label: 'Hero Utama',
     desc: 'Foto atau video besar di bagian paling atas halaman Beranda.',
+    aspectHint: 'Rasio ideal 16:9 (lebar penuh)',
   },
   promo: {
     label: 'Banner Promo',
     desc: 'Banner promosi terjadwal dan video kampanye di halaman Beranda.',
+    aspectHint: 'Rasio ideal 16:9',
   },
   category_tile: {
     label: 'Kartu Kategori',
     desc: 'Kartu kategori Pria, Anak, atau Keluarga tepat di bawah Hero.',
+    aspectHint: 'Rasio ideal 4:3',
   },
 };
+
+const BANNER_STEPS: EditorStepItem[] = [
+  { id: 'slot', label: 'Posisi Tayang' },
+  { id: 'media', label: 'Media & Crop' },
+  { id: 'text', label: 'Teks & Pratinjau' },
+];
 
 export function AdminBanners({
   banners,
   categories,
+  activeSlot,
+  onSelectSlot,
   onSaveBanner,
   onDeleteBanner,
   onToggleBanner,
 }: AdminBannersProps) {
-  const [activeSlot, setActiveSlot] = useState<BannerSlot>('hero');
   const [editorOpen, setEditorOpen] = useState(false);
+  const [step, setStep] = useState(0);
+  const [formSlot, setFormSlot] = useState<BannerSlot>(activeSlot);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [eyebrow, setEyebrow] = useState('Koleksi Terbaru FAZCH');
   const [title, setTitle] = useState('');
@@ -445,6 +472,7 @@ export function AdminBanners({
   const [sortOrder, setSortOrder] = useState('1');
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [stepError, setStepError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Banner | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -460,7 +488,7 @@ export function AdminBanners({
   const [formVersion, setFormVersion] = useState(0);
   const snapshotDirty = useFormDirtySnapshot(
     {
-      activeSlot,
+      formSlot,
       eyebrow,
       title,
       subtitle,
@@ -484,6 +512,9 @@ export function AdminBanners({
 
   const resetForm = (nextSlot: BannerSlot = activeSlot) => {
     setFormVersion((v) => v + 1);
+    setStep(0);
+    setStepError(null);
+    setFormSlot(nextSlot);
     setEditingId(null);
     setEyebrow(nextSlot === 'hero' ? 'Koleksi Terbaru FAZCH' : 'Penawaran Koleksi FAZCH');
     setTitle('');
@@ -503,14 +534,22 @@ export function AdminBanners({
     setIsActive(true);
   };
 
+  useEffect(() => {
+    setEditorOpen(false);
+    resetForm(activeSlot);
+  }, [activeSlot]);
+
   const openCreate = () => {
     resetForm(activeSlot);
     setEditorOpen(true);
   };
 
   const startEdit = (b: Banner) => {
+    const slot = b.slot || 'promo';
     setFormVersion((v) => v + 1);
-    setActiveSlot(b.slot || 'promo');
+    setStep(0);
+    setStepError(null);
+    setFormSlot(slot);
     setEditingId(b.id);
     setEyebrow(b.eyebrow || '');
     setTitle(b.title);
@@ -534,8 +573,9 @@ export function AdminBanners({
     });
   };
 
-  const handleSlotChange = (slot: BannerSlot) => {
-    setActiveSlot(slot);
+  const handleFormSlotChange = (slot: BannerSlot) => {
+    setFormSlot(slot);
+    setStepError(null);
     if (!editingId) {
       setEyebrow(slot === 'hero' ? 'Koleksi Terbaru FAZCH' : 'Penawaran Koleksi FAZCH');
       setCtaLabel(slot === 'category_tile' ? 'Lihat Koleksi' : 'Belanja Sekarang');
@@ -544,22 +584,73 @@ export function AdminBanners({
           ? `/katalog?kategori=${categories[0]?.slug || 'muslim-pria'}`
           : '/katalog'
       );
+      setImageUrl(slot === 'category_tile' ? IMAGE_PRESETS[3].url : IMAGE_PRESETS[5].url);
       setSortOrder(String(banners.filter((b) => (b.slot || 'promo') === slot).length + 1));
     }
   };
 
+  const validateBannerStep = (targetStep: number): boolean => {
+    if (targetStep === 1 && !imageUrl.trim()) {
+      setStepError('Unggah atau pilih foto latar banner terlebih dahulu.');
+      return false;
+    }
+    if (targetStep === 2) {
+      if (!title.trim()) {
+        setStepError('Isi judul utama banner terlebih dahulu.');
+        return false;
+      }
+      if (!subtitle.trim()) {
+        setStepError('Isi subjudul atau deskripsi singkat banner terlebih dahulu.');
+        return false;
+      }
+      if (!ctaLabel.trim()) {
+        setStepError('Isi teks tombol ajakan terlebih dahulu.');
+        return false;
+      }
+      if (!ctaUrl.trim()) {
+        setStepError('Isi halaman tujuan tombol terlebih dahulu.');
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const goToStep = (nextStep: number) => {
+    if (nextStep === step) return;
+    if (nextStep < step) {
+      setStepError(null);
+      setStep(nextStep);
+      return;
+    }
+    for (let idx = step; idx < nextStep; idx += 1) {
+      if (!validateBannerStep(idx)) return;
+    }
+    setStepError(null);
+    setStep(nextStep);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (step !== 2) return;
+    setStepError(null);
+    if (!validateBannerStep(1)) {
+      setStep(1);
+      return;
+    }
+    if (!validateBannerStep(2)) {
+      setStep(2);
+      return;
+    }
     setSaving(true);
     try {
       const metadata: Record<string, string> = {};
-      if (activeSlot === 'category_tile' && categorySlugMeta) {
+      if (formSlot === 'category_tile' && categorySlugMeta) {
         metadata.categorySlug = categorySlugMeta;
       }
       const trimmedVideo = videoUrl.trim();
       const ok = await onSaveBanner(
         {
-          slot: activeSlot,
+          slot: formSlot,
           eyebrow: eyebrow.trim() || undefined,
           title: title.trim(),
           subtitle: subtitle.trim(),
@@ -576,8 +667,10 @@ export function AdminBanners({
         editingId ?? undefined
       );
       if (ok) {
-        resetForm(activeSlot);
+        const targetSlot = formSlot;
+        resetForm(targetSlot);
         setEditorOpen(false);
+        if (targetSlot !== activeSlot) onSelectSlot?.(targetSlot);
       }
     } finally {
       setSaving(false);
@@ -592,9 +685,14 @@ export function AdminBanners({
         <>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Hero &amp; Banner</h1>
-              <p className="text-xs sm:text-sm text-[#707070]">
-                Ubah foto, video, judul, dan tombol ajakan di halaman depan toko tanpa menyentuh kode.
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Hero &amp; Banner</h1>
+                <span className="rounded-full border border-[#E1E1E1] bg-white px-3 py-0.5 text-xs font-semibold text-[#403F3F]">
+                  {SLOT_LABELS[activeSlot].label}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#707070] mt-0.5">
+                {SLOT_LABELS[activeSlot].desc}
               </p>
             </div>
             <Button variant="primary" size="sm" onClick={openCreate}>
@@ -602,39 +700,6 @@ export function AdminBanners({
               Tambah {SLOT_LABELS[activeSlot].label}
             </Button>
           </div>
-
-          {/* Slot Tabs */}
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Jenis banner">
-            {(['hero', 'promo', 'category_tile'] as BannerSlot[]).map((slot) => {
-              const active = activeSlot === slot;
-              const count = banners.filter((b) => (b.slot || 'promo') === slot).length;
-              return (
-                <button
-                  key={slot}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveSlot(slot)}
-                  className={`inline-flex items-center gap-2 min-h-11 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none ${
-                    active
-                      ? 'bg-[#1F1F1F] text-[#FAFAFA]'
-                      : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F]'
-                  }`}
-                >
-                  <span>{SLOT_LABELS[slot].label}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-xs tabular-nums ${
-                      active ? 'bg-white/20 text-white' : 'bg-[#F5F5F5] text-[#403F3F]'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <p className="text-xs text-[#707070]">{SLOT_LABELS[activeSlot].desc}</p>
 
           <div className="space-y-3">
             {slotBanners.length === 0 ? (
@@ -702,7 +767,7 @@ export function AdminBanners({
           </div>
         </>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="max-w-3xl space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
@@ -714,57 +779,106 @@ export function AdminBanners({
                 <span>Kembali ke Daftar</span>
               </button>
               <h1 className="font-display text-xl sm:text-2xl font-semibold text-[#1F1F1F]">
-                {editingId ? `Ubah ${SLOT_LABELS[activeSlot].label}` : `Tambah ${SLOT_LABELS[activeSlot].label}`}
+                {editingId ? `Ubah ${SLOT_LABELS[formSlot].label}` : `Tambah ${SLOT_LABELS[formSlot].label}`}
               </h1>
             </div>
           </div>
 
-          {/* Familiar Instagram/FB flow: 1) Pilih Slot -> 2) Unggah/Potong Media -> 3) Teks & Pratinjau -> Simpan Banner */}
-          <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-3">
-            <p className="text-xs font-semibold text-[#1F1F1F]">1. Pilih Slot Banner</p>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Pilih slot banner">
-              {(['hero', 'promo', 'category_tile'] as BannerSlot[]).map((slot) => {
-                const active = activeSlot === slot;
-                return (
-                  <button
-                    key={slot}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => handleSlotChange(slot)}
-                    className={`min-h-11 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#1F1F1F] text-[#FAFAFA]'
-                        : 'bg-[#F5F5F5] border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F]'
-                    }`}
-                  >
-                    {SLOT_LABELS[slot].label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs text-[#707070]">{SLOT_LABELS[activeSlot].desc}</p>
-          </div>
+          <AdminEditorStepper
+            steps={BANNER_STEPS}
+            currentStep={step}
+            onSelectStep={goToStep}
+            ariaLabel="Tahapan editor banner"
+          />
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          {stepError && (
+            <p role="alert" className="p-3 rounded-xl bg-[#FDECEC] text-xs font-medium text-[#C62828]">
+              {stepError}
+            </p>
+          )}
+
+          {step === 0 && (
+            <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">Pilih Posisi Tayang</h2>
+                <p className="text-xs text-[#707070] mt-0.5">
+                  Tentukan letak banner ini di halaman depan toko sebelum menyiapkan media.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-3" role="radiogroup" aria-label="Pilih posisi tayang banner">
+                {(['hero', 'promo', 'category_tile'] as BannerSlot[]).map((slot) => {
+                  const active = formSlot === slot;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => handleFormSlotChange(slot)}
+                      className={`min-h-11 rounded-xl border p-4 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F] ${
+                        active
+                          ? 'border-[#1F1F1F] bg-[#1F1F1F] text-[#FAFAFA]'
+                          : 'border-[#E1E1E1] bg-[#FAFAFA] text-[#1F1F1F] hover:border-[#1F1F1F]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-display text-base font-semibold">{SLOT_LABELS[slot].label}</span>
+                        <span
+                          className={`text-xs font-medium px-2.5 py-0.5 rounded-full ${
+                            active ? 'bg-white/15 text-white' : 'bg-white text-[#707070] border border-[#E1E1E1]'
+                          }`}
+                        >
+                          {SLOT_LABELS[slot].aspectHint}
+                        </span>
+                      </div>
+                      <p className={`text-xs mt-1 ${active ? 'text-white/85' : 'text-[#4B4B4B]'}`}>
+                        {SLOT_LABELS[slot].desc}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {step === 1 && (
+            <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
+                  Unggah &amp; Potong Media ({SLOT_LABELS[formSlot].label})
+                </h2>
+                <p className="text-xs text-[#707070] mt-0.5">
+                  {SLOT_LABELS[formSlot].aspectHint}. Unggah foto latar (wajib) dan video MP4/WebM bila perlu.
+                </p>
+              </div>
               <AdminMediaUploader
-                label="2. Unggah &amp; Potong Media"
+                label="Media Latar Banner"
                 helperText="Unggah foto latar (wajib) atau potong manual, lalu tambahkan video MP4/WebM bila ingin bergerak."
-                aspectRatio={activeSlot === 'category_tile' ? '4:3' : '16:9'}
+                aspectRatio={formSlot === 'category_tile' ? '4:3' : '16:9'}
                 allowAspectSwitch
                 allowVideo
                 imageUrl={imageUrl}
-                onChangeImageUrl={setImageUrl}
+                onChangeImageUrl={(val) => {
+                  setImageUrl(val);
+                  if (stepError) setStepError(null);
+                }}
                 videoUrl={videoUrl}
                 onChangeVideoUrl={setVideoUrl}
                 required
               />
+            </div>
+          )}
 
+          {step === 2 && (
+            <div className="space-y-5">
               {/* Live Text-Over-Media Preview */}
-              <div className="space-y-1.5 pt-2 border-t border-[#EEEEEE]">
+              <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-2.5">
                 <p className="text-xs font-semibold text-[#707070]">Pratinjau Teks di Atas Media</p>
-                <div className="rounded-xl border border-[#E1E1E1] overflow-hidden bg-[#1F1F1F] relative aspect-[16/9]">
+                <div
+                  className={`rounded-xl border border-[#E1E1E1] overflow-hidden bg-[#1F1F1F] relative ${
+                    formSlot === 'category_tile' ? 'aspect-[4/3] max-w-md' : 'aspect-[16/9]'
+                  }`}
+                >
                   <VideoBannerMedia
                     imageUrl={imageUrl}
                     videoUrl={videoUrl.trim() || undefined}
@@ -774,9 +888,15 @@ export function AdminBanners({
                     showControls={false}
                   />
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-black/65 via-black/25 to-transparent p-4 flex flex-col justify-end text-white">
-                    {eyebrow.trim() && <p className="text-[11px] uppercase tracking-[0.12em] text-white/80">{eyebrow}</p>}
-                    <p className="font-display text-base font-semibold line-clamp-1">{title.trim() || 'Judul Utama Banner'}</p>
-                    <p className="text-xs text-white/85 line-clamp-1 mt-0.5">{subtitle.trim() || 'Subjudul atau deskripsi singkat tampil di sini.'}</p>
+                    {eyebrow.trim() && (
+                      <p className="text-[11px] uppercase tracking-[0.12em] text-white/80">{eyebrow}</p>
+                    )}
+                    <p className="font-display text-base font-semibold line-clamp-1">
+                      {title.trim() || 'Judul Utama Banner'}
+                    </p>
+                    <p className="text-xs text-white/85 line-clamp-1 mt-0.5">
+                      {subtitle.trim() || 'Subjudul atau deskripsi singkat tampil di sini.'}
+                    </p>
                     {ctaLabel.trim() && (
                       <span className="mt-2 self-start rounded-full bg-white text-[#1F1F1F] px-3 py-1 text-xs font-semibold">
                         {ctaLabel}
@@ -785,171 +905,207 @@ export function AdminBanners({
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div className="lg:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
-              <p className="text-xs font-semibold text-[#1F1F1F]">3. Teks &amp; Tombol Ajakan</p>
+              <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+                <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">Teks &amp; Tombol Ajakan</h2>
 
-              <div>
-                <label htmlFor="banner-title" className="block text-xs font-medium text-[#403F3F] mb-1">
-                  Judul Utama *
-                </label>
-                <input
-                  id="banner-title"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Contoh: Koleksi Harmoni Keluarga…"
-                  className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="banner-subtitle" className="block text-xs font-medium text-[#403F3F] mb-1">
-                  Subjudul / Deskripsi *
-                </label>
-                <textarea
-                  id="banner-subtitle"
-                  required
-                  rows={2}
-                  value={subtitle}
-                  onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder="Jelaskan pesan singkat untuk pengunjung…"
-                  className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="banner-cta-label" className="block text-xs font-medium text-[#403F3F] mb-1">
-                    Teks Tombol *
+                  <label htmlFor="banner-title" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Judul Utama *
                   </label>
                   <input
-                    id="banner-cta-label"
+                    id="banner-title"
                     required
-                    value={ctaLabel}
-                    onChange={(e) => setCtaLabel(e.target.value)}
-                    placeholder="Contoh: Belanja Sekarang…"
-                    className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="banner-cta-url" className="block text-xs font-medium text-[#403F3F] mb-1">
-                    Halaman Tujuan *
-                  </label>
-                  <input
-                    id="banner-cta-url"
-                    required
-                    value={ctaUrl}
-                    onChange={(e) => setCtaUrl(e.target.value)}
-                    placeholder="/katalog"
-                    className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
-                  />
-                </div>
-              </div>
-
-              {activeSlot === 'category_tile' && (
-                <div>
-                  <label htmlFor="banner-category-link" className="block text-xs font-medium text-[#403F3F] mb-1">
-                    Tautkan ke Kategori
-                  </label>
-                  <select
-                    id="banner-category-link"
-                    value={categorySlugMeta}
+                    value={title}
                     onChange={(e) => {
-                      setCategorySlugMeta(e.target.value);
-                      setCtaUrl(`/katalog?kategori=${e.target.value}`);
+                      setTitle(e.target.value);
+                      if (stepError) setStepError(null);
                     }}
+                    placeholder="Contoh: Koleksi Harmoni Keluarga…"
                     className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.slug}>
-                        {c.name}
-                      </option>
-                    ))}
-                    <option value="couple-ayah-anak">Couple Ayah &amp; Anak</option>
-                  </select>
+                  />
                 </div>
-              )}
 
-              <AdvancedSettingsAccordion>
-                <div className="space-y-3 pt-1">
+                <div>
+                  <label htmlFor="banner-subtitle" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Subjudul / Deskripsi *
+                  </label>
+                  <textarea
+                    id="banner-subtitle"
+                    required
+                    rows={2}
+                    value={subtitle}
+                    onChange={(e) => {
+                      setSubtitle(e.target.value);
+                      if (stepError) setStepError(null);
+                    }}
+                    placeholder="Jelaskan pesan singkat untuk pengunjung…"
+                    className="w-full p-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="banner-eyebrow" className="block text-xs font-medium text-[#403F3F] mb-1">
-                      Label Kecil Atas (opsional)
+                    <label htmlFor="banner-cta-label" className="block text-xs font-medium text-[#403F3F] mb-1">
+                      Teks Tombol *
                     </label>
                     <input
-                      id="banner-eyebrow"
-                      value={eyebrow}
-                      onChange={(e) => setEyebrow(e.target.value)}
-                      placeholder="Contoh: Koleksi Terbaru FAZCH…"
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                      id="banner-cta-label"
+                      required
+                      value={ctaLabel}
+                      onChange={(e) => {
+                        setCtaLabel(e.target.value);
+                        if (stepError) setStepError(null);
+                      }}
+                      placeholder="Contoh: Belanja Sekarang…"
+                      className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                     />
                   </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="banner-starts" className="block text-xs font-medium text-[#403F3F] mb-1">
-                        Mulai Tayang
-                      </label>
-                      <input
-                        id="banner-starts"
-                        type="date"
-                        value={startsAt}
-                        onChange={(e) => setStartsAt(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="banner-ends" className="block text-xs font-medium text-[#403F3F] mb-1">
-                        Selesai Tayang
-                      </label>
-                      <input
-                        id="banner-ends"
-                        type="date"
-                        value={endsAt}
-                        onChange={(e) => setEndsAt(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 items-center">
-                    <div>
-                      <label htmlFor="banner-sort" className="block text-xs font-medium text-[#403F3F] mb-1">
-                        Urutan Tampil
-                      </label>
-                      <input
-                        id="banner-sort"
-                        type="number"
-                        min={0}
-                        value={sortOrder}
-                        onChange={(e) => setSortOrder(e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
-                      />
-                    </div>
-                    <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isActive}
-                        onChange={(e) => setIsActive(e.target.checked)}
-                        className="h-4 w-4 accent-[#1F1F1F]"
-                      />
-                      <span>Tampilkan di Toko</span>
+                  <div>
+                    <label htmlFor="banner-cta-url" className="block text-xs font-medium text-[#403F3F] mb-1">
+                      Halaman Tujuan *
                     </label>
+                    <input
+                      id="banner-cta-url"
+                      required
+                      value={ctaUrl}
+                      onChange={(e) => {
+                        setCtaUrl(e.target.value);
+                        if (stepError) setStepError(null);
+                      }}
+                      placeholder="/katalog"
+                      className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                    />
                   </div>
                 </div>
-              </AdvancedSettingsAccordion>
-            </div>
-          </div>
 
-          <div className="sticky bottom-2 z-20 flex items-center justify-end gap-2.5 rounded-2xl border border-[#E1E1E1] bg-white/95 p-3.5 backdrop-blur shadow-sm lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
-            <Button type="button" variant="secondary" size="sm" onClick={closeEditor}>
-              Batal
-            </Button>
-            <Button type="submit" variant="primary" size="sm" className="flex-1 lg:flex-initial" loading={saving}>
-              {editingId ? 'Simpan Perubahan' : 'Simpan Banner'}
-            </Button>
+                {formSlot === 'category_tile' && (
+                  <div>
+                    <label htmlFor="banner-category-link" className="block text-xs font-medium text-[#403F3F] mb-1">
+                      Tautkan ke Kategori
+                    </label>
+                    <select
+                      id="banner-category-link"
+                      value={categorySlugMeta}
+                      onChange={(e) => {
+                        setCategorySlugMeta(e.target.value);
+                        setCtaUrl(`/katalog?kategori=${e.target.value}`);
+                      }}
+                      className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.slug}>
+                          {c.name}
+                        </option>
+                      ))}
+                      <option value="couple-ayah-anak">Couple Ayah &amp; Anak</option>
+                    </select>
+                  </div>
+                )}
+
+                <AdvancedSettingsAccordion>
+                  <div className="space-y-3 pt-1">
+                    <div>
+                      <label htmlFor="banner-eyebrow" className="block text-xs font-medium text-[#403F3F] mb-1">
+                        Label Kecil Atas (opsional)
+                      </label>
+                      <input
+                        id="banner-eyebrow"
+                        value={eyebrow}
+                        onChange={(e) => setEyebrow(e.target.value)}
+                        placeholder="Contoh: Koleksi Terbaru FAZCH…"
+                        className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="banner-starts" className="block text-xs font-medium text-[#403F3F] mb-1">
+                          Mulai Tayang
+                        </label>
+                        <input
+                          id="banner-starts"
+                          type="date"
+                          value={startsAt}
+                          onChange={(e) => setStartsAt(e.target.value)}
+                          className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="banner-ends" className="block text-xs font-medium text-[#403F3F] mb-1">
+                          Selesai Tayang
+                        </label>
+                        <input
+                          id="banner-ends"
+                          type="date"
+                          value={endsAt}
+                          onChange={(e) => setEndsAt(e.target.value)}
+                          className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 items-center">
+                      <div>
+                        <label htmlFor="banner-sort" className="block text-xs font-medium text-[#403F3F] mb-1">
+                          Urutan Tampil
+                        </label>
+                        <input
+                          id="banner-sort"
+                          type="number"
+                          min={0}
+                          value={sortOrder}
+                          onChange={(e) => setSortOrder(e.target.value)}
+                          className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-sm tabular-nums"
+                        />
+                      </div>
+                      <label className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F] pt-5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={isActive}
+                          onChange={(e) => setIsActive(e.target.checked)}
+                          className="h-4 w-4 accent-[#1F1F1F]"
+                        />
+                        <span>Tampilkan di Toko</span>
+                      </label>
+                    </div>
+                  </div>
+                </AdvancedSettingsAccordion>
+              </div>
+            </div>
+          )}
+
+          <div className="sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#E1E1E1] bg-white/95 p-3.5 backdrop-blur shadow-sm lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+            <div className="flex items-center gap-2">
+              {step > 0 ? (
+                <Button type="button" variant="secondary" size="sm" onClick={() => goToStep(step - 1)}>
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Kembali
+                </Button>
+              ) : (
+                <Button type="button" variant="secondary" size="sm" onClick={closeEditor}>
+                  Batal
+                </Button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+              {step > 0 && (
+                <Button type="button" variant="ghost" size="sm" onClick={closeEditor}>
+                  Batal
+                </Button>
+              )}
+              {step < 2 ? (
+                <Button key="banner-next-btn" type="button" variant="primary" size="sm" onClick={() => goToStep(step + 1)}>
+                  <span>{step === 0 ? 'Lanjut: Media & Crop' : 'Lanjut: Teks & Pratinjau'}</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              ) : (
+                <Button key="banner-submit-btn" type="submit" variant="primary" size="sm" loading={saving}>
+                  {editingId ? 'Simpan Perubahan' : 'Simpan Banner'}
+                </Button>
+              )}
+            </div>
           </div>
         </form>
       )}
@@ -999,8 +1155,14 @@ interface AdminBlogProps {
   onDeletePost: (id: string) => Promise<void>;
 }
 
+const BLOG_STEPS: EditorStepItem[] = [
+  { id: 'write', label: 'Judul & Isi Artikel' },
+  { id: 'publish', label: 'Sampul & Status Terbit' },
+];
+
 export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
   const [editorOpen, setEditorOpen] = useState(false);
+  const [step, setStep] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
@@ -1015,6 +1177,7 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
   const [metaDesc, setMetaDesc] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [stepError, setStepError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BlogPost | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -1034,6 +1197,8 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
 
   const resetForm = () => {
     setFormVersion((v) => v + 1);
+    setStep(0);
+    setStepError(null);
     setEditingId(null);
     setTitle('');
     setSlug('');
@@ -1056,6 +1221,8 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
 
   const startEdit = (post: BlogPost) => {
     setFormVersion((v) => v + 1);
+    setStep(0);
+    setStepError(null);
     setEditingId(post.id);
     setTitle(post.title);
     setSlug(post.slug);
@@ -1079,6 +1246,49 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
     });
   };
 
+  const validateBlogStep = (targetStep: number): boolean => {
+    if (targetStep === 0) {
+      if (title.trim().length < 5) {
+        setStepError('Judul artikel minimal 5 karakter.');
+        return false;
+      }
+      if (bodyMd.trim().length < 20) {
+        setStepError('Isi artikel minimal 20 karakter.');
+        return false;
+      }
+    }
+    if (targetStep === 1) {
+      if (category.trim().length < 2) {
+        setStepError('Topik atau kategori artikel minimal 2 karakter.');
+        return false;
+      }
+      if (excerpt.trim().length < 10) {
+        setStepError('Ringkasan singkat artikel minimal 10 karakter.');
+        return false;
+      }
+      if (!coverUrl.trim()) {
+        setStepError('Unggah atau pilih foto sampul artikel terlebih dahulu.');
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const goToStep = (nextStep: number) => {
+    if (nextStep === step) return;
+    if (nextStep < step) {
+      setStepError(null);
+      setShowPreview(false);
+      setStep(nextStep);
+      return;
+    }
+    if (nextStep === 1 && validateBlogStep(0)) {
+      setStepError(null);
+      setShowPreview(false);
+      setStep(1);
+    }
+  };
+
   const applyFormat = (prefix: string, suffix = '', placeholder = 'teks') => {
     const el = bodyRef.current;
     if (!el) {
@@ -1099,6 +1309,16 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (step !== 1) return;
+    setStepError(null);
+    if (!validateBlogStep(0)) {
+      setStep(0);
+      return;
+    }
+    if (!validateBlogStep(1)) {
+      setStep(1);
+      return;
+    }
     setSaving(true);
     try {
       const autoSlug = slug.trim() || slugifyIndonesian(title.trim());
@@ -1205,7 +1425,7 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
           )}
         </>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="max-w-3xl space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
@@ -1225,13 +1445,25 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
               onClick={() => setShowPreview((v) => !v)}
               className="min-h-11 text-xs font-semibold px-4 rounded-full border border-[#E1E1E1] bg-white hover:border-[#1F1F1F] cursor-pointer"
             >
-              {showPreview ? 'Kembali Menulis' : 'Lihat Pratinjau'}
+              {showPreview ? (step === 0 ? 'Kembali Menulis' : 'Tutup Pratinjau') : 'Lihat Pratinjau'}
             </button>
           </div>
 
-          {/* Ghost-style flow: 1) Judul & Isi dulu dengan toolbar & pratinjau -> 2) Sampul, Topik, Status (Draf/Terjadwal/Terbit) -> Pengaturan Lanjutan */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            <div className="xl:col-span-8 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          <AdminEditorStepper
+            steps={BLOG_STEPS}
+            currentStep={step}
+            onSelectStep={goToStep}
+            ariaLabel="Tahapan editor artikel blog"
+          />
+
+          {stepError && (
+            <p role="alert" className="p-3 rounded-xl bg-[#FDECEC] text-xs font-medium text-[#C62828]">
+              {stepError}
+            </p>
+          )}
+
+          {step === 0 ? (
+            <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
               <div>
                 <label htmlFor="blog-title" className="block text-xs font-medium text-[#403F3F] mb-1">
                   Judul Artikel *
@@ -1244,6 +1476,7 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
                     const val = e.target.value;
                     setTitle(val);
                     if (!editingId && !slugTouched) setSlug(slugifyIndonesian(val));
+                    if (stepError) setStepError(null);
                   }}
                   placeholder="Contoh: Panduan Memilih Bahan Koko yang Sejuk…"
                   className="w-full h-11 px-3.5 rounded-lg bg-[#EEEEEE] font-display text-base font-semibold text-[#1F1F1F]"
@@ -1251,8 +1484,11 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
               </div>
 
               {showPreview ? (
-                <div className="rounded-xl border border-[#E1E1E1] bg-[#FAFAFA] p-5 min-h-[280px]">
-                  <p className="text-xs font-semibold text-[#707070] mb-3">Pratinjau Artikel</p>
+                <div className="rounded-xl border border-[#E1E1E1] bg-[#FAFAFA] p-5 min-h-[280px] space-y-3">
+                  <p className="text-xs font-semibold text-[#707070]">Pratinjau Artikel</p>
+                  {title.trim() && (
+                    <h2 className="font-display text-xl font-semibold text-[#1F1F1F]">{title}</h2>
+                  )}
                   <SafeMarkdown content={bodyMd || '_Belum ada isi artikel._'} />
                 </div>
               ) : (
@@ -1316,136 +1552,199 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
                     required
                     rows={11}
                     value={bodyMd}
-                    onChange={(e) => setBodyMd(e.target.value)}
+                    onChange={(e) => {
+                      setBodyMd(e.target.value);
+                      if (stepError) setStepError(null);
+                    }}
                     placeholder="Tulis cerita atau panduan lengkap untuk pembaca FAZCH di sini…"
                     className="w-full p-3.5 rounded-xl bg-[#EEEEEE] text-sm text-[#1F1F1F] leading-relaxed"
                   />
                 </div>
               )}
-
-              <div>
-                <label htmlFor="blog-excerpt" className="block text-xs font-medium text-[#403F3F] mb-1">
-                  Ringkasan Singkat *
-                </label>
-                <input
-                  id="blog-excerpt"
-                  required
-                  value={excerpt}
-                  onChange={(e) => setExcerpt(e.target.value)}
-                  placeholder="1–2 kalimat pengantar yang tampil di daftar artikel…"
-                  className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
-                />
-              </div>
             </div>
+          ) : (
+            <div className="space-y-5">
+              {showPreview && (
+                <div className="rounded-2xl border border-[#E1E1E1] bg-[#FAFAFA] p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-[#707070]">Pratinjau Artikel</p>
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full border border-[#E1E1E1] bg-white text-[#1F1F1F]">
+                      {formatPostStatusLabel(status)} · {category || 'Artikel'}
+                    </span>
+                  </div>
+                  {coverUrl.trim() && (
+                    <div className="aspect-video w-full overflow-hidden rounded-xl bg-[#EAEAEA]">
+                      <SafeImage
+                        src={coverUrl}
+                        alt={title || 'Sampul artikel'}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  )}
+                  <h2 className="font-display text-xl font-semibold text-[#1F1F1F]">
+                    {title.trim() || 'Judul Artikel'}
+                  </h2>
+                  {excerpt.trim() && <p className="text-sm text-[#4B4B4B]">{excerpt}</p>}
+                  <SafeMarkdown content={bodyMd || '_Belum ada isi artikel._'} />
+                </div>
+              )}
 
-            <div className="xl:col-span-4 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3">
-                <div>
-                  <label htmlFor="blog-status" className="block text-xs font-medium text-[#403F3F] mb-1">
-                    Status Terbit
-                  </label>
-                  <select
-                    id="blog-status"
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as BlogPost['status'])}
-                    className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm font-medium text-[#1F1F1F]"
-                  >
-                    <option value="draft">Draf</option>
-                    <option value="scheduled">Terjadwal</option>
-                    <option value="published">Terbit</option>
-                  </select>
+              <div className="rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+                <AdminMediaUploader
+                  label="Foto Sampul Artikel"
+                  aspectRatio="16:9"
+                  allowAspectSwitch
+                  imageUrl={coverUrl}
+                  onChangeImageUrl={(val) => {
+                    setCoverUrl(val);
+                    if (stepError) setStepError(null);
+                  }}
+                  required
+                />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="blog-status" className="block text-xs font-medium text-[#403F3F] mb-1">
+                      Status Terbit
+                    </label>
+                    <select
+                      id="blog-status"
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as BlogPost['status'])}
+                      className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm font-medium text-[#1F1F1F]"
+                    >
+                      <option value="draft">Draf</option>
+                      <option value="scheduled">Terjadwal</option>
+                      <option value="published">Terbit</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="blog-published-at" className="block text-xs font-medium text-[#403F3F] mb-1">
+                      Waktu Terbit
+                    </label>
+                    <input
+                      id="blog-published-at"
+                      type="datetime-local"
+                      value={publishedAt}
+                      onChange={(e) => setPublishedAt(e.target.value)}
+                      className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-xs tabular-nums text-[#1F1F1F]"
+                    />
+                  </div>
                 </div>
 
                 <div>
-                  <label htmlFor="blog-published-at" className="block text-xs font-medium text-[#403F3F] mb-1">
-                    Waktu Terbit
+                  <label htmlFor="blog-category" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Topik / Kategori *
                   </label>
                   <input
-                    id="blog-published-at"
-                    type="datetime-local"
-                    value={publishedAt}
-                    onChange={(e) => setPublishedAt(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-xs tabular-nums text-[#1F1F1F]"
+                    id="blog-category"
+                    required
+                    value={category}
+                    onChange={(e) => {
+                      setCategory(e.target.value);
+                      if (stepError) setStepError(null);
+                    }}
+                    placeholder="Contoh: Panduan Bahan…"
+                    className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label htmlFor="blog-category" className="block text-xs font-medium text-[#403F3F] mb-1">
-                  Topik / Kategori *
-                </label>
-                <input
-                  id="blog-category"
-                  required
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  placeholder="Contoh: Panduan Bahan…"
-                  className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
-                />
-              </div>
-
-              <AdminMediaUploader
-                label="Foto Sampul Artikel"
-                aspectRatio="16:9"
-                allowAspectSwitch
-                imageUrl={coverUrl}
-                onChangeImageUrl={setCoverUrl}
-                required
-              />
-
-              <AdvancedSettingsAccordion>
-                <div className="space-y-3 pt-1">
-                  <div>
-                    <label htmlFor="blog-slug" className="block text-xs font-medium text-[#403F3F] mb-1">
-                      Tautan Artikel (otomatis dari judul)
-                    </label>
-                    <input
-                      id="blog-slug"
-                      value={slug}
-                      onChange={(e) => {
-                        setSlugTouched(true);
-                        setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
-                      }}
-                      placeholder="otomatis-dari-judul-artikel"
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="blog-meta-title" className="block text-xs font-medium text-[#403F3F] mb-1">
-                      Judul Pencarian Google (opsional)
-                    </label>
-                    <input
-                      id="blog-meta-title"
-                      value={metaTitle}
-                      onChange={(e) => setMetaTitle(e.target.value)}
-                      placeholder="Kosongkan untuk pakai judul artikel…"
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="blog-meta-desc" className="block text-xs font-medium text-[#403F3F] mb-1">
-                      Deskripsi Pencarian Google (opsional)
-                    </label>
-                    <input
-                      id="blog-meta-desc"
-                      value={metaDesc}
-                      onChange={(e) => setMetaDesc(e.target.value)}
-                      placeholder="Kosongkan untuk pakai ringkasan…"
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
-                    />
-                  </div>
+                <div>
+                  <label htmlFor="blog-excerpt" className="block text-xs font-medium text-[#403F3F] mb-1">
+                    Ringkasan Singkat *
+                  </label>
+                  <input
+                    id="blog-excerpt"
+                    required
+                    value={excerpt}
+                    onChange={(e) => {
+                      setExcerpt(e.target.value);
+                      if (stepError) setStepError(null);
+                    }}
+                    placeholder="1–2 kalimat pengantar yang tampil di daftar artikel…"
+                    className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-sm text-[#1F1F1F]"
+                  />
                 </div>
-              </AdvancedSettingsAccordion>
-            </div>
-          </div>
 
-          <div className="sticky bottom-2 z-20 flex items-center justify-end gap-2.5 rounded-2xl border border-[#E1E1E1] bg-white/95 p-3.5 backdrop-blur shadow-sm xl:static xl:border-0 xl:bg-transparent xl:p-0 xl:shadow-none xl:backdrop-blur-none">
-            <Button type="button" variant="secondary" size="sm" onClick={closeEditor}>
-              Batal
-            </Button>
-            <Button type="submit" variant="primary" size="sm" className="flex-1 xl:flex-initial" loading={saving}>
-              {editingId ? 'Simpan Perubahan' : 'Simpan Artikel'}
-            </Button>
+                <AdvancedSettingsAccordion>
+                  <div className="space-y-3 pt-1">
+                    <div>
+                      <label htmlFor="blog-slug" className="block text-xs font-medium text-[#403F3F] mb-1">
+                        Tautan Artikel (otomatis dari judul)
+                      </label>
+                      <input
+                        id="blog-slug"
+                        value={slug}
+                        onChange={(e) => {
+                          setSlugTouched(true);
+                          setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
+                        }}
+                        placeholder="otomatis-dari-judul-artikel"
+                        className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="blog-meta-title" className="block text-xs font-medium text-[#403F3F] mb-1">
+                        Judul Pencarian Google (opsional)
+                      </label>
+                      <input
+                        id="blog-meta-title"
+                        value={metaTitle}
+                        onChange={(e) => setMetaTitle(e.target.value)}
+                        placeholder="Kosongkan untuk pakai judul artikel…"
+                        className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="blog-meta-desc" className="block text-xs font-medium text-[#403F3F] mb-1">
+                        Deskripsi Pencarian Google (opsional)
+                      </label>
+                      <input
+                        id="blog-meta-desc"
+                        value={metaDesc}
+                        onChange={(e) => setMetaDesc(e.target.value)}
+                        placeholder="Kosongkan untuk pakai ringkasan…"
+                        className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs text-[#1F1F1F]"
+                      />
+                    </div>
+                  </div>
+                </AdvancedSettingsAccordion>
+              </div>
+            </div>
+          )}
+
+          <div className="sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#E1E1E1] bg-white/95 p-3.5 backdrop-blur shadow-sm lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+            <div className="flex items-center gap-2">
+              {step > 0 ? (
+                <Button type="button" variant="secondary" size="sm" onClick={() => goToStep(0)}>
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Kembali
+                </Button>
+              ) : (
+                <Button type="button" variant="secondary" size="sm" onClick={closeEditor}>
+                  Batal
+                </Button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+              {step > 0 && (
+                <Button type="button" variant="ghost" size="sm" onClick={closeEditor}>
+                  Batal
+                </Button>
+              )}
+              {step === 0 ? (
+                <Button key="blog-next-btn" type="button" variant="primary" size="sm" onClick={() => goToStep(1)}>
+                  <span>Lanjut: Sampul &amp; Terbit</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              ) : (
+                <Button key="blog-submit-btn" type="submit" variant="primary" size="sm" loading={saving}>
+                  {editingId ? 'Simpan Perubahan' : 'Simpan Artikel'}
+                </Button>
+              )}
+            </div>
           </div>
         </form>
       )}

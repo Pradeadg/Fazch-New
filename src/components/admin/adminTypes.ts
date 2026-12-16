@@ -28,6 +28,25 @@ export type AdminView =
   | 'blog'
   | 'settings';
 
+export type SettingsSubTab = 'store' | 'editorial' | 'faq' | 'users';
+
+export interface AdminSubNavItem {
+  id: string;
+  label: string;
+  badge?: number;
+  active: boolean;
+  buttonId?: string;
+  onSelect: (options?: { moveFocus?: boolean }) => void;
+}
+
+export interface AdminSubNavConfig {
+  title: string;
+  subtitle?: string;
+  asideAriaLabel: string;
+  tablistAriaLabel: string;
+  items: AdminSubNavItem[];
+}
+
 export interface AdminOverviewData {
   categories: Category[];
   products: Product[];
