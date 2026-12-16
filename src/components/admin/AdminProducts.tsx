@@ -4,6 +4,7 @@ import { formatRupiah } from '../../utils/format';
 import type { Category, Product } from '../../types/fazch';
 import { Button, ConfirmDialog, SafeImage } from '../ui/Primitives';
 import { AdminProductEditor, type ProductSavePayload } from './AdminProductEditor';
+import { AdminViewToggle, type AdminViewMode } from './AdminViewToggle';
 
 interface AdminProductsProps {
   products: Product[];
@@ -38,6 +39,7 @@ export function AdminProducts({
   const [query, setQuery] = useState('');
   const [catFilter, setCatFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'draft' | 'low'>('all');
+  const [viewMode, setViewMode] = useState<AdminViewMode>('list');
   const [stockDrafts, setStockDrafts] = useState<Record<string, number>>({});
   const [savingStockProductId, setSavingStockProductId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
@@ -134,7 +136,7 @@ export function AdminProducts({
             id="admin-products-status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-            className="h-10 px-3.5 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F]"
+            className="h-11 px-3.5 rounded-full border border-[#E1E1E1] bg-white text-xs font-medium text-[#1F1F1F]"
           >
             <option value="all">Semua Status</option>
             <option value="active">Aktif</option>
@@ -142,16 +144,102 @@ export function AdminProducts({
             <option value="low">Stok Menipis (≤ 3)</option>
           </select>
         </div>
+
+        <div className="sm:ml-auto">
+          <AdminViewToggle value={viewMode} onChange={setViewMode} label="Tampilan daftar atau kartu produk" />
+        </div>
       </div>
 
-      {/* Products List */}
-      <div className="space-y-3">
-        {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-[#E1E1E1] bg-white p-10 text-center text-sm text-[#707070]">
-            Tidak ada produk yang sesuai filter.
-          </div>
-        ) : (
-          filtered.map((p) => {
+      {/* Products List or Card Grid */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-[#E1E1E1] bg-white p-10 text-center text-sm text-[#707070]">
+          Tidak ada produk yang sesuai filter.
+        </div>
+      ) : viewMode === 'card' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+          {filtered.map((p) => {
+            const totalStock = p.variants.reduce(
+              (sum, v) => sum + Math.max(0, v.stock - v.reserved),
+              0
+            );
+            const hasLow = p.variants.some((v) => Math.max(0, v.stock - v.reserved) <= 3);
+            const categoryName = categoryNameMap.get(p.categorySlug) ?? p.categorySlug;
+
+            return (
+              <article
+                key={p.id}
+                className="flex flex-col rounded-2xl border border-[#E1E1E1] bg-white p-3.5 transition-shadow hover:fazch-media-shadow"
+              >
+                <div className="relative aspect-[5/7] w-full overflow-hidden rounded-xl bg-[#F5F5F5] mb-3.5">
+                  <SafeImage
+                    src={p.images[0]?.url}
+                    alt={p.name}
+                    className={`h-full w-full object-cover object-top ${p.isActive ? '' : 'opacity-65 grayscale'}`}
+                  />
+                  <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
+                    <span
+                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
+                        p.isActive
+                          ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
+                          : 'bg-white text-[#707070] border-[#E1E1E1]'
+                      }`}
+                    >
+                      {p.isActive ? 'Aktif' : 'Draf'}
+                    </span>
+                    {hasLow && (
+                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FFF7E6] text-[#B26A00] border border-[#F3D8A8]">
+                        Stok Menipis
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(p)}
+                    aria-label={`Hapus ${p.name}`}
+                    className="absolute top-2 right-2 h-11 w-11 rounded-full border border-[#E1E1E1] bg-white/95 text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="flex flex-1 flex-col space-y-1.5 px-0.5">
+                  <p className="text-xs text-[#707070] truncate">
+                    {p.collectionLabel} · {categoryName}
+                  </p>
+                  <h2 className="font-display text-base font-semibold text-[#1F1F1F] leading-snug line-clamp-2">
+                    {p.name}
+                  </h2>
+                  <div className="flex flex-wrap items-baseline gap-2 pt-0.5">
+                    <span className="text-sm font-semibold text-[#1F1F1F] tabular-nums">
+                      {formatRupiah(p.basePrice)}
+                    </span>
+                    {p.comparePrice && p.comparePrice > p.basePrice && (
+                      <span className="text-xs text-[#707070] line-through tabular-nums">
+                        {formatRupiah(p.comparePrice)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#4B4B4B] tabular-nums">
+                    Total stok: <strong className="text-[#1F1F1F]">{totalStock}</strong> · Terjual: {p.soldCount}
+                  </p>
+                </div>
+
+                <div className="mt-3 pt-3 border-t border-[#EEEEEE] flex flex-wrap items-center gap-2">
+                  <Button variant="secondary" size="sm" className="flex-1" onClick={() => onOpenEdit(p)}>
+                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ubah
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => void onToggleActive(p)}>
+                    {p.isActive ? 'Draf' : 'Tampilkan'}
+                  </Button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((p) => {
             const totalStock = p.variants.reduce(
               (sum, v) => sum + Math.max(0, v.stock - v.reserved),
               0
@@ -289,9 +377,9 @@ export function AdminProducts({
                 </div>
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
 
       {editorOpen && (
         <AdminProductEditor

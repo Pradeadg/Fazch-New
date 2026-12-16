@@ -23,6 +23,59 @@ var REVIEW_SORTS = {
   highest: "Rating tertinggi",
   lowest: "Rating rendah"
 };
+var TOPIC_RULES = [
+  {
+    topic: "Kualitas barang",
+    patterns: [
+      /\b(bahan|bahannya|kain|kainnya|katun|linen|toyobo|madinah|serat|adem|sejuk|dingin|nyaman|lembut|halus|tebal|tipis|panas|gerah|kasar|kaku|nerawang|menerawang|jahitan|jahitannya|jahit|benang|obras|luntur|susut|mengecil|kusut|awet|kualitas|kualitasnya|murahan|premium|kancing|kancingnya|kerah|resleting|saku|kantong)\b/,
+      /\bjahitan(?:nya)?\s+(?:rapi|rapih|kuat|bagus|jelek|kurang|lepas|berantakan)\b/,
+      /\b(?:enak|nyaman|panas|gerah|gatal)\s+(?:dipakai|dipakainya|dipake|dipakenya|dikenakan)\b/,
+      /\b(?:tidak|tak|gak|ga|nggak|kurang)\s+(?:adem|nyaman|lembut|halus|tebal|awet)\b/,
+      /\b(?:baju|bajunya|kemeja|koko|kurta|celana|peci)\w*\s+(?:sobek|robek|cacat|bolong)\b/
+    ]
+  },
+  {
+    topic: "Pelayanan penjual",
+    patterns: [
+      /\b(penjual|penjualnya|seller|sellernya|admin|adminnya|cs|pelayanan|pelayanannya|layanan|layanannya|respon|respons|responnya|responsif|fast\s*respon|slow\s*respon|balas|membalas|balasannya|chat|dichat|komunikatif|ramah|sopan|judes|ketus|cuek|cepat\s+tanggap|tanggap|membantu|dibantu|amanah|penukaran|tukar\s+ukuran|retur)\b/,
+      /\b(?:tidak|tak|gak|ga|nggak|kurang)\s+(?:ramah|sopan|responsif|membantu|tanggap)\b/
+    ]
+  },
+  {
+    topic: "Kemasan barang",
+    patterns: [
+      /\b(kemasan|kemasannya|kemas|dikemas|pengemasan|packaging|packing|packingnya|dipacking|kardus|kardusnya|dus|dusnya|box|kotak|plastik|polymailer|bubble\s*wrap|bubblewrap|bungkus|bungkusnya|dibungkus|pembungkus|terbungkus|segel|disegel|penyok|penyek|hangtag)\b/,
+      /\b(?:paket|bungkus|kemasan|plastik|kardus|dus|box)\w*\s+(?:rapi|rapih|aman|tebal|bagus|penyok|sobek|robek|rusak|basah|terbuka|berantakan)\b/
+    ]
+  },
+  {
+    topic: "Sesuai deskripsi",
+    patterns: [
+      /\b(sesuai\s+(?:deskripsi|gambar|foto|iklan|katalog|pesanan|order|orderan|ekspektasi|harapan|ukuran|warna|model)|real\s*pict?|persis\s+(?:foto|gambar)|mirip\s+(?:foto|gambar)|sama\s+(?:seperti|dengan)\s+(?:foto|gambar|deskripsi)|deskripsi|ekspektasi|panduan\s+ukuran|size\s*chart)\b/,
+      /\b(?:(?:tidak|tak|gak|ga|nggak|kurang)\s+sesuai|beda\s+(?:sama|dengan)\s+(?:foto|gambar|deskripsi|warna|ukuran)|warna\s+beda|ukuran\s+beda|salah\s+(?:kirim|ukuran|size|warna|barang)|keliru|kebesaran|kekecilan|kesempitan|kependekan|kepanjangan)\b/,
+      /\b(?:ukuran|ukurannya|size|sizenya|warna|warnanya|model|modelnya)\s+(?:pas|sesuai|cocok|tepat|beda|salah|melenceng)\b/,
+      /\bpas\s+(?:di\s+badan|dibadan|ukurannya|sizenya)\b/
+    ]
+  },
+  {
+    topic: "Pengiriman",
+    patterns: [
+      /\b(pengiriman|pengirimannya|kirim|dikirim|dikirimnya|pengantaran|diantar|kurir|kurirnya|ekspedisi|ekspedisinya|jne|jnt|sicepat|anteraja|pos\s+indonesia|ninja|gosend|grab|ongkir|ongkos\s+kirim|resi|fast\s+delivery|on\s*time|tepat\s+waktu)\b/,
+      /\b(?:paket|barang|pesanan|orderan)\w*\s+(?:cepat\s+sampai|sampai\s+cepat|cepat\s+datang|cepat\s+nyampe|lama\s+sampai|lambat|telat|terlambat|molor|tertahan|nyasar|hilang|aman\s+sampai)\b/,
+      /\b(?:sampai|sampainya|nyampe|nyampenya|datang|datangnya)\s+(?:cepat|cepet|kilat|lama|lambat|telat|terlambat|tepat\s+waktu)\b/,
+      /\b(?:cepat|cepet)\s+(?:sampai|nyampe|dikirim|pengirimannya|datang)\b/,
+      /\b(?:pengiriman|ekspedisi|kurir)\w*\s+(?:cepat|cepet|kilat|lama|lambat|telat|terlambat|molor|ramah|buruk)\b/
+    ]
+  }
+];
+function classifyReviewTopics(body) {
+  const lower = body.toLowerCase();
+  const normalized = lower.replace(/j\s*&\s*t/g, " jnt ").replace(/[^\p{L}\p{N}\s]+/gu, " ").replace(/\s+/g, " ").trim();
+  if (!normalized) return [];
+  return TOPIC_RULES.filter(({ patterns }) => patterns.some((pattern) => pattern.test(normalized))).map(
+    ({ topic }) => topic
+  );
+}
 function validPublicRating(review) {
   return (review.status === void 0 || review.status === "published") && Number.isInteger(review.rating) && review.rating >= 1 && review.rating <= 5;
 }
@@ -191,6 +244,40 @@ function mergeLocalAndServerCart(localItems, serverItems) {
 }
 function mergeLocalAndServerWishlist(localIds, serverIds) {
   return Array.from(/* @__PURE__ */ new Set([...serverIds, ...localIds]));
+}
+var EMBED_MAP_HOSTS = /* @__PURE__ */ new Set([
+  "google.com",
+  "www.google.com",
+  "maps.google.com",
+  "maps.google.co.id",
+  "www.google.co.id"
+]);
+var SHORT_MAP_HOSTS = /* @__PURE__ */ new Set(["maps.app.goo.gl", "goo.gl"]);
+function parseGoogleMapsUrl(raw) {
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (EMBED_MAP_HOSTS.has(host)) {
+      if (host === "google.com" || host === "www.google.com" || host === "www.google.co.id") {
+        if (!parsed.pathname.startsWith("/maps")) return null;
+      }
+      return { url: parsed, kind: "full" };
+    }
+    if (SHORT_MAP_HOSTS.has(host)) {
+      if (host === "goo.gl" && !parsed.pathname.startsWith("/maps")) return null;
+      if (host === "maps.app.goo.gl" && (!parsed.pathname || parsed.pathname === "/")) return null;
+      return { url: parsed, kind: "short" };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+function isValidContactMapUrl(value) {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  return parseGoogleMapsUrl(trimmed) !== null;
 }
 
 // src/utils/adminMetrics.ts
@@ -558,7 +645,8 @@ var photoSchema = z.object({
 var reviewCreateSchema = z.object({
   preview: z.uuid(),
   rating: z.number().int().min(1).max(5),
-  topics: z.array(z.enum(REVIEW_TOPICS)).max(REVIEW_TOPICS.length).default([]).refine((topics) => new Set(topics).size === topics.length),
+  // Client-supplied topics are accepted only to be ignored; server derives canonical topics from body (R28.1).
+  topics: z.unknown().optional(),
   body: z.string().max(2e3).default("").transform((value) => value.replace(/[\0<>]/g, "").trim()).refine((value) => !value.length || value.length >= 5 && value.length <= 1e3),
   photos: z.array(photoSchema).max(REVIEW_PHOTO_LIMIT).default([])
 }).strict();
@@ -2493,7 +2581,7 @@ function publicReviews(state, product, voter) {
       body: review.body,
       variantLabel: proof?.variantLabel ?? "",
       createdAt: review.createdAt,
-      topics: stored ? review.topics ?? [] : [],
+      topics: stored && Array.isArray(review.topics) ? review.topics.filter((topic) => REVIEW_TOPICS.includes(topic)) : [],
       photos: (stored?.photos ?? []).filter((photo) => photo.status === "approved").map((photo) => ({ id: photo.id, url: photoUrl(photo.id) })),
       helpful: stored?.voters.length ?? 0,
       helped: Boolean(voter && stored?.voters.includes(voter))
@@ -3053,7 +3141,7 @@ function storefrontDestination(raw) {
   if (url.pathname === "/akun" && !["profile", "orders", "wishlist", "addresses", "password"].includes(params.get("tab") ?? "")) {
     params.delete("tab");
   }
-  const hash = (detail || url.pathname === "/tentang") && /^#[\w-]{1,80}$/.test(url.hash) ? url.hash : "";
+  const hash = (detail || url.pathname === "/tentang" || url.pathname === "/" || url.pathname === "/katalog") && /^#[\w-]{1,80}$/.test(url.hash) ? url.hash : "";
   return `${url.pathname}${params.size ? `?${params}` : ""}${hash}`;
 }
 
@@ -3516,6 +3604,7 @@ function installAuthRoutes(app) {
       password: z2.string().min(1).max(72),
       remember: z2.boolean().optional(),
       destination: z2.string().max(1600).optional(),
+      pendingWishlistProductId: z2.string().max(160).optional(),
       localWishlist: z2.array(z2.string().max(160)).max(500).optional(),
       localCart: z2.array(z2.object({ variantId: z2.string().max(160), qty: z2.number().int().min(1).max(20) })).max(500).optional()
     }).safeParse(req.body);
@@ -3548,7 +3637,13 @@ function installAuthRoutes(app) {
       if (isAdmin && old?.session.userId === user.id) session.recoveryKey = old.key;
       if (!isAdmin) {
         mergeReviewVotes(currentState, guestReviewVoter(req, configuredOrigin()), user.id);
-        if (input.localWishlist) user.wishlistProductIds = mergeLocalAndServerWishlist(input.localWishlist, user.wishlistProductIds);
+        const validPending = input.pendingWishlistProductId && currentState.products.some((p) => p.id === input.pendingWishlistProductId && p.isActive) ? [input.pendingWishlistProductId] : [];
+        const validLocal = (input.localWishlist ?? []).filter(
+          (id) => currentState.products.some((p) => p.id === id && p.isActive)
+        );
+        if (validLocal.length || validPending.length) {
+          user.wishlistProductIds = mergeLocalAndServerWishlist([...validLocal, ...validPending], user.wishlistProductIds);
+        }
         if (input.localCart) user.cartItems = mergeLocalAndServerCart(input.localCart, user.cartItems);
       }
       issueSession(auth, res, session, session.recoveryKey ? void 0 : oldKey);
@@ -4149,7 +4244,8 @@ function installReviewRoutes(app) {
     if (!parsed.success) return void res.status(400).json({ message: "Pilih 1\u20135 bintang, isi teks 5\u20131.000 karakter jika perlu, dan gunakan maksimal 3 foto berukuran 5 MB." });
     const user = customer(req);
     const voter = user ? accountVoter(user.id) : guestReviewVoter(req, configuredOrigin());
-    const { preview: token, rating, body, topics } = parsed.data;
+    const { preview: token, rating, body } = parsed.data;
+    const topics = classifyReviewTopics(body);
     const preview = previews.get(token);
     const validPreview = () => preview && previews.get(token) === preview && preview.expires > Date.now() && preview.productId === product.id && preview.voter === voter && (!user || customer(req)?.fullName === preview.name);
     const expired = () => res.status(409).json({ code: "REVIEW_PREVIEW_EXPIRED", message: "Nama pratinjau perlu diperbarui. Tinjau nama dan kirim ulang." });
@@ -6061,7 +6157,7 @@ async function createApp(options = {}) {
       contactEmail: z5.string().trim().email().optional(),
       contactAddress: z5.string().trim().max(300).optional(),
       contactHours: z5.string().trim().max(120).optional(),
-      contactMapUrl: z5.string().trim().max(400).optional(),
+      contactMapUrl: z5.string().trim().max(400).refine(isValidContactMapUrl, "Tautan Google Maps harus memakai https:// dari domain Google Maps yang valid").optional(),
       shippingProviderMode: z5.enum(["mock", "biteship", "rajaongkir"]).optional()
     });
     const parsed = schema.safeParse(req.body);

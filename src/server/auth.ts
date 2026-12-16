@@ -294,6 +294,7 @@ export function installAuthRoutes(app: Express): void {
       password: z.string().min(1).max(72),
       remember: z.boolean().optional(),
       destination: z.string().max(1600).optional(),
+      pendingWishlistProductId: z.string().max(160).optional(),
       localWishlist: z.array(z.string().max(160)).max(500).optional(),
       localCart: z.array(z.object({ variantId: z.string().max(160), qty: z.number().int().min(1).max(20) })).max(500).optional(),
     }).safeParse(req.body);
@@ -324,7 +325,16 @@ export function installAuthRoutes(app: Express): void {
       if (isAdmin && old?.session.userId === user.id) session.recoveryKey = old.key;
       if (!isAdmin) {
         mergeReviewVotes(currentState, guestReviewVoter(req, configuredOrigin()), user.id);
-        if (input.localWishlist) user.wishlistProductIds = mergeLocalAndServerWishlist(input.localWishlist, user.wishlistProductIds);
+        const validPending = input.pendingWishlistProductId
+          && currentState.products.some((p) => p.id === input.pendingWishlistProductId && p.isActive)
+          ? [input.pendingWishlistProductId]
+          : [];
+        const validLocal = (input.localWishlist ?? []).filter((id) =>
+          currentState.products.some((p) => p.id === id && p.isActive)
+        );
+        if (validLocal.length || validPending.length) {
+          user.wishlistProductIds = mergeLocalAndServerWishlist([...validLocal, ...validPending], user.wishlistProductIds);
+        }
         if (input.localCart) user.cartItems = mergeLocalAndServerCart(input.localCart, user.cartItems);
       }
       issueSession(auth, res, session, session.recoveryKey ? undefined : oldKey);

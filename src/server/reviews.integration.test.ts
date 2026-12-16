@@ -109,19 +109,28 @@ test('T24 API migrates legacy data and verifies identity, ownership, media lifec
   assert.equal((await postGuest({ rating: 5, authorName: 'Nama palsu', verified: true })).status, 400);
   assert.equal((await postGuest({ rating: 5, photos: [photo, photo, photo, photo] })).status, 400);
   assert.equal((await postGuest({ rating: 5, photos: [{ data: 'aW52YWxpZA==' }] })).status, 400);
-  const submitted = await postGuest({ rating: 5, body: 'Valid <teks> saja', photos: [photo, photo], topics: [...REVIEW_TOPICS] });
+  const submitted = await postGuest({
+    rating: 5,
+    body: 'Bahan adem dan <kurir> cepat sampai!',
+    photos: [photo, photo],
+    topics: ['Kemasan barang'],
+  });
   assert.equal(submitted.status, 201);
   assert.deepEqual(await submitted.json(), { photoPending: true });
-  assert.equal((await request(reviewPath, 'POST', { preview: another.token, rating: 1 }, guest.cookie)).status, 201);
+  assert.equal((await request(reviewPath, 'POST', { preview: another.token, rating: 1, body: 'Oke saja ya' }, guest.cookie)).status, 201);
   const pendingReviews = await read('?sort=newest');
   const guestReview = pendingReviews.reviews.find((review: Review) => review.authorName === guest.name);
-  assert.equal(guestReview.body, 'Valid teks saja');
+  assert.equal(guestReview.body, 'Bahan adem dan kurir cepat sampai!');
   assert.equal(guestReview.verified, false);
   assert.deepEqual(guestReview.photos, []);
   assert.deepEqual(pendingReviews.gallery, []);
-  for (const topic of REVIEW_TOPICS) {
-    assert.equal((await read(`?stars=4,5&topics=${encodeURIComponent(topic)}`)).total, 1);
-  }
+  assert.deepEqual(guestReview.topics, ['Kualitas barang', 'Pengiriman']);
+  assert.equal((await read(`?stars=4,5&topics=${encodeURIComponent('Kualitas barang')}`)).total, 1);
+  assert.equal((await read(`?stars=4,5&topics=${encodeURIComponent('Pengiriman')}`)).total, 1);
+  assert.equal((await read(`?stars=4,5&topics=${encodeURIComponent('Kemasan barang')}`)).total, 0);
+  const uncertainReview = pendingReviews.reviews.find((review: Review) => review.body === 'Oke saja ya');
+  assert.deepEqual(uncertainReview?.topics, []);
+  assert.ok((await read('')).reviews.some((review: Review) => review.id === uncertainReview?.id));
   const [firstPhoto, secondPhoto] = state.reviewData![guestReview.id].photos;
   const publicUrl = '/api/review-media/' + firstPhoto.id;
   const adminUrl = '/api/admin/review-photos/' + firstPhoto.id;

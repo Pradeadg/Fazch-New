@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
+import { resolveContactMapEmbed } from '../utils/format';
 import { TrustBand } from '../components/layout/TrustBand';
 import { Accordion, Button, ConfirmDialog, SafeImage } from '../components/ui/Primitives';
 
@@ -256,16 +257,19 @@ const CONTACT_TOPICS = [
 ];
 
 export function ContactPage() {
-  const { settings, showToast } = useStore();
+  const { settings, showToast, offline } = useStore();
   const [senderName, setSenderName] = useState('');
   const [topic, setTopic] = useState(CONTACT_TOPICS[0]);
   const [message, setMessage] = useState('');
   const [formErrors, setFormErrors] = useState<{ name?: string; message?: string }>({});
   const [lastWaUrl, setLastWaUrl] = useState<string | null>(null);
+  const [mapLoadFailed, setMapLoadFailed] = useState(false);
 
-  const mapHref =
-    settings.contactMapUrl ||
-    `https://maps.google.com/?q=${encodeURIComponent(settings.contactAddress || 'Bandung')}`;
+  const mapInfo = resolveContactMapEmbed(settings.contactMapUrl, settings.contactAddress);
+
+  useEffect(() => {
+    setMapLoadFailed(false);
+  }, [mapInfo.embedUrl]);
 
   const handleQuickWhatsappSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -352,22 +356,53 @@ export function ContactPage() {
               </div>
             </dl>
 
-            <div className="rounded-2xl bg-[#F5F5F5] p-5 flex flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="font-display text-base font-semibold text-[#1F1F1F]">
-                  FAZCH Studio Bandung
-                </p>
-                <p className="text-xs text-[#707070] mt-0.5">Bandung Wetan · Jawa Barat</p>
+            <div className="rounded-2xl border border-[#E1E1E1] bg-[#F5F5F5] overflow-hidden">
+              {mapInfo.embedUrl && !offline && !mapLoadFailed ? (
+                <div className="relative aspect-[16/10] w-full bg-[#EFEFF0] border-b border-[#E1E1E1]">
+                  <iframe
+                    src={mapInfo.embedUrl}
+                    title={`Peta lokasi ${settings.storeName || 'FAZCH'} Studio`}
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    onError={() => setMapLoadFailed(true)}
+                    className="h-full w-full border-0"
+                  />
+                </div>
+              ) : (
+                <div className="border-b border-[#E1E1E1] bg-[#FAFAFA] px-5 py-5 space-y-1.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#1F1F1F]">
+                    <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {offline ? 'Peta tidak tersedia saat offline' : 'Pratinjau peta belum tersedia'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#4B4B4B] leading-relaxed [overflow-wrap:anywhere]">
+                    {settings.contactAddress || 'Alamat studio belum dikonfigurasi.'}
+                  </p>
+                </div>
+              )}
+
+              <div className="p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <p className="font-display text-base font-semibold text-[#1F1F1F] truncate">
+                    {settings.storeName ? `${settings.storeName} Studio` : 'FAZCH Studio'}
+                  </p>
+                  <p className="text-xs text-[#707070] mt-0.5 leading-relaxed [overflow-wrap:anywhere]">
+                    {settings.contactAddress || 'Alamat studio belum dikonfigurasi'}
+                  </p>
+                </div>
+                {mapInfo.openUrl && (
+                  <a
+                    href={mapInfo.openUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-h-[44px] px-5 rounded-full bg-white border border-[#E1E1E1] hover:border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] inline-flex items-center gap-2 transition-colors shrink-0"
+                  >
+                    <span>Buka Google Maps</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                )}
               </div>
-              <a
-                href={mapHref}
-                target="_blank"
-                rel="noreferrer"
-                className="min-h-[44px] px-5 rounded-full bg-white border border-[#E1E1E1] hover:border-[#1F1F1F] text-xs font-semibold text-[#1F1F1F] inline-flex items-center gap-2 transition-colors"
-              >
-                <span>Buka Google Maps</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
             </div>
           </div>
 
@@ -513,10 +548,10 @@ export function PrivacyPage() {
 
         <section className="space-y-2">
           <h2 className="font-display text-xl font-semibold text-[#1F1F1F]">
-            2. Penyimpanan Data Lokal di Perangkat (localStorage)
+            2. Penyimpanan Data Lokal di Perangkat &amp; Wishlist Akun
           </h2>
           <p>
-            Untuk kenyamanan belanja tanpa wajib membuat akun, FAZCH menyimpan keranjang belanja, wishlist, daftar produk terakhir dilihat, serta draf alamat kamu di penyimpanan lokal browser (<code>fazch:v1:*</code>). Kami tidak pernah menyimpan data pembayaran (nomor kartu, PIN, atau kredensial bank) di perangkat kamu.
+            Untuk kenyamanan belanja tanpa wajib membuat akun, FAZCH menyimpan keranjang belanja, daftar produk terakhir dilihat, serta draf alamat kamu di penyimpanan lokal browser (<code>fazch:v1:*</code>). Daftar wishlist baru disimpan pada akun setelah kamu Masuk; apabila perangkat masih menyimpan data wishlist lokal lama, sistem menggabungkannya secara aman saat kamu masuk atau menghapusnya saat kamu membersihkan data perangkat. Kami tidak pernah menyimpan data pembayaran (nomor kartu, PIN, atau kredensial bank) di perangkat kamu.
           </p>
         </section>
 

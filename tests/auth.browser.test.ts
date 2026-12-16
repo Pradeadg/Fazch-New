@@ -373,10 +373,7 @@ test('T-INT filtered catalog, quick view, login, sandbox checkout, review and ow
     await quick.getByRole('button', { name: 'Tutup', exact: true }).click();
     const heart = buyer.getByRole('article').filter({ has: trigger }).locator('button[data-wishlist-toggle]');
     await heart.click();
-    assert.deepEqual(await heart.evaluate((element) => {
-      const style = getComputedStyle(element.querySelector('svg')!);
-      return [style.fill, style.animationName, element.getAttribute('aria-pressed')];
-    }), ['rgb(198, 40, 40)', 'none', 'true']);
+    await buyer.waitForURL((url) => url.pathname === '/masuk' && url.searchParams.get('wishlist') === 'prod-arkan');
 
     await buyer.goto(base + '/checkout');
     await buyer.locator('#checkout-name').fill('Pembeli Integrasi');
@@ -410,7 +407,7 @@ test('T-INT filtered catalog, quick view, login, sandbox checkout, review and ow
     await form.getByRole('alert').getByText('Pilih satu nilai bintang.').waitFor();
     await buyer.keyboard.press('ArrowLeft');
     assert.equal(await form.getByRole('radio', { name: '5 bintang' }).isChecked(), true);
-    await form.getByRole('checkbox', { name: 'Sesuai deskripsi' }).check();
+    assert.equal(await form.getByRole('checkbox').count(), 0);
     await form.getByLabel('Tulis pengalaman kamu (opsional)').fill('Kain demo sesuai deskripsi.');
     const { default: sharp } = await import('sharp');
     const photo = await sharp({ create: { width: 16, height: 24, channels: 3, background: 'brown' } }).png().toBuffer();
@@ -456,6 +453,14 @@ test('T-INT filtered catalog, quick view, login, sandbox checkout, review and ow
     await buyer.getByRole('dialog', { name: 'Galeri foto' }).getByText(/Foto 1 dari 1/).waitFor();
     await buyer.keyboard.press('Escape');
     assert.equal(await buyerPhoto.evaluate((element) => element === document.activeElement), true);
+    const pdpWishlist = buyer.getByRole('button', { name: /Simpan.*Arkan.*wishlist/ }).first();
+    const wishlistSynced = buyer.waitForResponse((response) => response.url().endsWith('/api/auth/sync') && response.ok());
+    await pdpWishlist.click();
+    await wishlistSynced;
+    assert.deepEqual(await buyer.getByRole('button', { name: /Hapus.*Arkan.*wishlist/ }).first().evaluate((element) => {
+      const style = getComputedStyle(element.querySelector('svg')!);
+      return [style.fill, style.animationName, element.getAttribute('aria-pressed')];
+    }), ['rgb(198, 40, 40)', 'none', 'true']);
     await buyer.goto(base + '/wishlist');
     await buyer.getByRole('button', { name: /Lihat cepat.*Arkan/ }).waitFor();
     const synced = buyer.waitForResponse((response) => response.url().endsWith('/api/auth/sync') && response.ok());

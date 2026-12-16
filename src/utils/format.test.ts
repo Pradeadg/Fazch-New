@@ -16,7 +16,10 @@ import {
   calculateBundleDiscounts,
   filterProductsByOccasion,
   resolveAnnouncementText,
+  isValidContactMapUrl,
+  resolveContactMapEmbed,
 } from './format.js';
+import { classifyReviewTopics } from './reviews.js';
 import { hydrateDatabaseState } from '../server/store.js';
 import {
   detectMediaExtension,
@@ -435,16 +438,67 @@ test('hydrateDatabaseState preserves backward compatibility for legacy banners a
   assert.equal(hVideoLook?.videoUrl, '/uploads/fazch-look.webm');
 });
 
-test('reviewCreateSchema requires one valid rating and accepts optional text, topics and photos', () => {
+test('reviewCreateSchema requires one valid rating and accepts optional text and photos', () => {
   const preview = 'f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1f1';
   for (const rating of [1, 5]) assert.ok(reviewCreateSchema.safeParse({ preview, rating }).success);
   for (const rating of [0, 6, 3.5, [1, 5], undefined]) {
     assert.equal(reviewCreateSchema.safeParse({ preview, rating }).success, false);
   }
-  const valid = { preview, rating: 5, body: 'Bahannya adem sekali.', topics: ['Kualitas barang'] };
+  const valid = { preview, rating: 5, body: 'Bahannya adem sekali.' };
   assert.ok(reviewCreateSchema.safeParse(valid).success);
+  assert.ok(reviewCreateSchema.safeParse({ ...valid, topics: ['Kualitas barang'] }).success);
   assert.equal(reviewCreateSchema.safeParse({ ...valid, authorName: 'Nama palsu' }).success, false);
   assert.equal(reviewCreateSchema.safeParse({ ...valid, variantLabel: 'Palsu' }).success, false);
   assert.equal(reviewCreateSchema.safeParse({ ...valid, body: '<>Ok' }).success, false);
-  assert.equal(reviewCreateSchema.safeParse({ ...valid, topics: ['Pengiriman', 'Pengiriman'] }).success, false);
+});
+
+test('classifyReviewTopics maps Indonesian positive and negative context locally (R28.1)', () => {
+  assert.deepEqual(classifyReviewTopics(''), []);
+  assert.deepEqual(classifyReviewTopics('Mantap banget, suka sekali!'), []);
+  assert.deepEqual(classifyReviewTopics('Ulasan sintetis'), []);
+  assert.deepEqual(classifyReviewTopics('Bahan linen adem dan kurir cepat sampai'), ['Kualitas barang', 'Pengiriman']);
+  assert.deepEqual(classifyReviewTopics('Kain panas, jahitan lepas, kurir lambat dan paket telat'), ['Kualitas barang', 'Pengiriman']);
+  assert.deepEqual(classifyReviewTopics('Packing kardus penyok dan plastik sobek'), ['Kemasan barang']);
+  assert.deepEqual(classifyReviewTopics('Admin slow respon saat dichat'), ['Pelayanan penjual']);
+  assert.deepEqual(classifyReviewTopics('Warna beda dengan foto di deskripsi, ukuran kekecilan'), ['Sesuai deskripsi']);
+  assert.deepEqual(
+    classifyReviewTopics('Bahan katun adem, admin ramah, packing rapi pakai box, ukuran sesuai foto, kurir J&T cepat'),
+    ['Kualitas barang', 'Pelayanan penjual', 'Kemasan barang', 'Sesuai deskripsi', 'Pengiriman']
+  );
+});
+
+test('resolveContactMapEmbed validates sources and falls back cleanly without guessing (R28.3)', () => {
+  assert.equal(isValidContactMapUrl(''), true);
+  assert.equal(isValidContactMapUrl('https://maps.google.com/?q=Jl.+Cisangkuy+No.+48,+Bandung'), true);
+  assert.equal(isValidContactMapUrl('https://maps.app.goo.gl/abc123'), true);
+  assert.equal(isValidContactMapUrl('javascript:alert(1)'), false);
+  assert.equal(isValidContactMapUrl('http://maps.google.com/?q=Bandung'), false);
+  assert.equal(isValidContactMapUrl('https://evil.example/maps'), false);
+
+  const configured = resolveContactMapEmbed(
+    'https://maps.google.com/?q=Jl.+Cisangkuy+No.+48,+Bandung',
+    'Jl. Cisangkuy No. 48, Bandung'
+  );
+  assert.equal(configured.isInvalidUrl, false);
+  assert.equal(
+    configured.embedUrl,
+    'https://www.google.com/maps?q=Jl.%20Cisangkuy%20No.%2048%2C%20Bandung&output=embed'
+  );
+  assert.equal(configured.openUrl, 'https://maps.google.com/?q=Jl.+Cisangkuy+No.+48,+Bandung');
+
+  const directEmbed = resolveContactMapEmbed('https://www.google.com/maps/embed?pb=!1m18!1m12', 'Bandung');
+  assert.equal(directEmbed.embedUrl, 'https://www.google.com/maps/embed?pb=!1m18!1m12');
+  assert.equal(directEmbed.isInvalidUrl, false);
+
+  const shortNoAddr = resolveContactMapEmbed('https://maps.app.goo.gl/xyz', '');
+  assert.equal(shortNoAddr.embedUrl, null);
+  assert.equal(shortNoAddr.openUrl, 'https://maps.app.goo.gl/xyz');
+
+  const emptyBoth = resolveContactMapEmbed('', '');
+  assert.deepEqual(emptyBoth, { embedUrl: null, openUrl: null, isInvalidUrl: false });
+
+  const untrusted = resolveContactMapEmbed('https://evil.example/embed', 'Jl. Merdeka 1');
+  assert.equal(untrusted.isInvalidUrl, true);
+  assert.equal(untrusted.embedUrl, null);
+  assert.equal(untrusted.openUrl, 'https://maps.google.com/?q=Jl.%20Merdeka%201');
 });

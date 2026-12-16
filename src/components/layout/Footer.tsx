@@ -219,14 +219,6 @@ export function Footer({ largeMobileTargets = false }: { largeMobileTargets?: bo
           <p className="text-center font-medium text-[#4B4B4B] [overflow-wrap:anywhere] md:col-start-2">
             © {COPYRIGHT_YEAR} {settings.storeName || 'FAZCH'} All Rights Reserved.
           </p>
-          <div className="flex items-center gap-4 md:justify-self-end">
-            <Link
-              to="/admin"
-              className="relative hit-44 inline-flex items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
-            >
-              Admin
-            </Link>
-          </div>
         </div>
       </div>
     </footer>

@@ -14,18 +14,43 @@ const PASSWORD_INPUT = inputStyle() + ' pr-12';
 const ACTION = 'inline-flex min-h-11 items-center font-semibold underline underline-offset-4';
 const AUTH_TABS = [{ id: 'login', label: 'Masuk' }, { id: 'register', label: 'Buat Akun' }] as const;
 
-function returnDestination(next: string | null): string {
+export function clearSignInReturn(): void {
+  try {
+    localStorage.removeItem(RETURN_KEY);
+  } catch {
+    /* Browser storage may be disabled. */
+  }
+}
+
+function returnState(next: string | null, wishlist: string | null): { destination: string; wishlistProductId?: string } {
+  const cleanWishlist = typeof wishlist === 'string' && wishlist.trim().length > 0 && wishlist.trim().length <= 160
+    ? wishlist.trim()
+    : undefined;
   try {
     if (next !== null) {
       const path = storefrontDestination(next);
-      localStorage.setItem(RETURN_KEY, JSON.stringify({ path, expiresAt: Date.now() + 30 * 60_000 }));
-      return path;
+      localStorage.setItem(RETURN_KEY, JSON.stringify({
+        path,
+        ...(cleanWishlist ? { wishlistProductId: cleanWishlist } : {}),
+        expiresAt: Date.now() + 30 * 60_000,
+      }));
+      return { destination: path, wishlistProductId: cleanWishlist };
     }
     const stored = JSON.parse(localStorage.getItem(RETURN_KEY) || 'null');
-    return stored?.expiresAt > Date.now() ? storefrontDestination(stored.path) : '/akun';
+    if (stored?.expiresAt > Date.now()) {
+      return {
+        destination: storefrontDestination(stored.path),
+        wishlistProductId: cleanWishlist ?? (typeof stored.wishlistProductId === 'string' ? stored.wishlistProductId : undefined),
+      };
+    }
+    return { destination: '/akun', wishlistProductId: cleanWishlist };
   } catch {
-    return storefrontDestination(next);
+    return { destination: storefrontDestination(next), wishlistProductId: cleanWishlist };
   }
+}
+
+function returnDestination(next: string | null): string {
+  return returnState(next, null).destination;
 }
 
 export async function authPost(endpoint: string, body: object = {}): Promise<Record<string, any>> {
@@ -175,7 +200,10 @@ export function SignInPage() {
   const { searchParams, navigate } = useRouter();
   const { loginUser, registerUser } = useStore();
   const next = searchParams.get('next');
-  const [destination, setDestination] = useState(() => returnDestination(next));
+  const wishlistParam = searchParams.get('wishlist');
+  const [returnTarget, setReturnTarget] = useState(() => returnState(next, wishlistParam));
+  const destination = returnTarget.destination;
+  const pendingWishlistId = returnTarget.wishlistProductId;
   const [mode, setMode] = useState(searchParams.get('mode') || 'login');
   const [email, setEmail] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -186,7 +214,7 @@ export function SignInPage() {
   const expired = searchParams.get('admin') === 'expired';
   const queryMode = searchParams.get('mode');
 
-  useEffect(() => { setDestination(returnDestination(next)); }, [next]);
+  useEffect(() => { setReturnTarget(returnState(next, wishlistParam)); }, [next, wishlistParam]);
   useEffect(() => { if (queryMode) setMode(queryMode); }, [queryMode]);
   useEffect(() => {
     const controller = new AbortController();
@@ -238,10 +266,15 @@ export function SignInPage() {
           setFieldErrors(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message])));
           return;
         }
-        const result = await loginUser({ ...parsed.data, remember: form.has('remember'), destination });
+        const result = await loginUser({
+          ...parsed.data,
+          remember: form.has('remember'),
+          destination,
+          pendingWishlistProductId: pendingWishlistId,
+        });
         if (!result.ok) throw new Error(result.error);
         if (result.status === 'customer') {
-          try { localStorage.removeItem(RETURN_KEY); } catch { /* Browser storage may be disabled. */ }
+          clearSignInReturn();
           navigate(result.destination || '/akun', { replace: true });
         } else if (result.status === 'factor') {
           const response = await fetch('/api/auth/factor');
@@ -267,8 +300,12 @@ export function SignInPage() {
   const showPassword = mode === 'login' || mode === 'register';
   const titles: Record<string, string> = { login: 'Masuk', register: 'Buat Akun', reset: 'Atur ulang kata sandi', verify: 'Verifikasi email kamu', resend: 'Kirim ulang verifikasi email' };
   const descriptions: Record<string, string> = {
-    login: 'Akses riwayat pesanan, alamat, dan wishlist kamu.',
-    register: 'Simpan wishlist, alamat, dan riwayat pesanan di satu akun.',
+    login: pendingWishlistId
+      ? 'Masuk untuk menyimpan produk pilihanmu ke wishlist dan kembali ke halaman sebelumnya.'
+      : 'Akses riwayat pesanan, alamat, dan wishlist kamu.',
+    register: pendingWishlistId
+      ? 'Buat akun agar produk pilihanmu tersimpan di wishlist dan sinkron antar-perangkat.'
+      : 'Simpan wishlist, alamat, dan riwayat pesanan di satu akun.',
     reset: 'Masukkan email yang kamu gunakan untuk akun FAZCH.',
     verify: 'Buka tautan di email untuk mengaktifkan akun. Tautan berlaku 24 jam.',
   };

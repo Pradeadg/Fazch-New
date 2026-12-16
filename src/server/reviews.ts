@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Express, Request, Response } from 'express';
 import { z } from 'zod';
-import { REVIEW_PHOTO_BYTES, REVIEW_SORTS, REVIEW_TOPICS, filterReviews, reviewSummary, type ReviewSort } from '../utils/reviews.js';
+import { REVIEW_PHOTO_BYTES, REVIEW_SORTS, REVIEW_TOPICS, classifyReviewTopics, filterReviews, reviewSummary, type ReviewSort } from '../utils/reviews.js';
 import { reviewCreateSchema } from '../utils/schemas.js';
 import type { Review, ReviewTopic } from '../types/fazch.js';
 import { configuredOrigin, noStore, optionalAuth, requireAdmin, type AuthRequest } from './auth.js';
@@ -121,7 +121,8 @@ export function installReviewRoutes(app: Express): void {
     if (!parsed.success) return void res.status(400).json({ message: 'Pilih 1–5 bintang, isi teks 5–1.000 karakter jika perlu, dan gunakan maksimal 3 foto berukuran 5 MB.' });
     const user = customer(req);
     const voter = user ? accountVoter(user.id) : guestReviewVoter(req, configuredOrigin());
-    const { preview: token, rating, body, topics } = parsed.data;
+    const { preview: token, rating, body } = parsed.data;
+    const topics = classifyReviewTopics(body);
     const preview = previews.get(token);
     const validPreview = () => preview && previews.get(token) === preview && preview.expires > Date.now()
       && preview.productId === product.id && preview.voter === voter && (!user || customer(req)?.fullName === preview.name);

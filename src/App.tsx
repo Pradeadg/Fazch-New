@@ -16,7 +16,7 @@ import { PaymentPage } from './pages/PaymentPage';
 import { TrackOrderPage } from './pages/TrackOrderPage';
 import { WishlistPage } from './pages/WishlistPage';
 import { AccountPage } from './pages/AccountPage';
-import { EmailLinkPage, SignInPage } from './pages/SignInPage';
+import { clearSignInReturn, EmailLinkPage, SignInPage } from './pages/SignInPage';
 import { OwnerInvitationPage } from './pages/OwnerInvitationPage';
 import { BlogDetailPage, BlogListPage } from './pages/BlogPages';
 import { AboutPage, ContactPage, NotFoundPage, PrivacyPage } from './pages/InfoPages';
@@ -134,6 +134,11 @@ function StorefrontShell() {
     if (quickView && !quickProduct) closeQuickView();
   }, [quickView, quickProduct, closeQuickView]);
   const clean = pathname.replace(/\/+$/, '') || '/';
+  React.useEffect(() => {
+    if (clean !== '/masuk' && clean !== '/atur-ulang-sandi' && clean !== '/verifikasi-email') {
+      clearSignInReturn();
+    }
+  }, [clean]);
   const isAdminRoute = clean.toLowerCase() === '/admin';
   const hasMobileStickyBar = clean.startsWith('/produk/');
 

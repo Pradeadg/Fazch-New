@@ -142,7 +142,7 @@ interface StoreContextValue {
 
   sessionReady: boolean;
   userProfile: UserProfile | null;
-  loginUser: (input: { email: string; password: string; remember: boolean; destination?: string }) => Promise<{ ok: boolean; error?: string; status?: string; destination?: string }>;
+  loginUser: (input: { email: string; password: string; remember: boolean; destination?: string; pendingWishlistProductId?: string }) => Promise<{ ok: boolean; error?: string; status?: string; destination?: string }>;
   registerUser: (input: { fullName: string; email: string; phone: string; password: string }) => Promise<{ ok: boolean; error?: string; fields?: Record<string, string> }>;
   logoutUser: () => void;
   setUserProfile: (profile: UserProfile | null) => void;
@@ -173,7 +173,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [cart, setCart, resetCart] = useLocalStore<LocalCartItem[]>('cart', [], 0);
-  const [wishlist, setWishlist, resetWishlist] = useLocalStore<string[]>('wishlist', [], 0);
+  const [legacyWishlist, , resetLegacyWishlist] = useLocalStore<string[]>('wishlist', [], 0);
+  const [accountWishlist, setAccountWishlist] = useState<string[]>([]);
   const [recentIds, setRecentIds, resetRecent] = useLocalStore<string[]>('recent', [], 300);
   const [checkoutDraft, setCheckoutDraft, resetCheckoutDraft] = useLocalStore<CheckoutDraft>(
     'checkout',
@@ -408,12 +409,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const accountId = userProfile?.id;
+  const wishlist = userProfile ? accountWishlist : legacyWishlist;
   const currentAccount = useRef(accountId);
-  const wishlistNow = useRef(wishlist);
+  const wishlistNow = useRef(accountWishlist);
+  const legacyWishlistRef = useRef(legacyWishlist);
   const syncQueue = useRef(Promise.resolve());
   const latestSync = useRef(0);
   useLayoutEffect(() => { currentAccount.current = accountId; }, [accountId]);
-  useLayoutEffect(() => { wishlistNow.current = wishlist; }, [wishlist]);
+  useLayoutEffect(() => { wishlistNow.current = accountWishlist; }, [accountWishlist]);
+  useLayoutEffect(() => { legacyWishlistRef.current = legacyWishlist; }, [legacyWishlist]);
 
   const syncAccountData = useCallback(
     function sync(nextCart: LocalCartItem[], nextWishlist: string[]) {
@@ -578,11 +582,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const toggleWishlist = useCallback(
     (productId: string) => {
+      if (!currentAccount.current) return;
       const current = wishlistNow.current;
       const exists = current.includes(productId);
       const next = exists ? current.filter((id) => id !== productId) : [productId, ...current];
       wishlistNow.current = next;
-      setWishlist(next);
+      setAccountWishlist(next);
       syncAccountData(cart, next);
       if (!exists) {
         track('wishlist_add', { productId });
@@ -591,10 +596,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         showToast('Dihapus dari wishlist.', 'info');
       }
     },
-    [cart, setWishlist, showToast, syncAccountData]
+    [cart, showToast, syncAccountData]
   );
 
-  const isWishlisted = useCallback((productId: string) => wishlist.includes(productId), [wishlist]);
+  const isWishlisted = useCallback(
+    (productId: string) => Boolean(userProfile) && accountWishlist.includes(productId),
+    [accountWishlist, userProfile]
+  );
 
   const recordProductView = useCallback(
     (productId: string) => {
@@ -622,28 +630,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const clearSavedDeviceData = useCallback(() => {
     clearAllFazchLocalData();
     resetCart();
-    resetWishlist();
+    resetLegacyWishlist();
     resetRecent();
     resetCheckoutDraft();
     showToast('Semua data tersimpan di perangkat ini telah dihapus.', 'info');
-  }, [resetCart, resetCheckoutDraft, resetRecent, resetWishlist, showToast]);
+  }, [resetCart, resetCheckoutDraft, resetLegacyWishlist, resetRecent, showToast]);
 
   const loginUser = useCallback(
-    async (input: { email: string; password: string; remember: boolean; destination?: string }) => {
+    async (input: { email: string; password: string; remember: boolean; destination?: string; pendingWishlistProductId?: string }) => {
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ...input,
-            localWishlist: wishlist,
+            localWishlist: legacyWishlist,
             localCart: cart,
           }),
         });
         const data = await res.json();
         if (!res.ok) return { ok: false, error: data.message || 'Gagal masuk.' };
         if (data.status !== 'customer') {
-          if (data.status === 'factor') setUserProfile(null);
+          if (data.status === 'factor') {
+            setUserProfile(null);
+            setAccountWishlist([]);
+          }
           return { ok: true, status: data.status };
         }
         setUserProfile(data.profile);
@@ -654,7 +665,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             cost: selectedRate?.cost, weight: cartWeightGrams,
           });
         }
-        setWishlist(mergeLocalAndServerWishlist(wishlist, data.wishlistProductIds || []));
+        setAccountWishlist(mergeLocalAndServerWishlist([], data.wishlistProductIds || []));
+        resetLegacyWishlist();
         setCart(mergeLocalAndServerCart(cart, data.cartItems || []));
         showToast(`Selamat datang kembali, ${data.profile.fullName}.`, 'success');
         return { ok: true, status: data.status, destination: data.destination };
@@ -662,7 +674,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Koneksi bermasalah. Coba lagi.' };
       }
     },
-    [cart, cartWeightGrams, checkoutDraft.areaCode, checkoutDraft.shippingRateId, selectedRate?.cost, setCart, setWishlist, showToast, wishlist]
+    [cart, cartWeightGrams, checkoutDraft.areaCode, checkoutDraft.shippingRateId, legacyWishlist, resetLegacyWishlist, selectedRate?.cost, setCart, showToast]
   );
 
   const registerUser = useCallback(
@@ -700,11 +712,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setUserProfile((current) => current?.id === data.profile.id ? current : data.profile);
           if (!initialized) {
             setCart((current) => mergeLocalAndServerCart(current, data.cartItems));
-            setWishlist((current) => mergeLocalAndServerWishlist(current, data.wishlistProductIds));
+            const legacy = legacyWishlistRef.current;
+            const merged = mergeLocalAndServerWishlist(legacy, data.wishlistProductIds || []);
+            setAccountWishlist(merged);
+            if (legacy.length > 0) {
+              resetLegacyWishlist();
+              void fetch('/api/auth/sync', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ wishlistProductIds: merged }),
+              }).catch(() => {});
+            }
           }
-        } else setUserProfile(null);
+        } else {
+          setUserProfile(null);
+          setAccountWishlist([]);
+        }
       } catch {
-        if (!controller.signal.aborted && request === latest) setUserProfile(null);
+        if (!controller.signal.aborted && request === latest) {
+          setUserProfile(null);
+          setAccountWishlist([]);
+        }
       } finally {
         if (!controller.signal.aborted && request === latest) {
           initialized = true;
@@ -724,18 +752,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('focus', restore);
       window.removeEventListener('pageshow', restore);
     };
-  }, [setCart, setWishlist]);
+  }, [resetLegacyWishlist, setCart]);
 
   const logoutUser = useCallback(async () => {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' });
       if (!response.ok) throw new Error('Logout failed');
       setUserProfile(null);
+      setAccountWishlist([]);
+      resetLegacyWishlist();
       showToast('Kamu telah keluar dari akun.', 'info');
     } catch {
       showToast('Belum bisa keluar. Coba lagi.', 'error');
     }
-  }, [showToast]);
+  }, [resetLegacyWishlist, showToast]);
 
   const promoBanners = useMemo(
     () => bootstrap.banners.filter((b) => (b.slot || 'promo') === 'promo'),

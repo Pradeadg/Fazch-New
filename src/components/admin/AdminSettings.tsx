@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useFormDirtySnapshot, useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 import { Edit3, Shield, Trash2 } from 'lucide-react';
-import { formatDateIndo } from '../../utils/format';
+import { formatDateIndo, isValidContactMapUrl } from '../../utils/format';
 import type { AdminUserSummary, FaqItem, SiteSettings } from '../../types/fazch';
 import { IMAGE_PRESETS } from './adminTypes';
 import { AdminMediaUploader } from './AdminMediaUploader';
@@ -71,6 +71,7 @@ export function AdminSettings({
   const [contactAddress, setContactAddress] = useState(settings.contactAddress);
   const [contactHours, setContactHours] = useState(settings.contactHours);
   const [contactMapUrl, setContactMapUrl] = useState(settings.contactMapUrl || '');
+  const [mapUrlError, setMapUrlError] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
 
   // FAQ state
@@ -100,7 +101,8 @@ export function AdminSettings({
     },
     storeVersion
   );
-  useUnsavedChangesGuard({ isDirty: isStoreDirty });
+  const { confirmDiscard: confirmDiscardStore, DiscardDialog: StoreDiscardDialog } =
+    useUnsavedChangesGuard({ isDirty: subTab === 'store' && isStoreDirty });
 
   const [editorialVersion, setEditorialVersion] = useState(0);
   const isEditorialDirty = useFormDirtySnapshot(
@@ -117,18 +119,80 @@ export function AdminSettings({
     },
     editorialVersion
   );
-  useUnsavedChangesGuard({ isDirty: isEditorialDirty });
+  const { confirmDiscard: confirmDiscardEditorial, DiscardDialog: EditorialDiscardDialog } =
+    useUnsavedChangesGuard({ isDirty: subTab === 'editorial' && isEditorialDirty });
 
   const [faqVersion, setFaqVersion] = useState(0);
   const isFaqDirty = useFormDirtySnapshot({ faqQ, faqA, faqOrder, faqActive }, faqVersion);
   const { confirmDiscard: confirmDiscardFaq, DiscardDialog: FaqDiscardDialog } =
     useUnsavedChangesGuard({
-      isDirty: isFaqDirty,
+      isDirty: subTab === 'faq' && isFaqDirty,
       confirmBody: 'Tanya jawab ini belum disimpan. Buang perubahan?',
     });
 
+  const resetStoreFromSettings = () => {
+    setFreeEnabled(settings.freeShippingEnabled);
+    setFreeThreshold(String(settings.freeShippingThreshold));
+    setExchangeEnabled(settings.exchangePolicyEnabled);
+    setExchangeDays(String(settings.exchangePolicyDays));
+    setExchangeSummary(settings.exchangePolicySummary);
+    setExchangeTerms(settings.exchangePolicyTerms);
+    setShippingMode(settings.shippingProviderMode ?? 'mock');
+    setContactWhatsapp(settings.contactWhatsapp);
+    setContactEmail(settings.contactEmail);
+    setContactAddress(settings.contactAddress);
+    setContactHours(settings.contactHours);
+    setContactMapUrl(settings.contactMapUrl || '');
+    setMapUrlError('');
+    setStoreVersion((v) => v + 1);
+  };
+
+  const resetEditorialFromSettings = () => {
+    setAnnouncementText(settings.announcementText || '');
+    setMatEyebrow(settings.materialHighlight?.eyebrow || 'Material & Jahitan Studio FAZCH');
+    setMatTitle(settings.materialHighlight?.title || 'Serat Alami Bernapas untuk Iklim Tropis');
+    setMatSubtitle(settings.materialHighlight?.subtitle || '');
+    setMatBody(settings.materialHighlight?.body || '');
+    setMatImageUrl(settings.materialHighlight?.imageUrl || IMAGE_PRESETS[3].url);
+    setMatHighlightsText((settings.materialHighlight?.highlights || []).join('\n'));
+    setMatCtaLabel(settings.materialHighlight?.ctaLabel || 'Pelajari Filosofi Bahan');
+    setMatCtaUrl(settings.materialHighlight?.ctaUrl || '/tentang');
+    setEditorialVersion((v) => v + 1);
+  };
+
+  const handleSelectSubTab = (next: 'store' | 'editorial' | 'faq' | 'users') => {
+    if (next === subTab) return;
+    if (subTab === 'store') {
+      confirmDiscardStore(() => {
+        resetStoreFromSettings();
+        setSubTab(next);
+      });
+      return;
+    }
+    if (subTab === 'editorial') {
+      confirmDiscardEditorial(() => {
+        resetEditorialFromSettings();
+        setSubTab(next);
+      });
+      return;
+    }
+    if (subTab === 'faq') {
+      confirmDiscardFaq(() => {
+        resetFaq();
+        setSubTab(next);
+      });
+      return;
+    }
+    setSubTab(next);
+  };
+
   const handleSaveStore = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isValidContactMapUrl(contactMapUrl)) {
+      setMapUrlError('Tautan Google Maps harus memakai https:// dari domain Google Maps yang valid.');
+      return;
+    }
+    setMapUrlError('');
     setSavingSettings(true);
     try {
       const ok = await onSaveSettings({
@@ -179,8 +243,17 @@ export function AdminSettings({
     }
   };
 
+  const subTabs = [
+    { id: 'store' as const, label: 'Toko & Ongkir' },
+    { id: 'editorial' as const, label: 'Pengumuman & Bahan' },
+    { id: 'faq' as const, label: `Tanya Jawab (${faqs.length})` },
+    { id: 'users' as const, label: 'Akses Pemilik' },
+  ];
+
   return (
     <div className="space-y-5">
+      {StoreDiscardDialog}
+      {EditorialDiscardDialog}
       {FaqDiscardDialog}
       <div>
         <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pengaturan Toko</h1>
@@ -189,30 +262,53 @@ export function AdminSettings({
         </p>
       </div>
 
-      {/* Sub-tabs */}
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Bagian pengaturan">
-        {[
-          { id: 'store' as const, label: 'Toko & Ongkir' },
-          { id: 'editorial' as const, label: 'Pengumuman & Bahan' },
-          { id: 'faq' as const, label: `Tanya Jawab (${faqs.length})` },
-          { id: 'users' as const, label: 'Akses pemilik' },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={subTab === t.id}
-            onClick={() => setSubTab(t.id)}
-            className={`min-h-11 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none ${
-              subTab === t.id
-                ? 'bg-[#1F1F1F] text-[#FAFAFA]'
-                : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* Mobile Dropdown (< lg) */}
+      <div className="lg:hidden">
+        <label htmlFor="settings-subnav-mobile" className="block text-xs font-medium text-[#403F3F] mb-1.5">
+          Bagian pengaturan
+        </label>
+        <select
+          id="settings-subnav-mobile"
+          value={subTab}
+          onChange={(e) => handleSelectSubTab(e.target.value as typeof subTab)}
+          className="w-full min-h-11 px-3.5 rounded-xl border border-[#E1E1E1] bg-white text-sm font-semibold text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+        >
+          {subTabs.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </select>
       </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Desktop Right Subnav (>= lg) */}
+        <aside
+          aria-label="Navigasi pengaturan"
+          className="hidden lg:block lg:col-span-3 lg:order-2 lg:sticky lg:top-24 rounded-2xl border border-[#E1E1E1] bg-white p-2"
+        >
+          <div role="tablist" aria-orientation="vertical" aria-label="Bagian pengaturan" className="space-y-1">
+            {subTabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={subTab === t.id}
+                onClick={() => handleSelectSubTab(t.id)}
+                className={`w-full min-h-11 flex items-center rounded-xl px-3.5 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none ${
+                  subTab === t.id
+                    ? 'bg-[#1F1F1F] text-[#FAFAFA]'
+                    : 'text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        {/* Main Content on Left */}
+        <div className="lg:col-span-9 lg:order-1 min-w-0">
 
       {/* 1. Store Settings */}
       {subTab === 'store' && (
@@ -339,7 +435,7 @@ export function AdminSettings({
               Kontak &amp; Lokasi Toko
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
                 <label
                   htmlFor="set-wa"
@@ -405,10 +501,22 @@ export function AdminSettings({
               <input
                 id="set-map"
                 value={contactMapUrl}
-                onChange={(e) => setContactMapUrl(e.target.value)}
+                onChange={(e) => {
+                  setContactMapUrl(e.target.value);
+                  if (mapUrlError) setMapUrlError('');
+                }}
+                aria-invalid={Boolean(mapUrlError)}
+                aria-describedby={mapUrlError ? 'set-map-err' : undefined}
                 placeholder="https://maps.google.com/?q=…"
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs text-[#1F1F1F]"
+                className={`w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs text-[#1F1F1F] ${
+                  mapUrlError ? 'border border-[#C62828]' : ''
+                }`}
               />
+              {mapUrlError && (
+                <p id="set-map-err" role="alert" className="mt-1 text-xs font-medium text-[#C62828]">
+                  {mapUrlError}
+                </p>
+              )}
             </div>
 
             <Button type="submit" variant="primary" size="md" fullWidth loading={savingSettings}>
@@ -492,7 +600,7 @@ export function AdminSettings({
               Sorotan Bahan &amp; Jahitan (Halaman Tentang Kami)
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
                 <label
                   htmlFor="mat-eyebrow"
@@ -570,7 +678,7 @@ export function AdminSettings({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
                 <label
                   htmlFor="mat-cta-label"
@@ -798,6 +906,8 @@ export function AdminSettings({
           </div>
         </div>
       )}
+        </div>
+      </div>
 
       <ConfirmDialog
         open={Boolean(deleteFaqTarget)}

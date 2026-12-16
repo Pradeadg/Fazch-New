@@ -12,6 +12,7 @@ import {
   selectRecommendations,
 } from './src/utils/format.js';
 import { isBannerActiveInSlot, isPostPubliclyVisible } from './src/utils/adminMetrics.js';
+import { isValidContactMapUrl } from './src/utils/format.js';
 import {
   changePasswordSchema,
   checkoutFormSchema,
@@ -2055,7 +2056,12 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       contactEmail: z.string().trim().email().optional(),
       contactAddress: z.string().trim().max(300).optional(),
       contactHours: z.string().trim().max(120).optional(),
-      contactMapUrl: z.string().trim().max(400).optional(),
+      contactMapUrl: z
+        .string()
+        .trim()
+        .max(400)
+        .refine(isValidContactMapUrl, 'Tautan Google Maps harus memakai https:// dari domain Google Maps yang valid')
+        .optional(),
       shippingProviderMode: z.enum(['mock', 'biteship', 'rajaongkir']).optional(),
     });
     const parsed = schema.safeParse(req.body);

@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { parseCookie, stringifySetCookie } from 'cookie';
 import type { Request, Response } from 'express';
 import type { Product, Review } from '../types/fazch.js';
-import { validPublicRating } from '../utils/reviews.js';
+import { REVIEW_TOPICS, validPublicRating } from '../utils/reviews.js';
 import type { DatabaseState } from './store.js';
 
 export type PhotoStatus = 'pending' | 'approved' | 'rejected';
@@ -73,7 +73,9 @@ export function publicReviews(state: DatabaseState, product: Product, voter?: st
       authorName,
       verified: Boolean(proof),
       rating: review.rating, body: review.body, variantLabel: proof?.variantLabel ?? '', createdAt: review.createdAt,
-      topics: stored ? review.topics ?? [] : [],
+      topics: stored && Array.isArray(review.topics)
+        ? review.topics.filter((topic) => REVIEW_TOPICS.includes(topic))
+        : [],
       photos: (stored?.photos ?? []).filter((photo) => photo.status === 'approved')
         .map((photo) => ({ id: photo.id, url: photoUrl(photo.id) })),
       helpful: stored?.voters.length ?? 0,

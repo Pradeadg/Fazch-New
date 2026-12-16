@@ -213,9 +213,6 @@ for (const viewport of viewports) {
         const inlineCart = main.getByRole('button', { name: 'Tambah ke Keranjang', exact: true }).first();
         const wishlist = main.getByRole('button', { name: /wishlist/i }).first();
         await assertTargets(wishlist, 'wishlist');
-        await wishlist.tap();
-        assert.equal(await wishlist.getAttribute('aria-pressed'), 'true');
-        await wishlist.tap();
         assert.equal(await wishlist.getAttribute('aria-pressed'), 'false');
         await inlineCart.focus();
         await page.keyboard.press('Tab');
@@ -225,11 +222,6 @@ for (const viewport of viewports) {
         assert.ok(focusRect && barRect && focusRect.y >= 0 && focusRect.y + focusRect.height + 4 <= barRect.y);
         await page.keyboard.press('Shift+Tab');
         assert.equal(await inlineCart.evaluate((el) => el === document.activeElement), true);
-        await page.keyboard.press('Tab');
-        await page.keyboard.press('Enter');
-        assert.equal(await wishlist.getAttribute('aria-pressed'), 'true');
-        await page.keyboard.press('Enter');
-        assert.equal(await wishlist.getAttribute('aria-pressed'), 'false');
         await screenshot(page, `${product.slug}-${viewport.width}-variant.png`);
 
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

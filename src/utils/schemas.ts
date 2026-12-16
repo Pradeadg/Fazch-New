@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { REVIEW_PHOTO_BYTES, REVIEW_PHOTO_LIMIT, REVIEW_TOPICS } from './reviews.js';
+import { REVIEW_PHOTO_BYTES, REVIEW_PHOTO_LIMIT } from './reviews.js';
 import { isValidWhatsapp, normalizeWhatsapp } from './format.js';
 
 export const whatsappSchema = z
@@ -181,8 +181,8 @@ const photoSchema = z.object({
 export const reviewCreateSchema = z.object({
   preview: z.uuid(),
   rating: z.number().int().min(1).max(5),
-  topics: z.array(z.enum(REVIEW_TOPICS)).max(REVIEW_TOPICS.length).default([])
-    .refine((topics) => new Set(topics).size === topics.length),
+  // Client-supplied topics are accepted only to be ignored; server derives canonical topics from body (R28.1).
+  topics: z.unknown().optional(),
   body: z.string().max(2000).default('').transform((value) => value.replace(/[\0<>]/g, '').trim())
     .refine((value) => !value.length || (value.length >= 5 && value.length <= 1000)),
   photos: z.array(photoSchema).max(REVIEW_PHOTO_LIMIT).default([]),

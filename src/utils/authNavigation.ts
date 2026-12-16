@@ -29,6 +29,7 @@ export function storefrontDestination(raw: unknown): string {
   if (url.pathname === '/akun' && !['profile', 'orders', 'wishlist', 'addresses', 'password'].includes(params.get('tab') ?? '')) {
     params.delete('tab');
   }
-  const hash = (detail || url.pathname === '/tentang') && /^#[\w-]{1,80}$/.test(url.hash) ? url.hash : '';
+  const hash = (detail || url.pathname === '/tentang' || url.pathname === '/' || url.pathname === '/katalog')
+    && /^#[\w-]{1,80}$/.test(url.hash) ? url.hash : '';
   return `${url.pathname}${params.size ? `?${params}` : ''}${hash}`;
 }
