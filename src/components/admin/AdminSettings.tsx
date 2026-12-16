@@ -160,30 +160,38 @@ export function AdminSettings({
     setEditorialVersion((v) => v + 1);
   };
 
-  const handleSelectSubTab = (next: 'store' | 'editorial' | 'faq' | 'users') => {
+  const focusSubTab = (id: 'store' | 'editorial' | 'faq' | 'users', deferred: boolean) => {
+    const focusTarget = () => document.getElementById(`settings-subtab-${id}`)?.focus();
+    if (deferred) {
+      window.setTimeout(focusTarget, 0);
+    } else {
+      focusTarget();
+    }
+  };
+
+  const handleSelectSubTab = (
+    next: 'store' | 'editorial' | 'faq' | 'users',
+    moveFocus = false
+  ) => {
     if (next === subTab) return;
+    const applySwitch = (deferred: boolean, resetFn?: () => void) => {
+      resetFn?.();
+      setSubTab(next);
+      if (moveFocus) focusSubTab(next, deferred);
+    };
     if (subTab === 'store') {
-      confirmDiscardStore(() => {
-        resetStoreFromSettings();
-        setSubTab(next);
-      });
+      confirmDiscardStore(() => applySwitch(isStoreDirty, resetStoreFromSettings));
       return;
     }
     if (subTab === 'editorial') {
-      confirmDiscardEditorial(() => {
-        resetEditorialFromSettings();
-        setSubTab(next);
-      });
+      confirmDiscardEditorial(() => applySwitch(isEditorialDirty, resetEditorialFromSettings));
       return;
     }
     if (subTab === 'faq') {
-      confirmDiscardFaq(() => {
-        resetFaq();
-        setSubTab(next);
-      });
+      confirmDiscardFaq(() => applySwitch(isFaqDirty, resetFaq));
       return;
     }
-    setSubTab(next);
+    applySwitch(false);
   };
 
   const handleSaveStore = async (e: React.FormEvent) => {
@@ -288,22 +296,40 @@ export function AdminSettings({
           className="hidden lg:block lg:col-span-3 lg:order-2 lg:sticky lg:top-24 rounded-2xl border border-[#E1E1E1] bg-white p-2"
         >
           <div role="tablist" aria-orientation="vertical" aria-label="Bagian pengaturan" className="space-y-1">
-            {subTabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={subTab === t.id}
-                onClick={() => handleSelectSubTab(t.id)}
-                className={`w-full min-h-11 flex items-center rounded-xl px-3.5 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none ${
-                  subTab === t.id
-                    ? 'bg-[#1F1F1F] text-[#FAFAFA]'
-                    : 'text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+            {subTabs.map((t, index) => {
+              const active = subTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  id={`settings-subtab-${t.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  onClick={() => handleSelectSubTab(t.id)}
+                  onKeyDown={(e) => {
+                    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+                    e.preventDefault();
+                    const nextIndex =
+                      e.key === 'Home'
+                        ? 0
+                        : e.key === 'End'
+                          ? subTabs.length - 1
+                          : e.key === 'ArrowDown'
+                            ? (index + 1) % subTabs.length
+                            : (index - 1 + subTabs.length) % subTabs.length;
+                    handleSelectSubTab(subTabs[nextIndex].id, true);
+                  }}
+                  className={`w-full min-h-11 flex items-center rounded-xl px-3.5 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none ${
+                    active
+                      ? 'bg-[#1F1F1F] text-[#FAFAFA]'
+                      : 'text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
           </div>
         </aside>
 

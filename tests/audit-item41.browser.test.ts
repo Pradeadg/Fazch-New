@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import express from 'express';
-import { chromium, type Browser, type Page } from 'playwright-core';
+import { chromium, type Browser, type Locator, type Page } from 'playwright-core';
 import { build } from 'vite';
 import { useTempDataDir } from '../src/server/testDataDir';
 
@@ -60,6 +60,37 @@ async function assertNoOverflow(page: Page, expectedWidth: number, label: string
   }));
   assert.equal(dims.clientWidth, expectedWidth, `${label} clientWidth`);
   assert.equal(dims.scrollWidth, expectedWidth, `${label} scrollWidth`);
+}
+
+async function assertTouchTargetsNoOverlap(controls: Locator, label: string) {
+  const boxes = await controls.evaluateAll((elements) =>
+    elements.map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return {
+        name: el.getAttribute('aria-label') || el.textContent?.trim() || el.tagName,
+        x,
+        y,
+        width,
+        height,
+      };
+    })
+  );
+  assert.ok(boxes.length > 0, `${label} count`);
+  for (const box of boxes) {
+    assert.ok(box.width >= 44 && box.height >= 44, `${label} target < 44x44: ${JSON.stringify(box)}`);
+  }
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const a = boxes[i];
+      const b = boxes[j];
+      const separated =
+        a.x + a.width <= b.x ||
+        b.x + b.width <= a.x ||
+        a.y + a.height <= b.y ||
+        b.y + b.height <= a.y;
+      assert.ok(separated, `${label} overlap between ${a.name} and ${b.name}`);
+    }
+  }
 }
 
 async function signInAdmin(page: Page) {
@@ -249,6 +280,18 @@ test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settin
         getComputedStyle(el).gridTemplateColumns.split(' ').length
       );
       assert.equal(fourColCount, 4);
+      if (tab === 'bundles') {
+        const firstCard = desktop.locator('article').first();
+        await assertTouchTargetsNoOverlap(firstCard.locator('div.relative button'), 'bundles-card-desktop');
+        await assertNoOverflow(desktop, 1440, 'admin-bundles-card-desktop');
+        const toggleBtn = firstCard.locator('div.relative button').first();
+        const beforeText = (await toggleBtn.innerText()).trim();
+        await toggleBtn.click();
+        const expectedAfter = beforeText === 'Aktif' ? 'Disembunyikan' : 'Aktif';
+        await firstCard.getByRole('button', { name: expectedAfter, exact: true }).waitFor();
+        await firstCard.getByRole('button', { name: expectedAfter, exact: true }).click();
+        await firstCard.getByRole('button', { name: beforeText, exact: true }).waitFor();
+      }
       await desktop.getByRole('button', { name: createLabel }).click();
       await desktop.locator('form').waitFor();
       await desktop.getByRole('button', { name: 'Batal' }).click();
@@ -265,7 +308,11 @@ test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settin
       await desktop.getByRole('button', { name: addName }).click();
       await desktop.locator('form').waitFor();
       if (tab === 'blog') {
-        await desktop.getByRole('toolbar', { name: 'Format teks artikel' }).waitFor();
+        const toolbar = desktop.getByRole('toolbar', { name: 'Format teks artikel' });
+        await toolbar.waitFor();
+        await assertTouchTargetsNoOverlap(toolbar.getByRole('button'), 'blog-toolbar-desktop');
+        await toolbar.getByRole('button', { name: 'Cetak Tebal' }).click();
+        assert.ok((await desktop.locator('#blog-body').inputValue()).includes('**teks tebal**'));
         const options = await desktop.locator('#blog-status option').allTextContents();
         assert.deepEqual(options, ['Draf', 'Terjadwal', 'Terbit']);
       }
@@ -276,32 +323,86 @@ test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settin
       assert.equal(await desktop.locator('form').count(), 0);
     }
 
-    // T28.6: Settings desktop right subnav + unsaved guard
+    // T28.6: Settings desktop right subnav + arrow navigation + unsaved guard
     await desktop.goto(base + '/admin?tab=settings');
     const rightSubnav = desktop.getByRole('complementary', { name: 'Navigasi pengaturan' });
     await rightSubnav.waitFor();
     const navBox = await rightSubnav.boundingBox();
     const formBox = await desktop.locator('form').first().boundingBox();
     assert.ok(navBox && formBox && navBox.x > formBox.x);
+
+    // Clean arrow/Home/End roving tabindex navigation
+    const storeTab = rightSubnav.getByRole('tab', { name: 'Toko & Ongkir' });
+    await storeTab.focus();
+    assert.equal(await storeTab.getAttribute('tabindex'), '0');
+    await desktop.keyboard.press('ArrowDown');
+    const editorialTab = rightSubnav.getByRole('tab', { name: 'Pengumuman & Bahan' });
+    await desktop.getByRole('heading', { name: 'Bilah Pengumuman Atas' }).waitFor();
+    assert.equal(await editorialTab.getAttribute('aria-selected'), 'true');
+    assert.equal(await editorialTab.getAttribute('tabindex'), '0');
+    assert.equal(await storeTab.getAttribute('tabindex'), '-1');
+    assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'settings-subtab-editorial');
+
+    await desktop.keyboard.press('End');
+    await desktop.getByRole('heading', { name: 'Serah terima kepemilikan' }).waitFor();
+    assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'settings-subtab-users');
+
+    await desktop.keyboard.press('ArrowDown');
+    await desktop.locator('#set-hours').waitFor();
+    assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'settings-subtab-store');
+
+    await desktop.keyboard.press('ArrowUp');
+    await desktop.getByRole('heading', { name: 'Serah terima kepemilikan' }).waitFor();
+    assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'settings-subtab-users');
+
+    await desktop.keyboard.press('Home');
+    await desktop.locator('#set-hours').waitFor();
+    assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'settings-subtab-store');
+
+    // Dirty guard preserved under arrow navigation: cancel keeps value & focus; confirm switches & focuses target tab
     await desktop.locator('#set-hours').fill('Setiap hari 08.00 - 20.00');
-    await rightSubnav.getByRole('tab', { name: 'Pengumuman & Bahan' }).click();
+    await storeTab.focus();
+    await desktop.keyboard.press('ArrowDown');
+    await desktop.getByRole('dialog').waitFor();
+    await desktop.getByRole('button', { name: 'Lanjut Mengedit', exact: true }).click();
+    await desktop.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.equal(await desktop.locator('#set-hours').inputValue(), 'Setiap hari 08.00 - 20.00');
+    assert.equal(await storeTab.getAttribute('aria-selected'), 'true');
+    assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'settings-subtab-store');
+
+    await desktop.keyboard.press('ArrowDown');
     await desktop.getByRole('dialog').waitFor();
     await desktop.getByRole('button', { name: 'Buang', exact: true }).click();
     await desktop.getByRole('heading', { name: 'Bilah Pengumuman Atas' }).waitFor();
+    assert.equal(await editorialTab.getAttribute('aria-selected'), 'true');
+    await desktop.waitForFunction(() => document.activeElement?.id === 'settings-subtab-editorial');
+
     await rightSubnav.getByRole('tab', { name: 'Akses Pemilik' }).click();
     await desktop.getByRole('heading', { name: 'Serah terima kepemilikan' }).waitFor();
 
-    // Mobile Admin checks (overflow + Settings dropdown + 1-col blog editor)
+    // Mobile Admin checks (375px + 320px overflow, bundles card target, blog toolbar target, Settings dropdown)
     await signInAdmin(mobile);
     await mobile.goto(base + '/admin?tab=products');
     await mobile.getByRole('button', { name: 'Kartu', exact: true }).tap();
     await assertNoOverflow(mobile, 375, 'admin-products-card-mobile');
 
-    await mobile.goto(base + '/admin?tab=blog');
-    await mobile.getByRole('button', { name: 'Tulis Artikel Baru' }).tap();
-    await mobile.getByRole('button', { name: 'Simpan Artikel' }).waitFor();
-    await assertNoOverflow(mobile, 375, 'admin-blog-editor-mobile');
-    await mobile.getByRole('button', { name: 'Kembali ke Daftar' }).tap();
+    for (const width of [375, 320] as const) {
+      await mobile.setViewportSize({ width, height: 812 });
+      await mobile.goto(base + '/admin?tab=bundles');
+      await mobile.getByRole('button', { name: 'Kartu', exact: true }).tap();
+      const mFirstCard = mobile.locator('article').first();
+      await assertTouchTargetsNoOverlap(mFirstCard.locator('div.relative button'), `bundles-card-mobile-${width}`);
+      await assertNoOverflow(mobile, width, `admin-bundles-card-mobile-${width}`);
+
+      await mobile.goto(base + '/admin?tab=blog');
+      await mobile.getByRole('button', { name: 'Tulis Artikel Baru' }).tap();
+      await mobile.getByRole('button', { name: 'Simpan Artikel' }).waitFor();
+      const mToolbar = mobile.getByRole('toolbar', { name: 'Format teks artikel' });
+      await assertTouchTargetsNoOverlap(mToolbar.getByRole('button'), `blog-toolbar-mobile-${width}`);
+      await assertNoOverflow(mobile, width, `admin-blog-editor-mobile-${width}`);
+      await mobile.getByRole('button', { name: 'Kembali ke Daftar' }).tap();
+    }
+    await mobile.setViewportSize({ width: 375, height: 812 });
 
     await mobile.goto(base + '/admin?tab=settings');
     const select = mobile.locator('#settings-subnav-mobile');

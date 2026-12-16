@@ -1261,13 +1261,13 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
                     <label htmlFor="blog-body" className="text-xs font-medium text-[#403F3F]">
                       Isi Artikel *
                     </label>
-                    <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Format teks artikel">
+                    <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Format teks artikel">
                       <button
                         type="button"
                         onClick={() => applyFormat('\n## ', '', 'Subjudul Bagian')}
                         title="Subjudul"
                         aria-label="Sisipkan Subjudul"
-                        className="min-h-9 px-2.5 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                        className="min-h-11 min-w-11 px-3 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Heading2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span className="hidden sm:inline">Subjudul</span>
@@ -1277,7 +1277,7 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
                         onClick={() => applyFormat('**', '**', 'teks tebal')}
                         title="Tebal"
                         aria-label="Cetak Tebal"
-                        className="h-9 w-9 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                        className="h-11 w-11 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
                       >
                         <Bold className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -1286,7 +1286,7 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
                         onClick={() => applyFormat('*', '*', 'teks miring')}
                         title="Miring"
                         aria-label="Cetak Miring"
-                        className="h-9 w-9 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                        className="h-11 w-11 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
                       >
                         <Italic className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -1295,7 +1295,7 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
                         onClick={() => applyFormat('\n- ', '', 'Poin penting')}
                         title="Daftar Poin"
                         aria-label="Sisipkan Daftar Poin"
-                        className="h-9 w-9 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                        className="h-11 w-11 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
                       >
                         <List className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -1304,7 +1304,7 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
                         onClick={() => applyFormat('[', '](/katalog)', 'Lihat Koleksi')}
                         title="Tautan"
                         aria-label="Sisipkan Tautan"
-                        className="h-9 w-9 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
+                        className="h-11 w-11 rounded-lg border border-[#E1E1E1] bg-[#FAFAFA] hover:bg-[#EEEEEE] inline-flex items-center justify-center cursor-pointer"
                       >
                         <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
