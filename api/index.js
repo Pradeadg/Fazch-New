@@ -1,11 +1,55 @@
 // server.ts
 import "dotenv/config";
 import crypto5 from "node:crypto";
-import fs4 from "node:fs";
-import path3 from "node:path";
+import fs5 from "node:fs";
+import path4 from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { z as z4 } from "zod";
+import { z as z5 } from "zod";
+
+// src/utils/reviews.ts
+var REVIEW_TOPICS = [
+  "Kualitas barang",
+  "Pelayanan penjual",
+  "Kemasan barang",
+  "Sesuai deskripsi",
+  "Pengiriman"
+];
+var REVIEW_PHOTO_LIMIT = 3;
+var REVIEW_PHOTO_BYTES = 5 * 1024 * 1024;
+var REVIEW_SORTS = {
+  helpful: "Paling membantu",
+  newest: "Terbaru",
+  highest: "Rating tertinggi",
+  lowest: "Rating rendah"
+};
+function validPublicRating(review) {
+  return (review.status === void 0 || review.status === "published") && Number.isInteger(review.rating) && review.rating >= 1 && review.rating <= 5;
+}
+function reviewSummary(reviews) {
+  const ratings = reviews.filter(validPublicRating);
+  const count = ratings.length;
+  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  for (const review of ratings) distribution[review.rating]++;
+  if (!count) return { count, avg: 0, percentage: null, category: null, distribution };
+  const avg = Math.round(ratings.reduce((total, review) => total + review.rating, 0) * 10 / count) / 10;
+  const percentage = Math.round(ratings.filter((review) => review.rating >= 4).length * 100 / count);
+  const category = percentage >= 90 ? "Sangat puas" : percentage >= 70 ? "Puas" : percentage >= 55 ? "Cukup puas" : percentage >= 40 ? "Tidak puas" : percentage >= 30 ? "Mengecewakan" : "Sangat mengecewakan";
+  return { count, avg, percentage, category, distribution };
+}
+function filterReviews(reviews, filters) {
+  return reviews.filter(
+    (review) => (!filters.photos || Boolean(review.photos?.length)) && (!filters.stars.length || filters.stars.includes(review.rating)) && (!filters.topics.length || filters.topics.some((topic) => review.topics?.includes(topic)))
+  ).sort((a, b) => {
+    const priority = {
+      helpful: (b.helpful ?? 0) - (a.helpful ?? 0),
+      newest: 0,
+      highest: b.rating - a.rating,
+      lowest: a.rating - b.rating
+    }[filters.sort];
+    return priority || Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id);
+  });
+}
 
 // src/utils/format.ts
 function normalizeWhatsapp(input) {
@@ -508,12 +552,16 @@ var changePasswordSchema = z.object({
 var newsletterSchema = z.object({
   email: z.string().trim().email("Masukkan alamat email yang valid").toLowerCase()
 });
-var reviewCreateSchema = z.object({
-  authorName: z.string().trim().min(2, "Nama minimal 2 karakter").max(80, "Nama maksimal 80 karakter").optional(),
-  rating: z.number().int("Rating harus berupa bilangan bulat").min(1, "Pilih rating 1\u20135 bintang").max(5, "Rating maksimal 5 bintang"),
-  body: z.string().trim().min(5, "Komentar minimal 5 karakter").max(1e3, "Komentar maksimal 1000 karakter"),
-  variantLabel: z.string().trim().max(80).optional().default("")
+var photoSchema = z.object({
+  data: z.string().max(4 * Math.ceil(REVIEW_PHOTO_BYTES / 3)).regex(/^[A-Za-z0-9+/]+={0,2}$/)
 });
+var reviewCreateSchema = z.object({
+  preview: z.uuid(),
+  rating: z.number().int().min(1).max(5),
+  topics: z.array(z.enum(REVIEW_TOPICS)).max(REVIEW_TOPICS.length).default([]).refine((topics) => new Set(topics).size === topics.length),
+  body: z.string().max(2e3).default("").transform((value) => value.replace(/[\0<>]/g, "").trim()).refine((value) => !value.length || value.length >= 5 && value.length <= 1e3),
+  photos: z.array(photoSchema).max(REVIEW_PHOTO_LIMIT).default([])
+}).strict();
 
 // src/server/shipping.ts
 var AREAS = [
@@ -592,47 +640,47 @@ var IndonesiaShippingProvider = class {
       sumatra_bali: { reg: 26e3, fast: 42e3, eco: 19e3, etdReg: [3, 4], etdFast: [2, 3] },
       luar_jawa: { reg: 35e3, fast: 54e3, eco: 27e3, etdReg: [4, 6], etdFast: [2, 3] }
     };
-    const z5 = baseByZone[area.zone];
+    const z6 = baseByZone[area.zone];
     const rates = [
       {
         id: "jne-reg",
         courier: "JNE",
         service: "REG",
         description: "Pengiriman standar terpercaya dengan pelacakan penuh.",
-        cost: z5.reg * kg,
-        etdMinDays: z5.etdReg[0],
-        etdMaxDays: z5.etdReg[1],
-        estimatedArrivalLabel: formatArrivalRange(z5.etdReg[0], z5.etdReg[1])
+        cost: z6.reg * kg,
+        etdMinDays: z6.etdReg[0],
+        etdMaxDays: z6.etdReg[1],
+        estimatedArrivalLabel: formatArrivalRange(z6.etdReg[0], z6.etdReg[1])
       },
       {
         id: "jnt-ez",
         courier: "J&T Express",
         service: "EZ",
         description: "Pick-up harian setiap sore, cocok untuk pengiriman rutin.",
-        cost: (z5.reg + 1e3) * kg,
-        etdMinDays: z5.etdReg[0],
-        etdMaxDays: z5.etdReg[1],
-        estimatedArrivalLabel: formatArrivalRange(z5.etdReg[0], z5.etdReg[1])
+        cost: (z6.reg + 1e3) * kg,
+        etdMinDays: z6.etdReg[0],
+        etdMaxDays: z6.etdReg[1],
+        estimatedArrivalLabel: formatArrivalRange(z6.etdReg[0], z6.etdReg[1])
       },
       {
         id: "sicepat-best",
         courier: "SiCepat",
         service: "BEST",
         description: "Prioritas cepat untuk kebutuhan mendesak.",
-        cost: z5.fast * kg,
-        etdMinDays: z5.etdFast[0],
-        etdMaxDays: z5.etdFast[1],
-        estimatedArrivalLabel: formatArrivalRange(z5.etdFast[0], z5.etdFast[1])
+        cost: z6.fast * kg,
+        etdMinDays: z6.etdFast[0],
+        etdMaxDays: z6.etdFast[1],
+        estimatedArrivalLabel: formatArrivalRange(z6.etdFast[0], z6.etdFast[1])
       },
       {
         id: "anteraja-eco",
         courier: "AnterAja",
         service: "Economy",
         description: "Tarif hemat untuk pengiriman non-mendesak.",
-        cost: z5.eco * kg,
-        etdMinDays: z5.etdReg[0] + 2,
-        etdMaxDays: z5.etdReg[1] + 2,
-        estimatedArrivalLabel: formatArrivalRange(z5.etdReg[0] + 2, z5.etdReg[1] + 2)
+        cost: z6.eco * kg,
+        etdMinDays: z6.etdReg[0] + 2,
+        etdMaxDays: z6.etdReg[1] + 2,
+        estimatedArrivalLabel: formatArrivalRange(z6.etdReg[0] + 2, z6.etdReg[1] + 2)
       }
     ];
     return { area, rates, outOfStandardCoverage: false };
@@ -2391,6 +2439,102 @@ async function deleteAvatarFromSupabaseStorage(client, avatarUrl) {
   logSupabaseError("avatars.remove", error);
 }
 
+// src/server/reviewData.ts
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { parseCookie, stringifySetCookie } from "cookie";
+function availableAlias(taken) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  for (let length = 4; ; length++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const chars = [...randomBytes(length)].map((byte) => alphabet[byte % alphabet.length]).join("");
+      const alias = `Anonim \xB7 FZ-${chars}`;
+      if (!taken.has(alias)) return alias;
+    }
+  }
+}
+function purchaseProof(state, accountId, productId, orderId) {
+  if (!accountId) return;
+  for (const order of state.orders) {
+    if (orderId && order.id !== orderId) continue;
+    if (state.reviewPurchaseAccounts?.[order.id] !== accountId || order.userId !== accountId || order.paymentStatus !== "settlement" || order.status === "cancelled") continue;
+    const item = order.items.find((candidate) => candidate.productId === productId);
+    if (item) return { orderId: order.id, variantLabel: [item.colorName, item.size].filter(Boolean).join(" / ") };
+  }
+}
+function migrateReviews(state) {
+  const taken = new Set(state.products.flatMap((product) => product.reviews.map((review) => review.authorName ?? "")));
+  for (const product of state.products) {
+    for (const review of product.reviews) {
+      if (!validPublicRating(review) || state.reviewData?.[review.id]) continue;
+      const alias = availableAlias(taken);
+      taken.add(alias);
+      review.authorName = alias;
+      review.verified = false;
+      review.variantLabel = "";
+      review.topics = [];
+      (state.reviewData ??= {})[review.id] = { photos: [], voters: [] };
+    }
+  }
+}
+function photoUrl(id) {
+  return `/api/review-media/${id}`;
+}
+function publicReviews(state, product, voter) {
+  return product.reviews.filter(validPublicRating).map((review) => {
+    const stored = state.reviewData?.[review.id];
+    const proof = stored?.purchaseOrderId ? purchaseProof(state, stored.authorAccountId, product.id, stored.purchaseOrderId) : void 0;
+    const authorName = stored && review.authorName ? review.authorName : `Anonim \xB7 FZ-${createHash("sha256").update(review.id).digest("hex").slice(0, 10).toUpperCase()}`;
+    return {
+      id: review.id,
+      productId: product.id,
+      authorName,
+      verified: Boolean(proof),
+      rating: review.rating,
+      body: review.body,
+      variantLabel: proof?.variantLabel ?? "",
+      createdAt: review.createdAt,
+      topics: stored ? review.topics ?? [] : [],
+      photos: (stored?.photos ?? []).filter((photo) => photo.status === "approved").map((photo) => ({ id: photo.id, url: photoUrl(photo.id) })),
+      helpful: stored?.voters.length ?? 0,
+      helped: Boolean(voter && stored?.voters.includes(voter))
+    };
+  });
+}
+function projectProduct(state, product) {
+  return { ...product, reviews: publicReviews(state, product) };
+}
+function accountVoter(accountId) {
+  return `account:${accountId}`;
+}
+function mergeReviewVotes(state, guest, accountId) {
+  if (!guest) return;
+  const changes = Object.entries(state.reviewData ?? {}).filter(([, review]) => review.voters.includes(guest));
+  if (!changes.length) return;
+  state.reviewData = { ...state.reviewData };
+  for (const [id, review] of changes) {
+    const voters = [...new Set(review.voters.map((voter) => voter === guest ? accountVoter(accountId) : voter))];
+    state.reviewData[id] = { ...review, voters };
+  }
+}
+function guestReviewVoter(req, origin, res) {
+  const installation = createHash("sha256").update(origin?.origin ?? "standalone").digest("hex").slice(0, 12);
+  const name = `fazch_review_device_${installation}`;
+  const existing = parseCookie(req.headers.cookie || "")[name];
+  if (existing && /^[0-9a-f-]{36}$/.test(existing)) return `guest:${existing}`;
+  if (!res) return;
+  const id = randomUUID();
+  res.append("Set-Cookie", stringifySetCookie({
+    name,
+    value: id,
+    path: "/",
+    maxAge: 365 * 24 * 60 * 60,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: origin?.protocol === "https:"
+  }));
+  return `guest:${id}`;
+}
+
 // src/server/store.ts
 function stockPhaseOf(status) {
   switch (status) {
@@ -2607,7 +2751,18 @@ var FazchStore = class {
   }
   async init() {
     if (!this.initPromise) {
-      this.initPromise = this.refresh(true);
+      this.initPromise = this.refresh(true).then(() => {
+        if (process.env.VERCEL || this.isUsingSupabase()) return;
+        const before = Object.keys(this.state.reviewData ?? {}).length;
+        migrateReviews(this.state);
+        if (Object.keys(this.state.reviewData ?? {}).length !== before && OVERRIDE_DATA_DIR && fs.existsSync(STORE_PATH)) {
+          const backup = `${STORE_PATH}.before-review-migration`;
+          if (!fs.existsSync(backup)) {
+            fs.writeFileSync(backup, fs.readFileSync(STORE_PATH), { flag: "wx", mode: 384, flush: true });
+          }
+          this.writeLocalState();
+        }
+      });
     }
     return this.initPromise;
   }
@@ -2678,6 +2833,7 @@ var FazchStore = class {
     const previousUsers = structuredClone(this.state.users);
     const previousAuth = structuredClone(this.state.auth);
     const previousBootstrapHash = this.state.adminCredentialHash;
+    const previousReviewData = this.state.reviewData;
     try {
       const result = update(this.state);
       this.writeLocalState();
@@ -2686,6 +2842,23 @@ var FazchStore = class {
       this.state.users = previousUsers;
       this.state.auth = previousAuth;
       this.state.adminCredentialHash = previousBootstrapHash;
+      this.state.reviewData = previousReviewData;
+      throw error;
+    }
+  }
+  commitLocalReviews(update) {
+    if (process.env.VERCEL || this.isUsingSupabase()) throw new Error("Transactional review store unavailable");
+    const previousProducts = structuredClone(this.state.products);
+    const previousData = structuredClone(this.state.reviewData);
+    const previousAudit = structuredClone(this.state.reviewAudit);
+    try {
+      const result = update(this.state);
+      this.writeLocalState();
+      return result;
+    } catch (error) {
+      this.state.products = previousProducts;
+      this.state.reviewData = previousData;
+      this.state.reviewAudit = previousAudit;
       throw error;
     }
   }
@@ -2833,7 +3006,7 @@ var db = new FazchStore();
 import crypto3 from "node:crypto";
 import fs2 from "node:fs";
 import path2 from "node:path";
-import { parseCookie, stringifySetCookie } from "cookie";
+import { parseCookie as parseCookie2, stringifySetCookie as stringifySetCookie2 } from "cookie";
 import { z as z2 } from "zod";
 
 // src/utils/authNavigation.ts
@@ -2844,6 +3017,7 @@ var ADMIN_TABS = [
   "bundles",
   "categories",
   "customers",
+  "review-photos",
   "banners",
   "lookbooks",
   "blog",
@@ -3094,7 +3268,7 @@ function cookieName() {
   return origin ? `${COOKIE}_${digestToken(origin.origin).slice(0, 16)}` : COOKIE;
 }
 function sessionKey(req) {
-  const parsed = tokenSchema.safeParse(parseCookie(req.headers.cookie || "")[cookieName()]);
+  const parsed = tokenSchema.safeParse(parseCookie2(req.headers.cookie || "")[cookieName()]);
   return parsed.success ? digestToken(parsed.data) : void 0;
 }
 function configuredOrigin() {
@@ -3115,7 +3289,7 @@ function authAvailable() {
   return !installation || installation.origin === origin.origin;
 }
 function cookies(res, token, session) {
-  res.append("Set-Cookie", stringifySetCookie({
+  res.append("Set-Cookie", stringifySetCookie2({
     name: cookieName(),
     value: token,
     httpOnly: true,
@@ -3370,9 +3544,10 @@ function installAuthRoutes(app) {
       activeAt: now,
       provedAt: now
     };
-    authChange((auth) => {
+    authChange((auth, currentState) => {
       if (isAdmin && old?.session.userId === user.id) session.recoveryKey = old.key;
       if (!isAdmin) {
+        mergeReviewVotes(currentState, guestReviewVoter(req, configuredOrigin()), user.id);
         if (input.localWishlist) user.wishlistProductIds = mergeLocalAndServerWishlist(input.localWishlist, user.wishlistProductIds);
         if (input.localCart) user.cartItems = mergeLocalAndServerCart(input.localCart, user.cartItems);
       }
@@ -3536,8 +3711,8 @@ function openGrant(auth, installation, purpose, email) {
   return token;
 }
 function deliverInvite(purpose, email, token) {
-  const path4 = { setup: "/setup-pemilik", transfer: "/calon-pemilik", recovery: "/pemulihan-pemilik" }[purpose];
-  const url = new URL(path4, configuredOrigin());
+  const path5 = { setup: "/setup-pemilik", transfer: "/calon-pemilik", recovery: "/pemulihan-pemilik" }[purpose];
+  const url = new URL(path5, configuredOrigin());
   url.hash = token;
   const subject = { setup: "Aktivasi Pemilik Toko", transfer: "Undangan serah terima Pemilik Toko", recovery: "Pemulihan faktor Pemilik Toko" }[purpose];
   const message = purpose === "recovery" ? "Sesi dan faktor lama sudah dicabut. Buka tautan untuk mendaftarkan faktor pengganti." : "Buka tautan untuk memverifikasi email dan mendaftarkan faktor.";
@@ -3873,6 +4048,224 @@ function installOwnerRoutes(app) {
   }
 }
 
+// src/server/reviews.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+import fs4 from "node:fs";
+import path3 from "node:path";
+import { z as z4 } from "zod";
+var mediaDir = path3.join(LOCAL_DATA_DIR, "private-review-media");
+var idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+function writable(req, res) {
+  noStore(res);
+  if (process.env.VERCEL || db.isUsingSupabase()) {
+    res.status(503).json({ message: "Pengiriman ulasan sedang tidak tersedia." });
+    return false;
+  }
+  const origin = configuredOrigin();
+  if (origin && (req.headers.origin !== origin.origin || req.headers.host !== origin.host)) {
+    res.status(403).json({ message: "Alamat pemasangan tidak sesuai." });
+    return false;
+  }
+  return true;
+}
+function customer(req) {
+  if (req.session?.role !== "user") return void 0;
+  return db.getState().users.find((user) => user.id === req.session?.sub);
+}
+function findProduct(id) {
+  return db.getState().products.find((product) => product.isActive && (product.id === id || product.slug === id));
+}
+function findPhoto(id) {
+  if (!idPattern.test(id)) return;
+  const state = db.getState();
+  for (const product of state.products) {
+    for (const review of product.reviews) {
+      const photo = state.reviewData?.[review.id]?.photos.find((candidate) => candidate.id === id);
+      if (photo) return { photo, product, review };
+    }
+  }
+}
+async function normalizePhoto(data) {
+  const input = Buffer.from(data, "base64");
+  if (input.length > REVIEW_PHOTO_BYTES || input.toString("base64") !== data) throw new Error("File tidak valid");
+  const { default: sharp } = await import("sharp");
+  const image = sharp(input, { limitInputPixels: 25e6, failOn: "warning" });
+  const metadata = await image.metadata();
+  if (!["jpeg", "png", "webp"].includes(metadata.format ?? "") || (metadata.pages ?? 1) !== 1) {
+    throw new Error("Format tidak valid");
+  }
+  return image.autoOrient().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+}
+function installReviewRoutes(app) {
+  const previews = /* @__PURE__ */ new Map();
+  const productRoute = "/api/products/:id/reviews";
+  app.get(productRoute, optionalAuth, (req, res) => {
+    noStore(res);
+    const product = findProduct(req.params.id);
+    if (!product) return void res.sendStatus(404);
+    const user = customer(req);
+    const voter = user ? accountVoter(user.id) : guestReviewVoter(req, configuredOrigin(), res);
+    const all = publicReviews(db.getState(), product, voter);
+    const stars = String(req.query.stars ?? "").split(",").map(Number).filter((star) => Number.isInteger(star) && star >= 1 && star <= 5);
+    const rawTopics = String(req.query.topics ?? "").split(",");
+    const topics = REVIEW_TOPICS.filter((topic) => rawTopics.includes(topic));
+    const sort = Object.keys(REVIEW_SORTS).find((key) => key === req.query.sort);
+    const requestedPage = z4.coerce.number().int().min(1).max(1e5).catch(1).parse(req.query.page);
+    const matches = filterReviews(all, { stars, topics, photos: req.query.photos === "1", sort: sort ?? "helpful" });
+    const position = matches.findIndex((review) => review.id === req.query.locate);
+    const page = position >= 0 ? Math.floor(position / 6) + 1 : requestedPage;
+    const gallery = all.flatMap((review) => (review.photos ?? []).map((photo) => ({ ...photo, reviewId: review.id, authorName: review.authorName })));
+    res.json({ reviews: matches.slice((page - 1) * 6, page * 6), total: matches.length, page, summary: reviewSummary(all), gallery });
+  });
+  app.post(`${productRoute}/preview`, optionalAuth, (req, res) => {
+    if (!writable(req, res)) return;
+    const product = findProduct(req.params.id);
+    if (!product) return void res.sendStatus(404);
+    if (!db.checkRateLimit(`review-preview:${req.ip}`, 40, 6e4)) {
+      return void res.status(429).json({ message: "Tunggu sebentar lalu buka kembali formulir." });
+    }
+    const now = Date.now();
+    for (const [token2, preview] of previews) if (preview.expires <= now) previews.delete(token2);
+    if (previews.size >= 1e4) return void res.status(429).json({ message: "Tunggu sebentar lalu coba lagi." });
+    const user = customer(req);
+    const voter = user ? accountVoter(user.id) : guestReviewVoter(req, configuredOrigin(), res);
+    const taken = /* @__PURE__ */ new Set([
+      ...db.getState().products.flatMap((entry) => entry.reviews.map((review) => review.authorName ?? "")),
+      ...[...previews.values()].map((preview) => preview.name)
+    ]);
+    const name = user?.fullName ?? availableAlias(taken);
+    const token = randomUUID2();
+    previews.set(token, { productId: product.id, voter, name, expires: now + 30 * 6e4 });
+    res.json({ token, name });
+  });
+  app.post(productRoute, optionalAuth, async (req, res, next) => {
+    if (!writable(req, res)) return;
+    const product = findProduct(req.params.id);
+    if (!product) return void res.sendStatus(404);
+    if (!db.checkRateLimit(`review-create:${req.ip}`, 10, 6e4)) {
+      return void res.status(429).json({ message: "Terlalu banyak ulasan dikirim. Tunggu sebentar lalu coba lagi." });
+    }
+    const parsed = reviewCreateSchema.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ message: "Pilih 1\u20135 bintang, isi teks 5\u20131.000 karakter jika perlu, dan gunakan maksimal 3 foto berukuran 5 MB." });
+    const user = customer(req);
+    const voter = user ? accountVoter(user.id) : guestReviewVoter(req, configuredOrigin());
+    const { preview: token, rating, body, topics } = parsed.data;
+    const preview = previews.get(token);
+    const validPreview = () => preview && previews.get(token) === preview && preview.expires > Date.now() && preview.productId === product.id && preview.voter === voter && (!user || customer(req)?.fullName === preview.name);
+    const expired = () => res.status(409).json({ code: "REVIEW_PREVIEW_EXPIRED", message: "Nama pratinjau perlu diperbarui. Tinjau nama dan kirim ulang." });
+    if (!preview || !validPreview()) return void expired();
+    const normalized = [];
+    try {
+      for (const photo of parsed.data.photos) normalized.push(await normalizePhoto(photo.data));
+    } catch {
+      return void res.status(400).json({ message: "Foto gagal diproses. Ganti atau hapus foto. Gunakan JPEG, PNG, atau WebP hingga 5 MB." });
+    }
+    if (!validPreview() || findProduct(req.params.id) !== product) return void expired();
+    const photos = [];
+    try {
+      if (normalized.length) fs4.mkdirSync(mediaDir, { recursive: true, mode: 448 });
+      for (const bytes of normalized) {
+        const id = randomUUID2();
+        fs4.writeFileSync(path3.join(mediaDir, id), bytes, { flag: "wx", mode: 384 });
+        photos.push({ id, status: "pending" });
+      }
+      db.commitLocalReviews((state) => {
+        const proof = purchaseProof(state, user?.id, product.id);
+        const review = {
+          id: randomUUID2(),
+          productId: product.id,
+          authorName: preview.name,
+          rating,
+          body,
+          topics,
+          status: "published",
+          verified: Boolean(proof),
+          variantLabel: proof?.variantLabel ?? "",
+          createdAt: (/* @__PURE__ */ new Date()).toISOString()
+        };
+        product.reviews.unshift(review);
+        (state.reviewData ??= {})[review.id] = {
+          authorAccountId: user?.id,
+          purchaseOrderId: proof?.orderId,
+          photos,
+          voters: []
+        };
+      });
+    } catch (error) {
+      for (const photo of photos) fs4.rmSync(path3.join(mediaDir, photo.id), { force: true });
+      return next(error);
+    }
+    previews.delete(token);
+    res.status(201).json({ photoPending: photos.length > 0 });
+  });
+  app.put(`${productRoute}/:reviewId/helpful`, optionalAuth, (req, res) => {
+    if (!writable(req, res)) return;
+    const product = findProduct(req.params.id);
+    const state = db.getState();
+    const review = product && publicReviews(state, product).find((entry) => entry.id === req.params.reviewId);
+    const stored = review && state.reviewData?.[review.id];
+    if (!stored) return void res.sendStatus(404);
+    const selected = req.body?.selected;
+    if (typeof selected !== "boolean") return void res.sendStatus(400);
+    const user = customer(req);
+    const voter = user ? accountVoter(user.id) : guestReviewVoter(req, configuredOrigin());
+    if (!voter) return void res.status(409).json({ message: "Muat ulang ulasan sebelum memilih." });
+    if (!db.checkRateLimit(`review-vote-ip:${req.ip}`, 240, 6e4) || !db.checkRateLimit(`review-vote:${voter}`, 60, 6e4)) {
+      return void res.status(429).json({ message: "Tunggu sebentar sebelum memilih lagi." });
+    }
+    if (stored.voters.includes(voter) !== selected) {
+      db.commitLocalReviews(() => {
+        stored.voters = selected ? [...stored.voters, voter] : stored.voters.filter((entry) => entry !== voter);
+      });
+    }
+    res.json({ helped: selected, helpful: stored.voters.length });
+  });
+  app.get("/api/review-media/:id", (req, res) => {
+    noStore(res);
+    const result = findPhoto(req.params.id);
+    if (!result || !result.product.isActive || result.photo.status !== "approved" || !publicReviews(db.getState(), result.product).some((review) => review.id === result.review.id)) return void res.sendStatus(404);
+    res.type("image/webp").sendFile(path3.join(mediaDir, result.photo.id), { cacheControl: false });
+  });
+  app.get("/api/admin/review-photos", requireAdmin, (_req, res) => {
+    const state = db.getState();
+    res.json({ photos: state.products.flatMap((product) => product.reviews.flatMap(
+      (review) => (state.reviewData?.[review.id]?.photos ?? []).map((photo) => ({
+        ...photo,
+        productName: product.name,
+        authorName: review.authorName,
+        url: photo.status === "rejected" ? void 0 : `/api/admin/review-photos/${photo.id}`,
+        publicUrl: photo.status === "approved" ? photoUrl(photo.id) : void 0
+      }))
+    )) });
+  });
+  app.get("/api/admin/review-photos/:id", requireAdmin, (req, res) => {
+    const result = findPhoto(req.params.id);
+    if (!result || result.photo.status === "rejected") return void res.sendStatus(404);
+    res.type("image/webp").sendFile(path3.join(mediaDir, result.photo.id), { cacheControl: false });
+  });
+  app.patch("/api/admin/review-photos/:id", requireAdmin, (req, res) => {
+    if (!writable(req, res)) return;
+    const result = findPhoto(req.params.id);
+    if (!result) return void res.sendStatus(404);
+    const status = req.body?.status;
+    if (status !== "approved" && status !== "rejected") return void res.sendStatus(400);
+    if (result.photo.status === status) return void res.sendStatus(204);
+    if (result.photo.status === "rejected") return void res.sendStatus(409);
+    db.commitLocalReviews((state) => {
+      result.photo.status = status;
+      (state.reviewAudit ??= []).push({ photoId: result.photo.id, ownerId: req.session.sub, status, at: (/* @__PURE__ */ new Date()).toISOString() });
+    });
+    if (status === "rejected") {
+      try {
+        fs4.rmSync(path3.join(mediaDir, result.photo.id), { force: true });
+      } catch (error) {
+        console.error("[FAZCH] Private rejected review photo cleanup failed", error);
+      }
+    }
+    res.sendStatus(204);
+  });
+}
+
 // server.ts
 function getClientIp(req) {
   const fwd = req.headers["x-forwarded-for"];
@@ -3983,7 +4376,7 @@ async function createApp(options = {}) {
   const defaultJsonParser = express.json({ limit: "8mb" });
   const uploadJsonParser = express.json({ limit: "24mb" });
   app.use((req, res, next) => {
-    if (req.path === "/api/admin/upload" || req.path === "/api/auth/avatar") {
+    if (req.path === "/api/admin/upload" || req.path === "/api/auth/avatar" || /^\/api\/products\/[^/]+\/reviews\/?$/.test(req.path)) {
       uploadJsonParser(req, res, next);
       return;
     }
@@ -4005,8 +4398,8 @@ async function createApp(options = {}) {
   });
   if (!process.env.VERCEL) {
     try {
-      if (!fs4.existsSync(UPLOADS_DIR)) {
-        fs4.mkdirSync(UPLOADS_DIR, { recursive: true });
+      if (!fs5.existsSync(UPLOADS_DIR)) {
+        fs5.mkdirSync(UPLOADS_DIR, { recursive: true });
       }
       app.use("/uploads", express.static(UPLOADS_DIR));
     } catch {
@@ -4017,7 +4410,7 @@ async function createApp(options = {}) {
     const now = Date.now();
     res.json({
       categories: state.categories.filter((c) => c.isActive).sort((a, b) => a.sortOrder - b.sortOrder),
-      products: state.products.filter((p) => p.isActive),
+      products: state.products.filter((p) => p.isActive).map((product) => projectProduct(state, product)),
       banners: state.banners.filter((b) => isBannerActiveInSlot(b, void 0, now)).sort((a, b) => a.sortOrder - b.sortOrder),
       bundles: state.bundles.filter((b) => b.isActive).sort((a, b) => a.sortOrder - b.sortOrder),
       lookbooks: state.lookbooks.filter((l) => l.isActive).sort((a, b) => a.sortOrder - b.sortOrder),
@@ -4040,80 +4433,18 @@ async function createApp(options = {}) {
       excludeProductId: exclude,
       max
     });
-    res.json({ products });
+    res.json({ products: products.map((product) => projectProduct(state, product)) });
   });
-  const sanitizePlainText = (input) => input.replace(/\0/g, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
-  app.post("/api/products/:id/reviews", optionalAuth, async (req, res) => {
-    const ip = getClientIp(req);
-    if (!db.checkRateLimit(`reviews:${ip}`, 10, 6e4)) {
-      res.status(429).json({
-        code: "RATE_LIMITED",
-        message: "Terlalu banyak ulasan dikirim. Tunggu sebentar lalu coba lagi."
-      });
-      return;
-    }
-    const parsed = reviewCreateSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json(formatZodError(parsed.error));
-      return;
-    }
-    const state = db.getState();
-    const product = state.products.find(
-      (p) => p.isActive && (p.id === req.params.id || p.slug === req.params.id)
-    );
-    if (!product) {
-      res.status(404).json({ code: "NOT_FOUND", message: "Produk tidak ditemukan." });
-      return;
-    }
-    const authUser = req.session && req.session.role === "user" ? state.users.find((u) => u.id === req.session.sub) : void 0;
-    const cleanBody = sanitizePlainText(parsed.data.body);
-    if (cleanBody.length < 5) {
-      res.status(400).json({
-        code: "VALIDATION_ERROR",
-        message: "Komentar minimal 5 karakter yang valid.",
-        fields: { body: "Komentar minimal 5 karakter yang valid." }
-      });
-      return;
-    }
-    const rawAuthor = parsed.data.authorName ?? authUser?.fullName ?? "Pembeli FAZCH";
-    const cleanAuthor = sanitizePlainText(rawAuthor);
-    if (cleanAuthor.length < 2) {
-      res.status(400).json({
-        code: "VALIDATION_ERROR",
-        message: "Nama minimal 2 karakter yang valid.",
-        fields: { authorName: "Nama minimal 2 karakter yang valid." }
-      });
-      return;
-    }
-    const cleanVariant = sanitizePlainText(parsed.data.variantLabel || "");
-    const isVerifiedBuyer = Boolean(
-      authUser && state.orders.some(
-        (o) => (o.userId === authUser.id || normalizeWhatsapp(o.customerPhone) === normalizeWhatsapp(authUser.phone)) && o.paymentStatus === "settlement" && o.items.some((item) => item.productId === product.id)
-      )
-    );
-    const review = {
-      id: `rev-${crypto5.randomUUID().slice(0, 10)}`,
-      productId: product.id,
-      authorName: cleanAuthor,
-      verified: isVerifiedBuyer,
-      rating: parsed.data.rating,
-      body: cleanBody,
-      variantLabel: cleanVariant || "Pengunjung FAZCH",
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    product.reviews.unshift(review);
-    await db.persist();
-    res.status(201).json({ review });
-  });
+  installReviewRoutes(app);
   app.get("/api/shipping/areas", async (req, res) => {
     const q = typeof req.query.q === "string" ? req.query.q : "";
     const areas = await shippingProvider.searchAreas(q);
     res.json({ areas });
   });
   app.post("/api/shipping/rates", async (req, res) => {
-    const schema = z4.object({
-      areaCode: z4.string().min(1),
-      weightGrams: z4.number().int().min(1).max(5e4).default(350)
+    const schema = z5.object({
+      areaCode: z5.string().min(1),
+      weightGrams: z5.number().int().min(1).max(5e4).default(350)
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4128,10 +4459,10 @@ async function createApp(options = {}) {
     }
   });
   app.post("/api/cart/validate", async (req, res) => {
-    const schema = z4.object({
-      items: z4.array(z4.object({ variantId: z4.string().min(1), qty: z4.number().int().min(1).max(20) })),
-      areaCode: z4.string().optional(),
-      shippingRateId: z4.string().optional()
+    const schema = z5.object({
+      items: z5.array(z5.object({ variantId: z5.string().min(1), qty: z5.number().int().min(1).max(20) })),
+      areaCode: z5.string().optional(),
+      shippingRateId: z5.string().optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4179,8 +4510,8 @@ async function createApp(options = {}) {
       });
       return;
     }
-    const bodySchema = z4.object({
-      items: z4.array(z4.object({ variantId: z4.string().min(1), qty: z4.number().int().min(1).max(20) })).min(1),
+    const bodySchema = z5.object({
+      items: z5.array(z5.object({ variantId: z5.string().min(1), qty: z5.number().int().min(1).max(20) })).min(1),
       checkout: checkoutFormSchema
     });
     const parsed = bodySchema.safeParse(req.body);
@@ -4315,7 +4646,9 @@ async function createApp(options = {}) {
         }
       ]
     };
-    db.getState().orders.unshift(newOrder);
+    const checkoutState = db.getState();
+    checkoutState.orders.unshift(newOrder);
+    if (newOrder.userId) (checkoutState.reviewPurchaseAccounts ??= {})[newOrder.id] = newOrder.userId;
     await db.persist();
     res.status(201).json({
       order: newOrder,
@@ -4339,12 +4672,12 @@ async function createApp(options = {}) {
     res.json({ order });
   });
   app.post("/api/payments/notify", async (req, res) => {
-    const schema = z4.object({
-      order_id: z4.string().min(1),
-      status_code: z4.string().min(1),
-      gross_amount: z4.string().min(1),
-      signature_key: z4.string().min(1),
-      transaction_status: z4.string().min(1)
+    const schema = z5.object({
+      order_id: z5.string().min(1),
+      status_code: z5.string().min(1),
+      gross_amount: z5.string().min(1),
+      signature_key: z5.string().min(1),
+      transaction_status: z5.string().min(1)
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4409,10 +4742,10 @@ async function createApp(options = {}) {
     res.json({ ok: true });
   });
   app.post("/api/payments/:orderNo/sandbox-action", async (req, res) => {
-    const schema = z4.object({
-      phone: z4.string().min(1),
-      action: z4.enum(["settle", "expire", "fail", "recreate"]),
-      paymentMethod: z4.enum([
+    const schema = z5.object({
+      phone: z5.string().min(1),
+      action: z5.enum(["settle", "expire", "fail", "recreate"]),
+      paymentMethod: z5.enum([
         "qris",
         "va_bca",
         "va_mandiri",
@@ -4567,10 +4900,10 @@ async function createApp(options = {}) {
     res.json({ ok: true, message: "Terima kasih! Kamu terdaftar untuk info koleksi terbaru FAZCH." });
   });
   app.post("/api/analytics", async (req, res) => {
-    const schema = z4.object({
-      event: z4.string().min(1).max(60),
-      payload: z4.record(z4.string(), z4.union([z4.string(), z4.number(), z4.boolean()])).default({}),
-      timestamp: z4.string().optional()
+    const schema = z5.object({
+      event: z5.string().min(1).max(60),
+      payload: z5.record(z5.string(), z5.union([z5.string(), z5.number(), z5.boolean()])).default({}),
+      timestamp: z5.string().optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4602,9 +4935,9 @@ async function createApp(options = {}) {
     });
   });
   app.patch("/api/auth/profile", requireAuth, async (req, res) => {
-    const schema = z4.object({
-      fullName: z4.string().trim().min(2).max(80),
-      phone: z4.string().trim().transform(normalizeWhatsapp).refine((v) => /^08\d{8,11}$/.test(v), "Nomor WhatsApp tidak valid")
+    const schema = z5.object({
+      fullName: z5.string().trim().min(2).max(80),
+      phone: z5.string().trim().transform(normalizeWhatsapp).refine((v) => /^08\d{8,11}$/.test(v), "Nomor WhatsApp tidak valid")
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4622,10 +4955,10 @@ async function createApp(options = {}) {
     res.json({ profile: toPublicProfile(user) });
   });
   app.post("/api/auth/avatar", requireAuth, async (req, res) => {
-    const schema = z4.object({
-      filename: z4.string().trim().min(1).max(160),
-      mimeType: z4.enum(["image/jpeg", "image/png", "image/webp"]),
-      dataBase64: z4.string().min(10)
+    const schema = z5.object({
+      filename: z5.string().trim().min(1).max(160),
+      mimeType: z5.enum(["image/jpeg", "image/png", "image/webp"]),
+      dataBase64: z5.string().min(10)
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4684,19 +5017,19 @@ async function createApp(options = {}) {
         });
         return;
       } else {
-        if (!fs4.existsSync(AVATARS_DIR)) {
-          fs4.mkdirSync(AVATARS_DIR, { recursive: true });
+        if (!fs5.existsSync(AVATARS_DIR)) {
+          fs5.mkdirSync(AVATARS_DIR, { recursive: true });
         }
-        const dest = path3.resolve(AVATARS_DIR, fileName);
-        if (!dest.startsWith(AVATARS_DIR + path3.sep)) {
+        const dest = path4.resolve(AVATARS_DIR, fileName);
+        if (!dest.startsWith(AVATARS_DIR + path4.sep)) {
           res.status(400).json({ code: "INVALID_PATH", message: "Lokasi file tidak valid." });
           return;
         }
-        fs4.writeFileSync(dest, buffer);
+        fs5.writeFileSync(dest, buffer);
         if (prevAvatarUrl && prevAvatarUrl.startsWith("/uploads/avatars/")) {
-          const prevFile = path3.resolve(AVATARS_DIR, path3.basename(prevAvatarUrl));
-          if (prevFile.startsWith(AVATARS_DIR + path3.sep) && fs4.existsSync(prevFile)) {
-            fs4.unlinkSync(prevFile);
+          const prevFile = path4.resolve(AVATARS_DIR, path4.basename(prevAvatarUrl));
+          if (prevFile.startsWith(AVATARS_DIR + path4.sep) && fs5.existsSync(prevFile)) {
+            fs5.unlinkSync(prevFile);
           }
         }
         user.avatarUrl = `/uploads/avatars/${fileName}`;
@@ -4721,9 +5054,9 @@ async function createApp(options = {}) {
     if (supabaseClient && prevAvatarUrl) {
       await deleteAvatarFromSupabaseStorage(supabaseClient, prevAvatarUrl);
     } else if (!process.env.VERCEL && prevAvatarUrl && prevAvatarUrl.startsWith("/uploads/avatars/")) {
-      const prevFile = path3.resolve(AVATARS_DIR, path3.basename(prevAvatarUrl));
-      if (prevFile.startsWith(AVATARS_DIR + path3.sep) && fs4.existsSync(prevFile)) {
-        fs4.unlinkSync(prevFile);
+      const prevFile = path4.resolve(AVATARS_DIR, path4.basename(prevAvatarUrl));
+      if (prevFile.startsWith(AVATARS_DIR + path4.sep) && fs5.existsSync(prevFile)) {
+        fs5.unlinkSync(prevFile);
       }
     }
     user.avatarUrl = null;
@@ -4749,17 +5082,17 @@ async function createApp(options = {}) {
     res.json({ ok: true, message: "Kata sandi berhasil diperbarui." });
   });
   app.post("/api/auth/addresses", requireAuth, async (req, res) => {
-    const schema = z4.object({
-      label: z4.string().trim().min(2).max(40),
-      recipientName: z4.string().trim().min(2).max(80),
-      phone: z4.string().trim().transform(normalizeWhatsapp),
-      areaCode: z4.string().min(1),
-      areaLabel: z4.string().min(1),
-      city: z4.string().min(1),
-      district: z4.string().min(1),
-      postalCode: z4.string().min(4),
-      streetAddress: z4.string().trim().min(10).max(300),
-      isDefault: z4.boolean().default(false)
+    const schema = z5.object({
+      label: z5.string().trim().min(2).max(40),
+      recipientName: z5.string().trim().min(2).max(80),
+      phone: z5.string().trim().transform(normalizeWhatsapp),
+      areaCode: z5.string().min(1),
+      areaLabel: z5.string().min(1),
+      city: z5.string().min(1),
+      district: z5.string().min(1),
+      postalCode: z5.string().min(4),
+      streetAddress: z5.string().trim().min(10).max(300),
+      isDefault: z5.boolean().default(false)
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4796,9 +5129,9 @@ async function createApp(options = {}) {
     res.json({ profile: toPublicProfile(user) });
   });
   app.post("/api/auth/sync", requireAuth, async (req, res) => {
-    const schema = z4.object({
-      wishlistProductIds: z4.array(z4.string()).optional(),
-      cartItems: z4.array(z4.object({ variantId: z4.string(), qty: z4.number().int().min(1) })).optional()
+    const schema = z5.object({
+      wishlistProductIds: z5.array(z5.string()).optional(),
+      cartItems: z5.array(z5.object({ variantId: z5.string(), qty: z5.number().int().min(1) })).optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4810,9 +5143,10 @@ async function createApp(options = {}) {
       res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
       return;
     }
-    if (parsed.data.wishlistProductIds) user.wishlistProductIds = parsed.data.wishlistProductIds;
-    if (parsed.data.cartItems) user.cartItems = parsed.data.cartItems;
-    await db.persist();
+    authChange(() => {
+      if (parsed.data.wishlistProductIds) user.wishlistProductIds = parsed.data.wishlistProductIds;
+      if (parsed.data.cartItems) user.cartItems = parsed.data.cartItems;
+    });
     res.json({ ok: true });
   });
   app.get("/api/auth/orders", requireAuth, (req, res) => {
@@ -4858,10 +5192,10 @@ async function createApp(options = {}) {
     res.status(410).json({ message: "Gunakan Serah terima kepemilikan di Pengaturan." });
   });
   app.post("/api/admin/upload", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      filename: z4.string().trim().min(1).max(160),
-      mimeType: z4.enum(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"]),
-      dataBase64: z4.string().min(10)
+    const schema = z5.object({
+      filename: z5.string().trim().min(1).max(160),
+      mimeType: z5.enum(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"]),
+      dataBase64: z5.string().min(10)
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4905,15 +5239,15 @@ async function createApp(options = {}) {
       return;
     }
     try {
-      if (!fs4.existsSync(UPLOADS_DIR)) {
-        fs4.mkdirSync(UPLOADS_DIR, { recursive: true });
+      if (!fs5.existsSync(UPLOADS_DIR)) {
+        fs5.mkdirSync(UPLOADS_DIR, { recursive: true });
       }
-      const dest = path3.resolve(UPLOADS_DIR, fileName);
-      if (!dest.startsWith(UPLOADS_DIR + path3.sep)) {
+      const dest = path4.resolve(UPLOADS_DIR, fileName);
+      if (!dest.startsWith(UPLOADS_DIR + path4.sep)) {
         res.status(400).json({ code: "INVALID_PATH", message: "Lokasi file tidak valid." });
         return;
       }
-      fs4.writeFileSync(dest, buffer);
+      fs5.writeFileSync(dest, buffer);
       res.status(201).json({
         url: `/uploads/${fileName}`,
         size: buffer.length,
@@ -4928,13 +5262,13 @@ async function createApp(options = {}) {
     }
   });
   app.post("/api/admin/categories", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      name: z4.string().trim().min(2).max(80),
-      slug: z4.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/).optional(),
-      description: z4.string().trim().min(4).max(300).default("Koleksi busana muslim FAZCH"),
+    const schema = z5.object({
+      name: z5.string().trim().min(2).max(80),
+      slug: z5.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/).optional(),
+      description: z5.string().trim().min(4).max(300).default("Koleksi busana muslim FAZCH"),
       imageUrl: mediaUrlSchema,
-      sortOrder: z4.number().int().min(0).max(999).optional(),
-      isActive: z4.boolean().default(true)
+      sortOrder: z5.number().int().min(0).max(999).optional(),
+      isActive: z5.boolean().default(true)
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4965,13 +5299,13 @@ async function createApp(options = {}) {
     res.status(201).json({ category });
   });
   app.patch("/api/admin/categories/:id", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      name: z4.string().trim().min(2).max(80).optional(),
-      slug: z4.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/).optional(),
-      description: z4.string().trim().max(300).optional(),
+    const schema = z5.object({
+      name: z5.string().trim().min(2).max(80).optional(),
+      slug: z5.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/).optional(),
+      description: z5.string().trim().max(300).optional(),
       imageUrl: mediaUrlSchema.optional(),
-      sortOrder: z4.number().int().min(0).max(999).optional(),
-      isActive: z4.boolean().optional()
+      sortOrder: z5.number().int().min(0).max(999).optional(),
+      isActive: z5.boolean().optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5024,43 +5358,43 @@ async function createApp(options = {}) {
     await db.persist();
     res.json({ ok: true });
   });
-  const productVariantInputSchema = z4.object({
-    id: z4.string().optional(),
-    colorName: z4.string().trim().min(1).max(40),
-    colorHex: z4.string().regex(/^#[0-9A-Fa-f]{6}$/),
-    size: z4.string().trim().min(1).max(16),
-    sku: z4.string().trim().min(2).max(40).optional(),
-    price: z4.number().int().min(1e4).nullable().optional(),
-    stock: z4.number().int().min(0).max(9999)
+  const productVariantInputSchema = z5.object({
+    id: z5.string().optional(),
+    colorName: z5.string().trim().min(1).max(40),
+    colorHex: z5.string().regex(/^#[0-9A-Fa-f]{6}$/),
+    size: z5.string().trim().min(1).max(16),
+    sku: z5.string().trim().min(2).max(40).optional(),
+    price: z5.number().int().min(1e4).nullable().optional(),
+    stock: z5.number().int().min(0).max(9999)
   });
-  const productImageInputSchema = z4.object({
-    id: z4.string().optional(),
+  const productImageInputSchema = z5.object({
+    id: z5.string().optional(),
     url: mediaUrlSchema,
-    alt: z4.string().trim().max(160).default(""),
-    sortOrder: z4.number().int().min(0).optional()
+    alt: z5.string().trim().max(160).default(""),
+    sortOrder: z5.number().int().min(0).optional()
   });
   app.post("/api/admin/products", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      name: z4.string().trim().min(3).max(120),
-      slug: z4.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
-      categorySlug: z4.string().trim().min(1),
-      collectionLabel: z4.string().trim().min(2).max(40).default("Koleksi Baru"),
-      basePrice: z4.number().int().min(1e4).max(1e7),
-      comparePrice: z4.number().int().min(1e4).max(1e7).nullable().optional(),
-      weightGrams: z4.number().int().min(50).max(2e4).default(320),
-      occasions: z4.array(z4.enum(["harian", "shalat", "formal", "couple"])).optional(),
-      modelNote: z4.string().trim().max(140).optional(),
-      description: z4.string().trim().min(10).max(3e3),
-      material: z4.string().trim().min(4).max(400),
-      care: z4.string().trim().min(4).max(400),
-      isActive: z4.boolean().default(true),
+    const schema = z5.object({
+      name: z5.string().trim().min(3).max(120),
+      slug: z5.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
+      categorySlug: z5.string().trim().min(1),
+      collectionLabel: z5.string().trim().min(2).max(40).default("Koleksi Baru"),
+      basePrice: z5.number().int().min(1e4).max(1e7),
+      comparePrice: z5.number().int().min(1e4).max(1e7).nullable().optional(),
+      weightGrams: z5.number().int().min(50).max(2e4).default(320),
+      occasions: z5.array(z5.enum(["harian", "shalat", "formal", "couple"])).optional(),
+      modelNote: z5.string().trim().max(140).optional(),
+      description: z5.string().trim().min(10).max(3e3),
+      material: z5.string().trim().min(4).max(400),
+      care: z5.string().trim().min(4).max(400),
+      isActive: z5.boolean().default(true),
       imageUrl: mediaUrlSchema.optional(),
-      images: z4.array(productImageInputSchema).optional(),
-      colorName: z4.string().trim().min(2).max(40).default("Hitam Arang"),
-      colorHex: z4.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#1F1F1F"),
-      sizes: z4.array(z4.string().min(1).max(16)).optional(),
-      stockPerSize: z4.number().int().min(0).max(500).default(10),
-      variants: z4.array(productVariantInputSchema).optional()
+      images: z5.array(productImageInputSchema).optional(),
+      colorName: z5.string().trim().min(2).max(40).default("Hitam Arang"),
+      colorHex: z5.string().regex(/^#[0-9A-Fa-f]{6}$/).default("#1F1F1F"),
+      sizes: z5.array(z5.string().min(1).max(16)).optional(),
+      stockPerSize: z5.number().int().min(0).max(500).default(10),
+      variants: z5.array(productVariantInputSchema).optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5142,23 +5476,23 @@ async function createApp(options = {}) {
     res.status(201).json({ product });
   });
   app.patch("/api/admin/products/:id", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      name: z4.string().trim().min(3).max(120).optional(),
-      slug: z4.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
-      categorySlug: z4.string().trim().min(1).optional(),
-      collectionLabel: z4.string().trim().min(2).max(40).optional(),
-      description: z4.string().trim().min(10).max(3e3).optional(),
-      material: z4.string().trim().min(4).max(400).optional(),
-      care: z4.string().trim().min(4).max(400).optional(),
-      modelNote: z4.string().trim().max(140).nullable().optional(),
-      basePrice: z4.number().int().min(1e4).max(1e7).optional(),
-      comparePrice: z4.number().int().min(1e4).max(1e7).nullable().optional(),
-      weightGrams: z4.number().int().min(50).max(2e4).optional(),
-      occasions: z4.array(z4.enum(["harian", "shalat", "formal", "couple"])).optional(),
-      isActive: z4.boolean().optional(),
-      images: z4.array(productImageInputSchema).min(1).optional(),
-      variants: z4.array(productVariantInputSchema).min(1).optional(),
-      variantStocks: z4.array(z4.object({ variantId: z4.string(), stock: z4.number().int().min(0) })).optional()
+    const schema = z5.object({
+      name: z5.string().trim().min(3).max(120).optional(),
+      slug: z5.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
+      categorySlug: z5.string().trim().min(1).optional(),
+      collectionLabel: z5.string().trim().min(2).max(40).optional(),
+      description: z5.string().trim().min(10).max(3e3).optional(),
+      material: z5.string().trim().min(4).max(400).optional(),
+      care: z5.string().trim().min(4).max(400).optional(),
+      modelNote: z5.string().trim().max(140).nullable().optional(),
+      basePrice: z5.number().int().min(1e4).max(1e7).optional(),
+      comparePrice: z5.number().int().min(1e4).max(1e7).nullable().optional(),
+      weightGrams: z5.number().int().min(50).max(2e4).optional(),
+      occasions: z5.array(z5.enum(["harian", "shalat", "formal", "couple"])).optional(),
+      isActive: z5.boolean().optional(),
+      images: z5.array(productImageInputSchema).min(1).optional(),
+      variants: z5.array(productVariantInputSchema).min(1).optional(),
+      variantStocks: z5.array(z5.object({ variantId: z5.string(), stock: z5.number().int().min(0) })).optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5244,22 +5578,22 @@ async function createApp(options = {}) {
     await db.persist();
     res.json({ ok: true });
   });
-  const bundleItemInputSchema = z4.object({
-    productId: z4.string().trim().min(1),
-    qty: z4.number().int().min(1).max(10).default(1)
+  const bundleItemInputSchema = z5.object({
+    productId: z5.string().trim().min(1),
+    qty: z5.number().int().min(1).max(10).default(1)
   });
   app.post("/api/admin/bundles", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      title: z4.string().trim().min(3).max(120),
-      slug: z4.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
-      subtitle: z4.string().trim().min(2).max(180),
-      description: z4.string().trim().max(500).default(""),
+    const schema = z5.object({
+      title: z5.string().trim().min(3).max(120),
+      slug: z5.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
+      subtitle: z5.string().trim().min(2).max(180),
+      description: z5.string().trim().max(500).default(""),
       imageUrl: mediaUrlSchema,
-      items: z4.array(bundleItemInputSchema).min(2, "Bundle minimal terdiri dari 2 item produk"),
-      discountPercent: z4.number().int().min(1).max(80).nullable().optional(),
-      bundlePrice: z4.number().int().min(1e4).max(2e7).nullable().optional(),
-      sortOrder: z4.number().int().min(0).max(999).optional(),
-      isActive: z4.boolean().default(true)
+      items: z5.array(bundleItemInputSchema).min(2, "Bundle minimal terdiri dari 2 item produk"),
+      discountPercent: z5.number().int().min(1).max(80).nullable().optional(),
+      bundlePrice: z5.number().int().min(1e4).max(2e7).nullable().optional(),
+      sortOrder: z5.number().int().min(0).max(999).optional(),
+      isActive: z5.boolean().default(true)
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5300,17 +5634,17 @@ async function createApp(options = {}) {
     res.status(201).json({ bundle });
   });
   app.patch("/api/admin/bundles/:id", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      title: z4.string().trim().min(3).max(120).optional(),
-      slug: z4.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
-      subtitle: z4.string().trim().min(2).max(180).optional(),
-      description: z4.string().trim().max(500).optional(),
+    const schema = z5.object({
+      title: z5.string().trim().min(3).max(120).optional(),
+      slug: z5.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
+      subtitle: z5.string().trim().min(2).max(180).optional(),
+      description: z5.string().trim().max(500).optional(),
       imageUrl: mediaUrlSchema.optional(),
-      items: z4.array(bundleItemInputSchema).min(2).optional(),
-      discountPercent: z4.number().int().min(1).max(80).nullable().optional(),
-      bundlePrice: z4.number().int().min(1e4).max(2e7).nullable().optional(),
-      sortOrder: z4.number().int().min(0).max(999).optional(),
-      isActive: z4.boolean().optional()
+      items: z5.array(bundleItemInputSchema).min(2).optional(),
+      discountPercent: z5.number().int().min(1).max(80).nullable().optional(),
+      bundlePrice: z5.number().int().min(1e4).max(2e7).nullable().optional(),
+      sortOrder: z5.number().int().min(0).max(999).optional(),
+      isActive: z5.boolean().optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5344,14 +5678,14 @@ async function createApp(options = {}) {
     res.json({ ok: true });
   });
   app.post("/api/admin/lookbooks", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      title: z4.string().trim().min(3).max(120),
-      caption: z4.string().trim().min(3).max(320),
+    const schema = z5.object({
+      title: z5.string().trim().min(3).max(120),
+      caption: z5.string().trim().min(3).max(320),
       imageUrl: mediaUrlSchema,
       videoUrl: optionalVideoUrlSchema,
-      productIds: z4.array(z4.string().min(1)).min(1, "Tandai minimal 1 produk pada look ini"),
-      sortOrder: z4.number().int().min(0).max(999).optional(),
-      isActive: z4.boolean().default(true)
+      productIds: z5.array(z5.string().min(1)).min(1, "Tandai minimal 1 produk pada look ini"),
+      sortOrder: z5.number().int().min(0).max(999).optional(),
+      isActive: z5.boolean().default(true)
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5375,14 +5709,14 @@ async function createApp(options = {}) {
     res.status(201).json({ lookbook: item });
   });
   app.patch("/api/admin/lookbooks/:id", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      title: z4.string().trim().min(3).max(120).optional(),
-      caption: z4.string().trim().min(3).max(320).optional(),
+    const schema = z5.object({
+      title: z5.string().trim().min(3).max(120).optional(),
+      caption: z5.string().trim().min(3).max(320).optional(),
       imageUrl: mediaUrlSchema.optional(),
       videoUrl: optionalVideoUrlSchema,
-      productIds: z4.array(z4.string().min(1)).min(1).optional(),
-      sortOrder: z4.number().int().min(0).max(999).optional(),
-      isActive: z4.boolean().optional()
+      productIds: z5.array(z5.string().min(1)).min(1).optional(),
+      sortOrder: z5.number().int().min(0).max(999).optional(),
+      isActive: z5.boolean().optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5415,8 +5749,8 @@ async function createApp(options = {}) {
     res.json({ ok: true });
   });
   app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      status: z4.enum([
+    const schema = z5.object({
+      status: z5.enum([
         "pending_payment",
         "paid",
         "processing",
@@ -5425,8 +5759,8 @@ async function createApp(options = {}) {
         "completed",
         "cancelled"
       ]),
-      trackingNo: z4.string().trim().max(60).nullable().optional(),
-      note: z4.string().trim().max(240).optional()
+      trackingNo: z5.string().trim().max(60).nullable().optional(),
+      note: z5.string().trim().max(240).optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5485,20 +5819,20 @@ async function createApp(options = {}) {
     res.json({ order });
   });
   app.post("/api/admin/banners", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      slot: z4.enum(["hero", "promo", "category_tile"]).default("promo"),
-      eyebrow: z4.string().trim().max(80).optional(),
-      title: z4.string().trim().min(2).max(120),
-      subtitle: z4.string().trim().min(2).max(320),
-      ctaLabel: z4.string().trim().min(1).max(40),
-      ctaUrl: z4.string().trim().startsWith("/"),
+    const schema = z5.object({
+      slot: z5.enum(["hero", "promo", "category_tile"]).default("promo"),
+      eyebrow: z5.string().trim().max(80).optional(),
+      title: z5.string().trim().min(2).max(120),
+      subtitle: z5.string().trim().min(2).max(320),
+      ctaLabel: z5.string().trim().min(1).max(40),
+      ctaUrl: z5.string().trim().startsWith("/"),
       imageUrl: mediaUrlSchema,
       videoUrl: optionalVideoUrlSchema,
-      metadata: z4.record(z4.string(), z4.string()).optional(),
-      startsAt: z4.string().default("2026-01-01T00:00:00.000Z"),
-      endsAt: z4.string().default("2028-12-31T23:59:59.000Z"),
-      sortOrder: z4.number().int().min(0).max(999).optional(),
-      isActive: z4.boolean().default(true)
+      metadata: z5.record(z5.string(), z5.string()).optional(),
+      startsAt: z5.string().default("2026-01-01T00:00:00.000Z"),
+      endsAt: z5.string().default("2028-12-31T23:59:59.000Z"),
+      sortOrder: z5.number().int().min(0).max(999).optional(),
+      isActive: z5.boolean().default(true)
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5520,20 +5854,20 @@ async function createApp(options = {}) {
     res.status(201).json({ banner });
   });
   app.patch("/api/admin/banners/:id", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      slot: z4.enum(["hero", "promo", "category_tile"]).optional(),
-      eyebrow: z4.string().trim().max(80).optional(),
-      title: z4.string().trim().min(2).max(120).optional(),
-      subtitle: z4.string().trim().min(2).max(320).optional(),
-      ctaLabel: z4.string().trim().min(1).max(40).optional(),
-      ctaUrl: z4.string().trim().startsWith("/").optional(),
+    const schema = z5.object({
+      slot: z5.enum(["hero", "promo", "category_tile"]).optional(),
+      eyebrow: z5.string().trim().max(80).optional(),
+      title: z5.string().trim().min(2).max(120).optional(),
+      subtitle: z5.string().trim().min(2).max(320).optional(),
+      ctaLabel: z5.string().trim().min(1).max(40).optional(),
+      ctaUrl: z5.string().trim().startsWith("/").optional(),
       imageUrl: mediaUrlSchema.optional(),
       videoUrl: optionalVideoUrlSchema,
-      metadata: z4.record(z4.string(), z4.string()).optional(),
-      startsAt: z4.string().optional(),
-      endsAt: z4.string().optional(),
-      sortOrder: z4.number().int().min(0).max(999).optional(),
-      isActive: z4.boolean().optional()
+      metadata: z5.record(z5.string(), z5.string()).optional(),
+      startsAt: z5.string().optional(),
+      endsAt: z5.string().optional(),
+      sortOrder: z5.number().int().min(0).max(999).optional(),
+      isActive: z5.boolean().optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5566,18 +5900,18 @@ async function createApp(options = {}) {
     res.json({ ok: true });
   });
   app.post("/api/admin/posts", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      title: z4.string().trim().min(5).max(140),
-      slug: z4.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/).optional(),
-      category: z4.string().trim().min(2).max(40),
-      excerpt: z4.string().trim().min(10).max(300),
-      bodyMd: z4.string().trim().min(20),
-      status: z4.enum(["draft", "scheduled", "published"]).default("published"),
-      publishedAt: z4.string().optional(),
+    const schema = z5.object({
+      title: z5.string().trim().min(5).max(140),
+      slug: z5.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/).optional(),
+      category: z5.string().trim().min(2).max(40),
+      excerpt: z5.string().trim().min(10).max(300),
+      bodyMd: z5.string().trim().min(20),
+      status: z5.enum(["draft", "scheduled", "published"]).default("published"),
+      publishedAt: z5.string().optional(),
       coverUrl: mediaUrlSchema,
-      metaTitle: z4.string().trim().max(160).optional(),
-      metaDesc: z4.string().trim().max(300).optional(),
-      relatedProductSlugs: z4.array(z4.string()).optional()
+      metaTitle: z5.string().trim().max(160).optional(),
+      metaDesc: z5.string().trim().max(300).optional(),
+      relatedProductSlugs: z5.array(z5.string()).optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5610,18 +5944,18 @@ async function createApp(options = {}) {
     res.status(201).json({ post });
   });
   app.patch("/api/admin/posts/:id", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      title: z4.string().trim().min(5).max(140).optional(),
-      slug: z4.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/).optional(),
-      category: z4.string().trim().min(2).max(40).optional(),
-      excerpt: z4.string().trim().min(10).max(300).optional(),
-      bodyMd: z4.string().trim().min(20).optional(),
-      status: z4.enum(["draft", "scheduled", "published"]).optional(),
-      publishedAt: z4.string().optional(),
+    const schema = z5.object({
+      title: z5.string().trim().min(5).max(140).optional(),
+      slug: z5.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/).optional(),
+      category: z5.string().trim().min(2).max(40).optional(),
+      excerpt: z5.string().trim().min(10).max(300).optional(),
+      bodyMd: z5.string().trim().min(20).optional(),
+      status: z5.enum(["draft", "scheduled", "published"]).optional(),
+      publishedAt: z5.string().optional(),
       coverUrl: mediaUrlSchema.optional(),
-      metaTitle: z4.string().trim().max(160).optional(),
-      metaDesc: z4.string().trim().max(300).optional(),
-      relatedProductSlugs: z4.array(z4.string()).optional()
+      metaTitle: z5.string().trim().max(160).optional(),
+      metaDesc: z5.string().trim().max(300).optional(),
+      relatedProductSlugs: z5.array(z5.string()).optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5655,11 +5989,11 @@ async function createApp(options = {}) {
     res.json({ ok: true });
   });
   app.post("/api/admin/faqs", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      question: z4.string().trim().min(5).max(200),
-      answer: z4.string().trim().min(10).max(1e3),
-      sortOrder: z4.number().int().min(0).max(999).optional(),
-      isActive: z4.boolean().default(true)
+    const schema = z5.object({
+      question: z5.string().trim().min(5).max(200),
+      answer: z5.string().trim().min(10).max(1e3),
+      sortOrder: z5.number().int().min(0).max(999).optional(),
+      isActive: z5.boolean().default(true)
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5679,11 +6013,11 @@ async function createApp(options = {}) {
     res.status(201).json({ faq });
   });
   app.patch("/api/admin/faqs/:id", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      question: z4.string().trim().min(5).max(200).optional(),
-      answer: z4.string().trim().min(10).max(1e3).optional(),
-      sortOrder: z4.number().int().min(0).max(999).optional(),
-      isActive: z4.boolean().optional()
+    const schema = z5.object({
+      question: z5.string().trim().min(5).max(200).optional(),
+      answer: z5.string().trim().min(10).max(1e3).optional(),
+      sortOrder: z5.number().int().min(0).max(999).optional(),
+      isActive: z5.boolean().optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5705,30 +6039,30 @@ async function createApp(options = {}) {
     res.json({ ok: true });
   });
   app.patch("/api/admin/settings", requireAdmin, async (req, res) => {
-    const schema = z4.object({
-      freeShippingThreshold: z4.number().int().min(0).max(5e6).optional(),
-      freeShippingEnabled: z4.boolean().optional(),
-      announcementText: z4.string().trim().max(220).optional(),
-      materialHighlight: z4.object({
-        eyebrow: z4.string().trim().min(2).max(80),
-        title: z4.string().trim().min(3).max(140),
-        subtitle: z4.string().trim().min(4).max(320),
-        body: z4.string().trim().min(4).max(600),
+    const schema = z5.object({
+      freeShippingThreshold: z5.number().int().min(0).max(5e6).optional(),
+      freeShippingEnabled: z5.boolean().optional(),
+      announcementText: z5.string().trim().max(220).optional(),
+      materialHighlight: z5.object({
+        eyebrow: z5.string().trim().min(2).max(80),
+        title: z5.string().trim().min(3).max(140),
+        subtitle: z5.string().trim().min(4).max(320),
+        body: z5.string().trim().min(4).max(600),
         imageUrl: mediaUrlSchema,
-        highlights: z4.array(z4.string().trim().min(2).max(160)).min(1).max(5),
-        ctaLabel: z4.string().trim().min(2).max(50),
-        ctaUrl: z4.string().trim().startsWith("/")
+        highlights: z5.array(z5.string().trim().min(2).max(160)).min(1).max(5),
+        ctaLabel: z5.string().trim().min(2).max(50),
+        ctaUrl: z5.string().trim().startsWith("/")
       }).optional(),
-      exchangePolicyEnabled: z4.boolean().optional(),
-      exchangePolicyDays: z4.number().int().min(1).max(30).optional(),
-      exchangePolicySummary: z4.string().trim().min(3).max(120).optional(),
-      exchangePolicyTerms: z4.string().trim().max(1e3).optional(),
-      contactWhatsapp: z4.string().trim().min(8).max(20).optional(),
-      contactEmail: z4.string().trim().email().optional(),
-      contactAddress: z4.string().trim().max(300).optional(),
-      contactHours: z4.string().trim().max(120).optional(),
-      contactMapUrl: z4.string().trim().max(400).optional(),
-      shippingProviderMode: z4.enum(["mock", "biteship", "rajaongkir"]).optional()
+      exchangePolicyEnabled: z5.boolean().optional(),
+      exchangePolicyDays: z5.number().int().min(1).max(30).optional(),
+      exchangePolicySummary: z5.string().trim().min(3).max(120).optional(),
+      exchangePolicyTerms: z5.string().trim().max(1e3).optional(),
+      contactWhatsapp: z5.string().trim().min(8).max(20).optional(),
+      contactEmail: z5.string().trim().email().optional(),
+      contactAddress: z5.string().trim().max(300).optional(),
+      contactHours: z5.string().trim().max(120).optional(),
+      contactMapUrl: z5.string().trim().max(400).optional(),
+      shippingProviderMode: z5.enum(["mock", "biteship", "rajaongkir"]).optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -5750,10 +6084,10 @@ async function createApp(options = {}) {
       });
       app.use(vite.middlewares);
     } else {
-      const distDir = path3.resolve(process.env.FAZCH_BUILD_DIR || "dist");
+      const distDir = path4.resolve(process.env.FAZCH_BUILD_DIR || "dist");
       app.use(express.static(distDir));
       app.get("*", (_req, res) => {
-        res.sendFile(path3.join(distDir, "index.html"));
+        res.sendFile(path4.join(distDir, "index.html"));
       });
     }
   }
@@ -5766,12 +6100,16 @@ async function createApp(options = {}) {
       res.status(400).json({ code: "INVALID_JSON", message: "Format JSON permintaan tidak valid." });
       return;
     }
+    if (typeof err === "object" && err && "status" in err && err.status === 413) {
+      res.status(413).json({ message: "Ukuran unggahan melebihi batas." });
+      return;
+    }
     console.error(`[FAZCH][API Error] ${req.method} ${req.path}:`, err);
     res.status(500).json({ code: "INTERNAL_ERROR", message: "Terjadi kesalahan internal server." });
   });
   return app;
 }
-var entryFile = process.argv[1] ? path3.resolve(process.argv[1]) : "";
+var entryFile = process.argv[1] ? path4.resolve(process.argv[1]) : "";
 var currentFile = fileURLToPath(import.meta.url);
 if (!process.env.VERCEL && entryFile === currentFile) {
   const PORT = Number(process.env.PORT) || 3e3;
@@ -5781,14 +6119,14 @@ if (!process.env.VERCEL && entryFile === currentFile) {
     const listener = app.listen(PORT, host, () => {
       if (origin && process.env.FAZCH_DATA_DIR) {
         try {
-          if (Number(origin.port || (origin.protocol === "https:" ? 443 : 80)) !== PORT || fs4.realpathSync(LOCAL_DATA_DIR) === fs4.realpathSync(path3.resolve("data"))) {
+          if (Number(origin.port || (origin.protocol === "https:" ? 443 : 80)) !== PORT || fs5.realpathSync(LOCAL_DATA_DIR) === fs5.realpathSync(path4.resolve("data"))) {
             throw new Error("Use an isolated data directory and match PORT to the configured auth origin.");
           }
-          const binding = path3.join(LOCAL_DATA_DIR, ".auth-origin");
+          const binding = path4.join(LOCAL_DATA_DIR, ".auth-origin");
           try {
-            fs4.writeFileSync(binding, origin.origin, { flag: "wx", mode: 384, flush: true });
+            fs5.writeFileSync(binding, origin.origin, { flag: "wx", mode: 384, flush: true });
           } catch (err) {
-            if (err.code !== "EEXIST" || fs4.readFileSync(binding, "utf8") !== origin.origin) throw err;
+            if (err.code !== "EEXIST" || fs5.readFileSync(binding, "utf8") !== origin.origin) throw err;
           }
         } catch {
           console.error("Local auth data directory is unavailable or bound to a different origin.");

@@ -520,16 +520,14 @@ export function Modal({
           <motion.div
             ref={panelRef}
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.98, y: 8 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{
               opacity: 1,
-              scale: 1,
               y: 0,
               transition: { duration: 0.18, ease: EASE_DECEL },
             }}
             exit={{
               opacity: 0,
-              scale: 0.98,
               y: 6,
               transition: { duration: 0.12, ease: 'easeOut' },
             }}
@@ -701,6 +699,7 @@ export function ToastViewport({
               className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-medium fazch-popover ${bg}`}
             >
               <span>{t.text}</span>
+              {t.retry && <button type="button" className="min-h-11 shrink-0 underline" onClick={() => { t.retry?.(); onDismiss(t.id); }}>Coba lagi</button>}
               <button
                 type="button"
                 onClick={() => onDismiss(t.id)}

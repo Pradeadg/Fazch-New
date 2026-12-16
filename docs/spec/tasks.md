@@ -257,16 +257,16 @@ Pekerjaan pada tahap ini berhenti pada review dokumen 20.16. Implementasi, pengu
 
 ### Batch 2 — Ulasan
 
-- [ ] 20.6 **Kontrak ulasan, bukti pembelian dan migrasi.** Review OA3 dan batas unggah OA4. Terapkan identitas publik, enum/validasi, bukti pembelian, backfill, agregat dan query filter/urutan publik. Dep. review 20.5. — _Req: R24.1–R24.5; T24.1–T24.5_
-- [ ] 20.7 **Media, moderasi dan suara Membantu.** Simpan foto privat selama ditinjau, terbitkan proyeksi aman dan galeri, serta buat suara idempoten dan deduplikasi saat login. Dep. 20.3 dan 20.6. — _Req: R24.2–R24.4; T24.2–T24.4_
-- [ ] 20.8 **Form, daftar dan ringkasan PDP.** Hubungkan formulir rating/topik/teks/foto, preview nama, badge, filter/jumlah/reset, suara/urutan, Foto pembeli dan dua label kepuasan. Dep. 20.6–20.7. — _Req: R24.1–R24.5; T24.1–T24.5_
+- [x] 20.6 **Kontrak ulasan, bukti pembelian dan migrasi.** Review OA3 dan batas unggah OA4. Terapkan identitas publik, enum/validasi, bukti pembelian, backfill, agregat dan query filter/urutan publik. Dep. review 20.5. — _Req: R24.1–R24.5; T24.1–T24.5_
+- [x] 20.7 **Media, moderasi dan suara Membantu.** Simpan foto privat selama ditinjau, terbitkan proyeksi aman dan galeri, serta buat suara idempoten dan deduplikasi saat login. Dep. 20.3 dan 20.6. — _Req: R24.2–R24.4; T24.2–T24.4_
+- [x] 20.8 **Form, daftar dan ringkasan PDP.** Hubungkan formulir rating/topik/teks/foto, preview nama, badge, filter/jumlah/reset, suara/urutan, Foto pembeli dan dua label kepuasan. Dep. 20.6–20.7. — _Req: R24.1–R24.5; T24.1–T24.5_
 - [ ] 20.9 **Review Batch 2.** Jalankan T24.1–T24.5, validasi sampel migrasi dan antrean moderasi, lalu minta pemilik meninjau nama publik, badge, copy, kategori dan moderasi. Dep. 20.8. — _Req: R24.1–R24.5_
 
 ### Batch 3 — Wishlist, Lihat cepat & Galeri
 
-- [ ] 20.10 **Wishlist lintas permukaan.** Terapkan hati merah, toggle penghapusan, feedback, sinkron/fokus dan reduced motion. Dep. review 20.9. — _Req: R25.1; T25.1_
-- [ ] 20.11 **Lihat cepat di kartu.** Terapkan modal desktop/panel bawah, validasi varian dan stok, aksi tambah dan PDP, serta pemulihan state daftar. Dep. review 20.9 dan keputusan OA4 terkait kondisi stok habis. — _Req: R26.1–R26.3; T26.1–T26.3_
-- [ ] 20.12 **Galeri layar penuh.** Hubungkan foto aktif, thumbnail, swipe/pinch, pan, tombol/keyboard dan pemulihan fokus. Dep. review 20.9. — _Req: R27.1; T27.1_
+- [x] 20.10 **Wishlist lintas permukaan.** Terapkan hati merah, toggle penghapusan, feedback, sinkron/fokus dan reduced motion. Dep. review 20.9. — _Req: R25.1; T25.1_
+- [x] 20.11 **Lihat cepat di kartu.** Terapkan modal desktop/panel bawah, validasi varian dan stok, aksi tambah dan PDP, serta pemulihan state daftar. Dep. review 20.9 dan keputusan OA4 terkait kondisi stok habis. — _Req: R26.1–R26.3; T26.1–T26.3_
+- [x] 20.12 **Galeri layar penuh.** Hubungkan foto aktif, thumbnail, swipe/pinch, pan, tombol/keyboard dan pemulihan fokus. Dep. review 20.9. — _Req: R27.1; T27.1_
 - [ ] 20.13 **Review Batch 3.** Jalankan T25.1–T27.1 dan matriks existing PDP mobile §13.1; minta pemilik meninjau feedback, tampilan desktop/mobile dan kontrol galeri. Dep. 20.10–20.12. — _Req: R25.1, R26.1–R26.3, R27.1_
 
 ### Integrasi & review akhir

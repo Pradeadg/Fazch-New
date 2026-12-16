@@ -38,6 +38,7 @@ import {
 } from './seedData.js';
 import { getSupabaseClient, loadStateFromSupabase, syncStateToSupabase } from './supabase.js';
 import type { AuthState } from './authState.js';
+import { migrateReviews, type PhotoStatus, type ReviewState } from './reviewData.js';
 
 export type StockPhase = 'reserved' | 'committed' | 'released';
 
@@ -122,6 +123,9 @@ export interface DatabaseState {
   analytics: AnalyticsRecord[];
   processedWebhookKeys: string[];
   auth?: AuthState;
+  reviewData?: Record<string, ReviewState>;
+  reviewPurchaseAccounts?: Record<string, string>;
+  reviewAudit?: Array<{ photoId: string; ownerId: string; status: PhotoStatus; at: string }>;
 }
 
 const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -343,7 +347,18 @@ class FazchStore {
 
   public async init(): Promise<void> {
     if (!this.initPromise) {
-      this.initPromise = this.refresh(true);
+      this.initPromise = this.refresh(true).then(() => {
+        if (process.env.VERCEL || this.isUsingSupabase()) return;
+        const before = Object.keys(this.state.reviewData ?? {}).length;
+        migrateReviews(this.state);
+        if (Object.keys(this.state.reviewData ?? {}).length !== before && OVERRIDE_DATA_DIR && fs.existsSync(STORE_PATH)) {
+          const backup = `${STORE_PATH}.before-review-migration`;
+          if (!fs.existsSync(backup)) {
+            fs.writeFileSync(backup, fs.readFileSync(STORE_PATH), { flag: 'wx', mode: 0o600, flush: true });
+          }
+          this.writeLocalState();
+        }
+      });
     }
     return this.initPromise;
   }
@@ -427,6 +442,7 @@ class FazchStore {
     const previousUsers = structuredClone(this.state.users);
     const previousAuth = structuredClone(this.state.auth);
     const previousBootstrapHash = this.state.adminCredentialHash;
+    const previousReviewData = this.state.reviewData;
     try {
       const result = update(this.state);
       this.writeLocalState();
@@ -435,6 +451,24 @@ class FazchStore {
       this.state.users = previousUsers;
       this.state.auth = previousAuth;
       this.state.adminCredentialHash = previousBootstrapHash;
+      this.state.reviewData = previousReviewData;
+      throw error;
+    }
+  }
+
+  public commitLocalReviews<T>(update: (state: DatabaseState) => T): T {
+    if (process.env.VERCEL || this.isUsingSupabase()) throw new Error('Transactional review store unavailable');
+    const previousProducts = structuredClone(this.state.products);
+    const previousData = structuredClone(this.state.reviewData);
+    const previousAudit = structuredClone(this.state.reviewAudit);
+    try {
+      const result = update(this.state);
+      this.writeLocalState();
+      return result;
+    } catch (error) {
+      this.state.products = previousProducts;
+      this.state.reviewData = previousData;
+      this.state.reviewAudit = previousAudit;
       throw error;
     }
   }

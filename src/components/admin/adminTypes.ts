@@ -22,6 +22,7 @@ export type AdminView =
   | 'bundles'
   | 'categories'
   | 'customers'
+  | 'review-photos'
   | 'banners'
   | 'lookbooks'
   | 'blog'

@@ -12,6 +12,7 @@ import { AdminProducts } from '../components/admin/AdminProducts';
 import { AdminBundles } from '../components/admin/AdminBundles';
 import { AdminLookbook } from '../components/admin/AdminLookbook';
 import type { ProductSavePayload } from '../components/admin/AdminProductEditor';
+import { AdminReviewPhotos } from '../components/admin/AdminReviewPhotos';
 import { AdminCustomers } from '../components/admin/AdminCustomers';
 import { AdminBanners, AdminBlog, AdminCategories } from '../components/admin/AdminContent';
 import { AdminSettings } from '../components/admin/AdminSettings';
@@ -310,6 +311,8 @@ export function AdminPage() {
                 }}
               />
             )}
+
+            {activeView === 'review-photos' && <AdminReviewPhotos />}
 
             {activeView === 'customers' && (
               <AdminCustomers

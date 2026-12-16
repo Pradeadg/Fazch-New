@@ -1,3 +1,4 @@
+import { reviewSummary } from './reviews.js';
 import type {
   AppliedBundleSummary,
   Bundle,
@@ -399,14 +400,8 @@ export function getProductAvailableStock(product: Product): number {
 }
 
 export function getProductAverageRating(product: Product): { avg: number; count: number } {
-  if (!product.reviews || product.reviews.length === 0) {
-    return { avg: 0, count: 0 };
-  }
-  const total = product.reviews.reduce((sum, r) => sum + r.rating, 0);
-  return {
-    avg: Number((total / product.reviews.length).toFixed(1)),
-    count: product.reviews.length,
-  };
+  const { avg, count } = reviewSummary(product.reviews ?? []);
+  return { avg, count };
 }
 
 export function formatDateIndo(isoString: string, includeTime = false): string {

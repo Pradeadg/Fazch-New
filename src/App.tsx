@@ -5,6 +5,7 @@ import { StoreProvider, useStore } from './context/StoreContext';
 import { Header } from './components/layout/Header';
 import { Footer } from './components/layout/Footer';
 import { CartPanel } from './components/shop/CartPanel';
+import { QuickView } from './components/shop/QuickView';
 import { VariantPickerModal } from './components/shop/VariantPickerModal';
 import { OfflineBanner, ToastViewport } from './components/ui/Primitives';
 import { HomePage } from './pages/HomePage';
@@ -127,7 +128,11 @@ function PageView() {
 
 function StorefrontShell() {
   const { pathname } = useRouter();
-  const { offline, refreshBootstrap, toasts, dismissToast } = useStore();
+  const { offline, refreshBootstrap, toasts, dismissToast, quickView, closeQuickView, products } = useStore();
+  const quickProduct = products.find((product) => product.id === quickView?.productId);
+  React.useEffect(() => {
+    if (quickView && !quickProduct) closeQuickView();
+  }, [quickView, quickProduct, closeQuickView]);
   const clean = pathname.replace(/\/+$/, '') || '/';
   const isAdminRoute = clean.toLowerCase() === '/admin';
   const hasMobileStickyBar = clean.startsWith('/produk/');
@@ -160,6 +165,7 @@ function StorefrontShell() {
       <Footer largeMobileTargets={hasMobileStickyBar || clean === '/privasi'} />
       <CartPanel />
       <VariantPickerModal />
+      {quickView && quickProduct && <QuickView key={quickProduct.id} product={quickProduct} trigger={quickView.trigger} onClose={closeQuickView} />}
       <ToastViewport
         toasts={toasts}
         onDismiss={dismissToast}

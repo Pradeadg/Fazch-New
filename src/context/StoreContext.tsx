@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clearAllFazchLocalData, useLocalStore } from '../hooks/useLocalStore';
 import { track } from '../utils/analytics';
 import {
@@ -21,7 +21,6 @@ import type {
   Order,
   Product,
   ProductVariant,
-  Review,
   ShippingArea,
   ShippingRate,
   SiteSettings,
@@ -33,6 +32,7 @@ export interface ToastMessage {
   id: string;
   tone: 'info' | 'success' | 'error';
   text: string;
+  retry?: () => void;
 }
 
 export interface ResolvedCartItem {
@@ -88,11 +88,6 @@ interface StoreContextValue {
   sizeCharts: SizeChart[];
   settings: SiteSettings;
   refreshBootstrap: () => Promise<void>;
-  submitProductReview: (
-    productId: string,
-    input: { authorName: string; rating: number; body: string; variantLabel?: string }
-  ) => Promise<{ ok: boolean; error?: string; fields?: Record<string, string>; review?: Review }>;
-
   // Cart & shipping preview (shared between CartPanel and Checkout so totals stay identical — R9.10)
   cart: LocalCartItem[];
   resolvedCart: ResolvedCartItem[];
@@ -108,7 +103,7 @@ interface StoreContextValue {
   orderTotals: ReturnType<typeof calculateOrderTotals>;
   selectShippingArea: (area: ShippingArea | null) => void;
   selectShippingRateId: (rateId: string) => void;
-  addToCart: (variantId: string, qty?: number, options?: { openCart?: boolean; silent?: boolean }) => boolean;
+  addToCart: (variantId: string, qty?: number, options?: { openCart?: boolean; silent?: boolean; availableStock?: number }) => boolean;
   addMultipleToCart: (
     entries: Array<{ variantId: string; qty: number }>,
     options?: { openCart?: boolean; label?: string }
@@ -116,6 +111,10 @@ interface StoreContextValue {
   updateCartQty: (variantId: string, nextQty: number) => void;
   removeFromCart: (variantId: string) => void;
   clearCart: () => void;
+
+  quickView: { productId: string; trigger: HTMLElement } | null;
+  openQuickView: (productId: string, trigger: HTMLElement) => void;
+  closeQuickView: () => void;
 
   // Cart panel & quick variant picker modal
   cartOpen: boolean;
@@ -173,8 +172,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     settings: DEFAULT_SETTINGS,
   });
 
-  const [cart, setCart, resetCart] = useLocalStore<LocalCartItem[]>('cart', [], 250);
-  const [wishlist, setWishlist, resetWishlist] = useLocalStore<string[]>('wishlist', [], 250);
+  const [cart, setCart, resetCart] = useLocalStore<LocalCartItem[]>('cart', [], 0);
+  const [wishlist, setWishlist, resetWishlist] = useLocalStore<string[]>('wishlist', [], 0);
   const [recentIds, setRecentIds, resetRecent] = useLocalStore<string[]>('recent', [], 300);
   const [checkoutDraft, setCheckoutDraft, resetCheckoutDraft] = useLocalStore<CheckoutDraft>(
     'checkout',
@@ -183,6 +182,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const [cartOpen, setCartOpen] = useState(false);
+  const [quickView, setQuickView] = useState<{ productId: string; trigger: HTMLElement } | null>(null);
+  const closeQuickView = useCallback(() => setQuickView(null), []);
   const [variantPicker, setVariantPicker] = useState<{
     product: Product;
     intent: 'cart' | 'checkout';
@@ -203,10 +204,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  const showToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
+  const showToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info', retry?: () => void) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev.slice(-2), { id, tone, text }]);
-    window.setTimeout(() => {
+    setToasts((prev) => [...prev.slice(-2), { id, tone, text, retry }]);
+    if (!retry) window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3200);
   }, []);
@@ -231,42 +232,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     }
   }, []);
-
-  const submitProductReview = useCallback(
-    async (
-      productId: string,
-      input: { authorName: string; rating: number; body: string; variantLabel?: string }
-    ) => {
-      try {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        const res = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(input),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          return {
-            ok: false,
-            error: data.message || 'Gagal mengirim ulasan.',
-            fields: data.fields,
-          };
-        }
-        const created = data.review as Review;
-        setBootstrap((prev) => ({
-          ...prev,
-          products: prev.products.map((p) =>
-            p.id === productId ? { ...p, reviews: [created, ...(p.reviews || [])] } : p
-          ),
-        }));
-        showToast('Terima kasih! Ulasan kamu sudah ditampilkan.', 'success');
-        return { ok: true, review: created };
-      } catch {
-        return { ok: false, error: 'Koneksi bermasalah saat mengirim ulasan. Coba lagi.' };
-      }
-    },
-    [showToast]
-  );
 
   useEffect(() => {
     void refreshBootstrap();
@@ -442,23 +407,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [resolvedCart, bundleCalc.bundleDiscount, selectedRate, bootstrap.settings]
   );
 
-  // Sync wishlist & cart to account when authenticated
+  const accountId = userProfile?.id;
+  const currentAccount = useRef(accountId);
+  const wishlistNow = useRef(wishlist);
+  const syncQueue = useRef(Promise.resolve());
+  const latestSync = useRef(0);
+  useLayoutEffect(() => { currentAccount.current = accountId; }, [accountId]);
+  useLayoutEffect(() => { wishlistNow.current = wishlist; }, [wishlist]);
+
   const syncAccountData = useCallback(
-    (nextCart: LocalCartItem[], nextWishlist: string[]) => {
-      if (!userProfile) return;
-      fetch('/api/auth/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ cartItems: nextCart, wishlistProductIds: nextWishlist }),
-      }).catch(() => {});
+    function sync(nextCart: LocalCartItem[], nextWishlist: string[]) {
+      if (!accountId) return;
+      const sequence = ++latestSync.current;
+      syncQueue.current = syncQueue.current.then(async () => {
+        if (currentAccount.current !== accountId || sequence !== latestSync.current) return;
+        try {
+          const response = await fetch('/api/auth/sync', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cartItems: nextCart, wishlistProductIds: nextWishlist }),
+          });
+          if (!response.ok) throw new Error('Sync failed');
+        } catch {
+          if (currentAccount.current !== accountId || sequence !== latestSync.current) return;
+          showToast('Perubahan belum tersimpan ke akun.', 'error', () => {
+            if (currentAccount.current === accountId && sequence === latestSync.current) {
+              sync(nextCart, nextWishlist);
+            }
+          });
+        }
+      });
     },
-    [userProfile]
+    [accountId, showToast]
   );
 
   const addToCart = useCallback(
-    (variantId: string, qty = 1, options?: { openCart?: boolean; silent?: boolean }): boolean => {
+    (variantId: string, qty = 1, options?: { openCart?: boolean; silent?: boolean; availableStock?: number }): boolean => {
       let foundProduct: Product | undefined;
       let foundVariant: ProductVariant | undefined;
       for (const p of bootstrap.products) {
@@ -470,9 +453,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       }
       if (!foundProduct || !foundVariant) return false;
-      const available = Math.max(0, foundVariant.stock - foundVariant.reserved);
+      const available = options?.availableStock ?? Math.max(0, foundVariant.stock - foundVariant.reserved);
       if (available <= 0) {
-        showToast('Maaf, varian ini sedang habis.', 'error');
+        if (!options?.silent) showToast('Maaf, varian ini sedang habis.', 'error');
         return false;
       }
 
@@ -480,7 +463,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const desired = (existing?.qty ?? 0) + qty;
       const clamped = Math.min(available, desired);
       if (desired > available) {
-        showToast(`Maksimal ${available} item tersedia untuk ukuran ${foundVariant.size}.`, 'info');
+        if (!options?.silent) showToast(`Maksimal ${available} item tersedia untuk ukuran ${foundVariant.size}.`, 'info');
+        if (existing && existing.qty >= clamped) return false;
       } else if (!options?.silent) {
         showToast(`${foundProduct.name} (${foundVariant.size}) ditambahkan ke keranjang.`, 'success');
       }
@@ -594,18 +578,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const toggleWishlist = useCallback(
     (productId: string) => {
-      const exists = wishlist.includes(productId);
-      const next = exists ? wishlist.filter((id) => id !== productId) : [productId, ...wishlist];
+      const current = wishlistNow.current;
+      const exists = current.includes(productId);
+      const next = exists ? current.filter((id) => id !== productId) : [productId, ...current];
+      wishlistNow.current = next;
       setWishlist(next);
       syncAccountData(cart, next);
       if (!exists) {
         track('wishlist_add', { productId });
-        showToast('Disimpan ke Wishlist.', 'success');
+        showToast('Disimpan ke wishlist.', 'success');
       } else {
-        showToast('Dihapus dari Wishlist.', 'info');
+        showToast('Dihapus dari wishlist.', 'info');
       }
     },
-    [cart, setWishlist, showToast, syncAccountData, wishlist]
+    [cart, setWishlist, showToast, syncAccountData]
   );
 
   const isWishlisted = useCallback((productId: string) => wishlist.includes(productId), [wishlist]);
@@ -782,7 +768,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         sizeCharts: bootstrap.sizeCharts,
         settings: bootstrap.settings,
         refreshBootstrap,
-        submitProductReview,
         cart,
         resolvedCart,
         cartCount,
@@ -804,6 +789,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         clearCart,
         cartOpen,
         setCartOpen,
+        quickView,
+        openQuickView: (productId, trigger) => setQuickView({ productId, trigger }),
+        closeQuickView,
         variantPicker,
         openVariantPicker: (product, intent, preselectedColorName) =>
           setVariantPicker({ product, intent, preselectedColorName }),

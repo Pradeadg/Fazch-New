@@ -1,3 +1,4 @@
+import { guestReviewVoter, mergeReviewVotes } from './reviewData.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -319,9 +320,10 @@ export function installAuthRoutes(app: Express): void {
       userId: user.id, kind: isAdmin ? 'pending' : input.remember ? 'persistent' : 'customer',
       createdAt: now, activeAt: now, provedAt: now,
     };
-    authChange((auth) => {
+    authChange((auth, currentState) => {
       if (isAdmin && old?.session.userId === user.id) session.recoveryKey = old.key;
       if (!isAdmin) {
+        mergeReviewVotes(currentState, guestReviewVoter(req, configuredOrigin()), user.id);
         if (input.localWishlist) user.wishlistProductIds = mergeLocalAndServerWishlist(input.localWishlist, user.wishlistProductIds);
         if (input.localCart) user.cartItems = mergeLocalAndServerCart(input.localCart, user.cartItems);
       }

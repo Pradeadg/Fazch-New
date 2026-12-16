@@ -1,5 +1,5 @@
 export const ADMIN_TABS = [
-  'overview', 'orders', 'products', 'bundles', 'categories', 'customers',
+  'overview', 'orders', 'products', 'bundles', 'categories', 'customers', 'review-photos',
   'banners', 'lookbooks', 'blog', 'settings',
 ] as const;
 

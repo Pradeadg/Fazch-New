@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Camera, Copy, Heart, LogOut, MapPin, RefreshCw, Trash2 } from 'lucide-react';
+import { Camera, Copy, LogOut, MapPin, RefreshCw, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
@@ -7,7 +7,7 @@ import { formatDateIndo, formatRupiah } from '../utils/format';
 import { changePasswordSchema, IMAGE_UPLOAD_MAX_BYTES } from '../utils/schemas';
 import type { Order, ShippingArea } from '../types/fazch';
 import { AreaSearchInput } from '../components/shop/AreaSearchInput';
-import { ProductCard } from '../components/shop/ProductCard';
+import { WishlistCards } from '../components/shop/WishlistCards';
 import { Button, ConfirmDialog, EmptyState, PasswordInput, Skeleton } from '../components/ui/Primitives';
 
 type AccountTab = 'profile' | 'password' | 'orders' | 'wishlist';
@@ -874,21 +874,7 @@ export function AccountPage() {
                     : 'Simpan busana favorit kamu untuk dibeli kapan saja.'}
                 </p>
               </div>
-              {savedWishlistProducts.length === 0 ? (
-                <EmptyState
-                  icon={<Heart className="h-9 w-9 stroke-[1.5]" aria-hidden="true" />}
-                  title="Wishlist Masih Kosong"
-                  description="Ketuk ikon hati pada produk yang kamu sukai agar mudah ditemukan kembali nanti."
-                  actionLabel="Jelajahi Koleksi"
-                  onAction={() => navigate('/katalog')}
-                />
-              ) : (
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7">
-                  {savedWishlistProducts.map((product) => (
-                    <ProductCard key={product.id} product={product} />
-                  ))}
-                </div>
-              )}
+              <WishlistCards products={savedWishlistProducts} className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7" />
             </div>
           )}
         </div>

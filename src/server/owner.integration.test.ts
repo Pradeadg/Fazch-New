@@ -262,6 +262,7 @@ test('T23.6/12/13 validates legacy mapping, atomically transfers and independent
   };
   seed.auth.enrollment = { fixture: { userId: 'staff-legacy', expiresAt: Date.now() + DAY } };
   const a = await fixture(t, '127.0.0.1', seed);
+  const migratedProducts = a.state().products;
   const priorEmail = 'admin-root@legacy.test';
   const candidateEmail = 'candidate@transfer.test';
   const makeSetup = (ids: string[]) => ({ name: 'Toko Legacy', email: priorEmail, legacy: { ids, approval: 'MAP-FIXTURE' } });
@@ -294,7 +295,7 @@ test('T23.6/12/13 validates legacy mapping, atomically transfers and independent
   const preCutoverCustomer = seed.users.find(({ id }) => id === 'customer-old');
   assert.deepEqual(cutover.users.find(({ id }) => id === 'customer-old'), preCutoverCustomer);
   assert.deepEqual(cutover.orders, seed.orders);
-  assert.deepEqual(cutover.products, seed.products);
+  assert.deepEqual(cutover.products, migratedProducts);
   assert.deepEqual(cutover.auth?.audit[0]?.legacyIds, legacy.ids);
 
   a.moveTime(MINUTE);

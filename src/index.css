@@ -152,3 +152,14 @@ p {
     margin: 0 !important;
   }
 }
+
+@keyframes wishlist-save {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.24); }
+}
+
+.wishlist-heart-saved { color: #c62828; fill: #c62828; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wishlist-heart-saved { animation: wishlist-save 160ms ease-out; }
+}

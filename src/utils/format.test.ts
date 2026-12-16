@@ -435,23 +435,16 @@ test('hydrateDatabaseState preserves backward compatibility for legacy banners a
   assert.equal(hVideoLook?.videoUrl, '/uploads/fazch-look.webm');
 });
 
-test('reviewCreateSchema validates authorName, rating bounds (1-5), and comment body length', () => {
-  const valid = reviewCreateSchema.safeParse({
-    authorName: 'Ahmad Fauzi',
-    rating: 5,
-    body: 'Bahannya adem sekali dan jahitan sangat rapi.',
-    variantLabel: 'Hitam Arang, L',
-  });
-  assert.equal(valid.success, true);
-
-  const withoutAuthor = reviewCreateSchema.safeParse({
-    rating: 4,
-    body: 'Potongan nyaman dipakai ke kajian.',
-  });
-  assert.equal(withoutAuthor.success, true);
-
-  assert.equal(reviewCreateSchema.safeParse({ authorName: 'A', rating: 5, body: 'Bagus sekali!' }).success, false);
-  assert.equal(reviewCreateSchema.safeParse({ authorName: 'Budi', rating: 0, body: 'Bagus sekali!' }).success, false);
-  assert.equal(reviewCreateSchema.safeParse({ authorName: 'Budi', rating: 6, body: 'Bagus sekali!' }).success, false);
-  assert.equal(reviewCreateSchema.safeParse({ authorName: 'Budi', rating: 5, body: 'Ok' }).success, false);
+test('reviewCreateSchema requires one valid rating and accepts optional text, topics and photos', () => {
+  const preview = 'f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1f1';
+  for (const rating of [1, 5]) assert.ok(reviewCreateSchema.safeParse({ preview, rating }).success);
+  for (const rating of [0, 6, 3.5, [1, 5], undefined]) {
+    assert.equal(reviewCreateSchema.safeParse({ preview, rating }).success, false);
+  }
+  const valid = { preview, rating: 5, body: 'Bahannya adem sekali.', topics: ['Kualitas barang'] };
+  assert.ok(reviewCreateSchema.safeParse(valid).success);
+  assert.equal(reviewCreateSchema.safeParse({ ...valid, authorName: 'Nama palsu' }).success, false);
+  assert.equal(reviewCreateSchema.safeParse({ ...valid, variantLabel: 'Palsu' }).success, false);
+  assert.equal(reviewCreateSchema.safeParse({ ...valid, body: '<>Ok' }).success, false);
+  assert.equal(reviewCreateSchema.safeParse({ ...valid, topics: ['Pengiriman', 'Pengiriman'] }).success, false);
 });

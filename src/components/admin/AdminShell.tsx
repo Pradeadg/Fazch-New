@@ -116,6 +116,7 @@ export function AdminShell({
             badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
           },
           { id: 'customers', label: 'Pelanggan', icon: Users },
+          { id: 'review-photos', label: 'Foto Ulasan', icon: Camera },
         ],
       },
       {
@@ -193,6 +194,7 @@ export function AdminShell({
       { id: 'overview', title: 'Ringkasan Toko', subtitle: 'Pendapatan, pesanan masuk, alur belanja, dan wilayah' },
       { id: 'orders', title: 'Pesanan', subtitle: 'Periksa pesanan, input resi, cetak faktur, dan kirim pesan WhatsApp' },
       { id: 'customers', title: 'Pelanggan', subtitle: 'Daftar pembeli tamu dan pelanggan terdaftar' },
+      { id: 'review-photos', title: 'Foto Ulasan', subtitle: 'Moderasi foto pembeli' },
       { id: 'products', title: 'Produk', subtitle: 'Tambah atau ubah produk, foto, warna, ukuran, dan stok' },
       { id: 'bundles', title: 'Paket Hemat', subtitle: 'Kelola paket pasangan Ayah & Anak serta diskon paket' },
       { id: 'categories', title: 'Kategori', subtitle: 'Atur kategori busana pria, anak, dan keluarga' },

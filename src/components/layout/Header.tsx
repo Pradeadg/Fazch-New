@@ -202,16 +202,16 @@ export function Header() {
         <header className="bg-white/95 backdrop-blur border-b border-[#E1E1E1]">
           <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 h-16 md:h-[74px] flex items-center justify-between gap-4">
             {/* Left: Brand Wordmark */}
-            <div className="flex items-center shrink-0">
-              <Link to="/" className="whitespace-nowrap shrink-0 py-1">
-                <FazchLogo name={settings.storeName} className="text-xl md:text-[22px]" />
+            <div className="min-w-0">
+              <Link to="/" className="block max-w-full py-1" title={settings.storeName}>
+                <FazchLogo name={settings.storeName} className="block truncate text-xl md:text-[22px]" />
               </Link>
             </div>
 
             {/* Center: Clean Editorial Nav with Belanja Dropdown & Right-Side Moment Flyout (R1.2) */}
             <nav
               aria-label="Navigasi utama"
-              className="hidden md:flex items-center gap-8 text-[14px] font-medium text-[#4B4B4B]"
+              className="hidden md:flex items-center gap-4 lg:gap-8 text-[14px] font-medium text-[#4B4B4B]"
             >
               <Link
                 to="/"

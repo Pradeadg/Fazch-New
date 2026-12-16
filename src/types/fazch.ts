@@ -31,6 +31,13 @@ export interface ProductVariant {
   reserved: number;
 }
 
+export type ReviewTopic = 'Kualitas barang' | 'Pelayanan penjual' | 'Kemasan barang' | 'Sesuai deskripsi' | 'Pengiriman';
+
+export interface ReviewPhoto {
+  id: string;
+  url: string;
+}
+
 export interface Review {
   id: string;
   productId: string;
@@ -40,6 +47,11 @@ export interface Review {
   body: string;
   variantLabel: string;
   createdAt: string;
+  status?: 'published' | 'pending' | 'hidden';
+  topics?: ReviewTopic[];
+  photos?: ReviewPhoto[];
+  helpful?: number;
+  helped?: boolean;
 }
 
 export interface Product {
