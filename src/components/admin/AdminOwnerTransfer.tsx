@@ -87,7 +87,7 @@ export function AdminOwnerTransfer() {
         <form onSubmit={send} className="space-y-3">
           <label className="block text-xs font-medium text-[#403F3F]">Email calon pemilik
             <input type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)}
-              className="mt-1.5 block h-11 w-full max-w-md rounded-xl border border-[#D9D9D9] bg-white px-3.5 text-sm text-[#1F1F1F] focus:border-[#1F1F1F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25" />
+              className="mt-1.5 block h-11 w-full max-w-md rounded-xl border border-[#D9D9D9] bg-white px-3.5 text-sm text-[#1F1F1F] focus:border-[#1F1F1F]" />
           </label>
           <Button type="submit" disabled={busy}>Kirim undangan</Button>
         </form>

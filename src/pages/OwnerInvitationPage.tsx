@@ -10,7 +10,7 @@ const COMPLETE = {
   transfer: 'Faktor sudah terdaftar. Pemilik saat ini perlu mengonfirmasi serah terima. Setelah dikonfirmasi, masuk seperti biasa.',
   recovery: 'Faktor pengganti sudah terdaftar. Masuk kembali untuk membuka Dashboard.',
 };
-const INPUT = 'mt-1.5 block h-11 w-full rounded-xl border border-[#D9D9D9] bg-white px-3.5 text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:border-[#1F1F1F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25';
+const INPUT = 'mt-1.5 block h-11 w-full rounded-xl border border-[#D9D9D9] bg-white px-3.5 text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:border-[#1F1F1F]';
 
 export function OwnerInvitationPage({ purpose }: { purpose: Purpose }) {
   const [invitation, setInvitation] = useState(() => window.location.hash.slice(1));

@@ -8,7 +8,7 @@ import { storefrontDestination } from '../utils/authNavigation';
 import { loginSchema, registerSchema } from '../utils/schemas';
 
 const RETURN_KEY = 'fazch:sign-in-return';
-const INPUT = 'w-full h-11 px-3.5 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25';
+const INPUT = 'w-full h-11 px-3.5 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors';
 const inputStyle = (error?: string) => `${INPUT} ${error ? 'border-[#C62828] focus:border-[#C62828]' : 'border-[#D9D9D9] focus:border-[#1F1F1F]'}`;
 const PASSWORD_INPUT = inputStyle() + ' pr-12';
 const ACTION = 'inline-flex min-h-11 items-center font-semibold underline underline-offset-4';

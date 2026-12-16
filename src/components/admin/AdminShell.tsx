@@ -330,7 +330,7 @@ export function AdminShell({
             type="button"
             onClick={() => setMobileOpen(false)}
             aria-label="Tutup menu"
-            className="h-10 w-10 rounded-lg inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+            className="h-11 w-11 rounded-lg inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -338,7 +338,7 @@ export function AdminShell({
       </div>
 
       {/* Nav Groups */}
-      <nav aria-label="Menu Pengelola Toko" className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
+      <nav aria-label="Menu Pengelola Toko" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
         {navGroups.map((group) => {
           const isOpen = openGroups[group.key] !== false;
           return (
@@ -349,7 +349,7 @@ export function AdminShell({
                   onClick={() =>
                     setOpenGroups((prev) => ({ ...prev, [group.key]: !isOpen }))
                   }
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-semibold text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                  className="flex min-h-11 w-full items-center justify-between rounded-md px-2.5 py-2 text-xs font-semibold text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
                 >
                   <span>{group.label}</span>
                   <ChevronDown
@@ -362,7 +362,7 @@ export function AdminShell({
               )}
 
               {(isOpen || (collapsed && !isMobileDrawer)) && (
-                <div className="mt-1 space-y-0.5">
+                <div className="mt-0.5 space-y-0.5">
                   {group.items.map((item) => {
                     const Icon = item.icon;
                     const active = activeView === item.id;
@@ -376,7 +376,7 @@ export function AdminShell({
                         }}
                         title={collapsed && !isMobileDrawer ? item.label : undefined}
                         aria-current={active ? 'page' : undefined}
-                        className={`group relative w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
+                        className={`group relative w-full min-h-11 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
                           active
                             ? 'bg-[#1F1F1F] text-[#FAFAFA]'
                             : 'text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
@@ -433,7 +433,7 @@ export function AdminShell({
               onClick={onLogout}
               aria-label="Keluar dari Pengelola Toko"
               title="Keluar"
-              className="rounded-lg p-2 text-[#707070] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#707070] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -456,13 +456,15 @@ export function AdminShell({
           type="button"
           onClick={() => setCollapsed((v) => !v)}
           aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-          className="hit-44 absolute -right-3 top-20 flex h-6 w-6 items-center justify-center rounded-full border border-[#E1E1E1] bg-white text-[#403F3F] shadow-sm hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+          className="group absolute -right-[22px] top-[10px] flex h-11 w-11 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
         >
-          {collapsed ? (
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
+          <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#E1E1E1] bg-white text-[#403F3F] shadow-sm group-hover:bg-[#F5F5F5]">
+            {collapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </span>
         </button>
       </aside>
 
@@ -487,13 +489,13 @@ export function AdminShell({
         }`}
       >
         {/* Sticky Topbar */}
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#E1E1E1] bg-white/95 backdrop-blur px-4 sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#E1E1E1] bg-white/95 backdrop-blur px-3 sm:px-6">
+          <div className="flex items-center gap-1.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Buka menu navigasi"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] lg:hidden cursor-pointer"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] lg:hidden cursor-pointer"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -502,10 +504,10 @@ export function AdminShell({
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="Buka pencarian cepat"
-              className="relative flex h-11 w-11 sm:w-64 items-center rounded-lg border border-[#E1E1E1] bg-[#F5F5F5] sm:pl-9 sm:pr-3 text-left text-xs sm:text-sm text-[#707070] hover:border-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
+              className="relative flex h-11 w-11 sm:w-44 md:w-64 items-center rounded-lg border border-[#E1E1E1] bg-[#F5F5F5] sm:pl-9 sm:pr-3 text-left text-xs sm:text-sm text-[#707070] hover:border-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
             >
               <Search
-                className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#707070]"
+                className="absolute left-1/2 -translate-x-1/2 sm:left-3 sm:translate-x-0 top-1/2 -translate-y-1/2 h-4 w-4 text-[#707070]"
                 aria-hidden="true"
               />
               <span className="hidden truncate sm:inline">Cari pesanan, produk, menu…</span>
@@ -515,7 +517,7 @@ export function AdminShell({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <a href="/" onClick={onViewStore} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#4B4B4B] transition-colors hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
               <ExternalLink className="size-3.5" aria-hidden="true" />
               Lihat toko
@@ -523,7 +525,7 @@ export function AdminShell({
             <button
               type="button"
               onClick={onQuickCreateProduct}
-              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 transition-colors cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Tambah Produk</span>
@@ -536,16 +538,16 @@ export function AdminShell({
                 onClick={() => setNotifOpen((v) => !v)}
                 aria-label="Notifikasi Toko"
                 aria-expanded={notifOpen}
-                className="relative flex h-10 w-10 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                className="relative flex h-11 w-11 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
                 {(pendingOrdersCount > 0 || lowStockCount > 0) && (
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#C62828]" />
+                  <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[#C62828]" />
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#E1E1E1] bg-white p-4 fazch-popover z-50 space-y-3">
+                <div className="absolute -right-12 sm:right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-[#E1E1E1] bg-white p-4 fazch-popover z-50 space-y-3">
                   <div className="flex items-center justify-between">
                     <p className="font-display text-sm font-semibold text-[#1F1F1F]">
                       Perlu Tindakan
@@ -587,7 +589,7 @@ export function AdminShell({
                           setNotifOpen(false);
                           onSelectView('products');
                         }}
-                        className="w-full text-left p-2.5 rounded-xl border border-[#E1E1E1] hover:bg-[#F5F5F5] text-xs text-[#B26A00] font-medium cursor-pointer"
+                        className="w-full min-h-11 flex items-center text-left p-2.5 rounded-xl border border-[#E1E1E1] hover:bg-[#F5F5F5] text-xs text-[#B26A00] font-medium cursor-pointer"
                       >
                         {lowStockCount} varian memiliki stok ≤ 3 unit. Periksa stok produk
                       </button>
@@ -604,9 +606,11 @@ export function AdminShell({
                 onClick={() => setProfileOpen((v) => !v)}
                 aria-label="Menu Profil Admin"
                 aria-expanded={profileOpen}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-bold text-[#FAFAFA] hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 cursor-pointer"
+                className="group flex h-11 w-11 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 cursor-pointer"
               >
-                AD
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-bold text-[#FAFAFA] group-hover:bg-black transition-colors">
+                  AD
+                </span>
               </button>
               {profileOpen && (
                 <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-[#E1E1E1] bg-white p-2 fazch-popover z-50">
@@ -687,7 +691,7 @@ export function AdminShell({
               <button
                 type="button"
                 onClick={() => setPaletteOpen(false)}
-                className="text-xs font-medium px-2 py-1 rounded border border-[#E1E1E1] text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center text-xs font-medium px-2.5 rounded border border-[#E1E1E1] text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 ESC
               </button>
@@ -703,7 +707,7 @@ export function AdminShell({
                     key={item.id}
                     type="button"
                     onClick={item.onRun}
-                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
+                    className="w-full min-h-11 flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-[#1F1F1F] truncate">{item.title}</p>

@@ -535,11 +535,16 @@ export function Header() {
                                 {userProfile.fullName.slice(0, 2).toUpperCase()}
                               </span>
                             )}
-                            <div className="min-w-0">
-                              <p className="font-display text-sm font-semibold text-[#1F1F1F] truncate">
+                            <div className="min-w-0 flex-1">
+                              <span className="block font-display text-sm font-semibold text-[#1F1F1F] truncate">
                                 Halo, {userProfile.fullName}
-                              </p>
-                              <p className="text-xs text-[#707070] truncate">{userProfile.email}</p>
+                              </span>
+                              <span
+                                className="block text-xs text-[#707070] truncate"
+                                title={userProfile.email}
+                              >
+                                {userProfile.email}
+                              </span>
                             </div>
                           </div>
                           <div className="space-y-0.5">
