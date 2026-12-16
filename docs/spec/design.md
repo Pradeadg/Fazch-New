@@ -866,24 +866,52 @@ Kasus baru dan perubahan ekspektasi untuk model Pemilik Toko berstatus **NOT RUN
   - Mode `Daftar` mempertahankan baris horizontal dan seluruh aksi existing (termasuk stok cepat varian per produk).
   - Mode `Kartu` memakai grid responsif `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5` bergaya kartu katalog FAZCH (`aspect-[5/7]` untuk Produk, `aspect-[4/3]` untuk Paket Hemat dan Kategori) dengan info penting (badge status, harga/hemat/urutan, stok/terjual) serta tombol aksi existing (`Ubah`, toggle aktif, `Hapus`). Pada Paket Hemat & Kategori, mode Kartu memakai lebar penuh untuk grid 4 kolom dan menampilkan form editor di atas/panel saat **Buat/Tambah** atau **Ubah** aktif sambil tetap menjaga `isDirty` dan filter saat toggle.
 
-### 16.5 Admin Konten: Daftar Ringkas & Editor Berbasis Alur (R28.5)
+### 16.5 Admin Konten: Daftar Ringkas & Editor Bertahap Fokus (R28.5)
 
 - **List-first di `AdminBanners.tsx`, `AdminLookbook.tsx`, `AdminBlog.tsx`:**
   - Saat dibuka, hanya daftar ringkas (thumbnail, judul, badge status, aksi toggle/Ubah/Hapus) yang tampil beserta CTA header (**+ Tambah ...** / **+ Tulis Artikel Baru**). `editorOpen` bernilai `false` secara default; `isDirty` hanya aktif ketika `editorOpen === true`.
-  - Editor dibuka hanya melalui **Tambah** atau **Ubah**, dilengkapi tombol kembali/Batal ber-guard `confirmDiscard`, susunan 1 kolom di mobile, dan tombol simpan utama yang mudah dijangkau (sticky bar mobile / CTA jelas).
-  - **Urutan editor:**
-    - *Hero & Banner:* Pilih Slot (`Hero Utama` / `Banner Promo` / `Kartu Kategori`) → Unggah/Potong Media (`AdminMediaUploader` + `ImageCropModal`) → Teks & Pratinjau teks-di-atas-media (`VideoBannerMedia` live overlay) → Pengaturan Lanjutan (label kecil atas, jadwal, urutan, aktif) → **Simpan Banner**.
-    - *Inspirasi Gaya:* Unggah/Potong Media + Preview (`5:7`/`4:3`) → Tag Produk & Judul/Keterangan → Pengaturan Lanjutan (urutan, aktif) → **Simpan Inspirasi Gaya**.
-    - *Artikel Blog (gaya Ghost):* Judul & Isi Artikel dulu dengan toolbar format + tombol pratinjau langsung → Ringkasan, Foto Sampul (`16:9`), Topik, Status (**Draf** / **Terjadwal** / **Terbit**) & Waktu Terbit → Pengaturan Lanjutan (slug, meta SEO) → **Simpan Artikel**.
+  - Editor dibuka hanya melalui **Tambah** atau **Ubah** dan menampilkan indikator progres langkah lokal (*stepper*), tombol **Kembali ke Daftar** / **Batal** ber-guard `confirmDiscard`, tombol **Kembali** (mundur ke tahap sebelumnya tanpa kehilangan isian dan tanpa memicu dialog buang), serta tombol **Lanjut** / **Simpan** utama yang mudah dijangkau (sticky bar di mobile).
+  - Setiap tahap hanya merender kontrol yang relevan dengan tahap aktif di dalam wadah fokus terpusat (bukan beberapa panel tahap paralel sekaligus), disertai validasi eksplisit per tahap sebelum maju dan validasi penuh saat simpan:
+    - *Hero & Banner (`AdminBanners`):*
+      1. **Tahap 1 — Pilih Posisi Tayang:** hanya pemilihan slot form (`formSlot`: `Hero Utama` / `Banner Promo` / `Kartu Kategori`) beserta deskripsi lokasi tayang dan rasio media yang disarankan (`16:9` / `4:3`). Terpisah dari sub-navbar navigasi daftar `activeSlot`.
+      2. **Tahap 2 — Unggah & Potong Media:** hanya `AdminMediaUploader` + `ImageCropModal` (`16:9` atau `4:3` untuk `category_tile`, `allowAspectSwitch`, `allowVideo` MP4/WebM). Memvalidasi `imageUrl` sebelum lanjut.
+      3. **Tahap 3 — Teks, Pratinjau & Simpan:** pratinjau langsung teks-di-atas-media (`VideoBannerMedia` live overlay), kolom teks (`Judul Utama`, `Subjudul`, `Teks Tombol`, `Halaman Tujuan`, `Tautkan ke Kategori` khusus `category_tile`), serta `AdvancedSettingsAccordion` (`Label Kecil Atas`, `Mulai Tayang`, `Selesai Tayang`, `Urutan Tampil`, `Tampilkan di Toko`), lalu **Simpan Banner** / **Simpan Perubahan**.
+    - *Inspirasi Gaya (`AdminLookbook`):*
+      1. **Tahap 1 — Unggah Media & Preview:** hanya `AdminMediaUploader` + `ImageCropModal` (`5:7`, `allowAspectSwitch`, `allowVideo`) dan pratinjau kartu gaya (`VideoBannerMedia` `5:7`). Memvalidasi `imageUrl` sebelum lanjut.
+      2. **Tahap 2 — Tandai Produk, Rincian & Simpan:** checklist penandaan produk (`productIds`, min. 1), `Judul Gaya`, `Keterangan Gaya`, serta `AdvancedSettingsAccordion` (`Urutan Tampil`, `Tampilkan di Beranda`), lalu **Simpan Inspirasi Gaya** / **Simpan Perubahan**.
+    - *Artikel Blog (`AdminBlog`):*
+      1. **Tahap 1 — Tulis Judul & Isi:** `Judul Artikel`, `Isi Artikel` dengan bilah alat format (`Subjudul`, `Tebal`, `Miring`, `Daftar Poin`, `Tautan`), serta tombol pratinjau langsung (`SafeMarkdown`) sesuai kebutuhan. Memvalidasi `title` dan `bodyMd` sebelum lanjut.
+      2. **Tahap 2 — Sampul, Status & Terbit:** `Status Terbit` (**Draf** / **Terjadwal** / **Terbit**), `Waktu Terbit`, `Topik / Kategori`, `Ringkasan Singkat`, `Foto Sampul Artikel` (`AdminMediaUploader` `16:9` + `ImageCropModal`), pratinjau artikel sesuai kebutuhan, dan `AdvancedSettingsAccordion` (`Tautan Artikel`, `Judul Pencarian Google`, `Deskripsi Pencarian Google`), lalu **Simpan Artikel** / **Simpan Perubahan**.
 
-### 16.6 Pengaturan Toko: Subnav Kanan Desktop & Dropdown Mobile (R28.6)
+### 16.6 Shell Admin: Sub-Navbar Kontekstual, Drawer Mobile & Inventaris Audit Navigasi (R28.6)
 
-- **`AdminSettings.tsx`:**
-  - Mobile (`< 1024 px`): kontrol `<select>` berlabel (`min-h-11`, `lg:hidden`) untuk memilih `Toko & Ongkir`, `Pengumuman & Bahan`, `Tanya Jawab`, atau `Akses Pemilik`.
-  - Desktop (`≥ 1024 px`): layout `lg:grid lg:grid-cols-12 lg:gap-6 items-start` dengan konten aktif di kiri (`lg:col-span-9`) dan subnav vertikal sticky di kanan (`lg:col-span-3`, `role="tablist"` vertikal).
-  - Perpindahan sub-tab melalui dropdown maupun subnav kanan melewati `confirmDiscard` bila form pada sub-tab aktif sedang kotor (`isStoreDirty`, `isEditorialDirty`, `isFaqDirty`).
+- **Arsitektur Shell Desktop (`AdminShell.tsx`, `AdminPage.tsx`):**
+  - Tata letak desktop (`≥ 1024 px`) memakai container `flex min-h-screen`:
+    1. **Navbar Utama (paling kiri):** `<aside>` `sticky top-0 h-screen shrink-0` (`w-[260px]` terbuka / `w-[76px]` diciutkan) dengan tombol *collapse* (`h-11 w-11`) di tepi kanan header tanpa menutupi konten subnav (`pl-6` pada header subnav).
+    2. **Sub-Navbar Kontekstual (langsung di kanan Navbar Utama):** `<aside>` `sticky top-0 h-screen shrink-0 w-[220px] xl:w-[244px] border-r border-[#E1E1E1] bg-[#FAFAFA]` — tampil hanya saat `activeView` memiliki subbagian (`settings` atau `banners`), sejajar setinggi navbar utama (`h-screen`), bergulir mandiri bila item panjang, dan otomatis mengikuti perpindahan lebar saat navbar utama diciutkan. Di dalamnya terdapat `<div role="tablist" aria-orientation="vertical">` dengan tombol `min-h-11` (`≥ 44×44 px`), roving `tabIndex`, serta navigasi keyboard `ArrowUp`, `ArrowDown`, `Home`, `End` + manajemen fokus.
+    3. **Area Konten (`flex-1 min-w-0`):** topbar sticky (`h-16`) + `<main>`. Grid 2-kolom internal di `AdminSettings` memakai `xl:grid-cols-12` (bukan `lg:grid-cols-12`) agar pada lebar desktop sempit (`1024 px`, saat kedua sidebar terbuka) form tidak terhimpit dan nol overflow horizontal.
+- **Drawer Mobile (`< 1024 px`):**
+  - Subbagian kontekstual untuk **Hero & Banner** (`Hero Utama`, `Banner Promo`, `Kartu Kategori`) dan **Pengaturan Toko** (`Toko & Ongkir`, `Pengumuman & Bahan`, `Tanya Jawab`, `Akses Pemilik`) ditempatkan bersarang (*indented*) langsung di bawah item induknya pada drawer navigasi utama (`min-h-11`, `aria-current="page"` pada subbagian aktif), sehingga `<select>` subnav mobile di `AdminSettings` maupun bar tab slot di `AdminBanners` dihapus dari area konten.
+- **URL / Deep Link & Dirty Guard:**
+  - Deep link existing dipertahankan penuh: `/admin?tab=settings#akses-pemilik` langsung membuka **Akses Pemilik** (`users`), dan query `?bagian=<id>` (plus alias `?slot=` pada `banners`) menyimpan subbagian aktif pada URL (`?tab=settings&bagian=editorial`, `?tab=banners&bagian=promo`).
+  - Perpindahan antarsubbagian melalui subnav desktop, keyboard, maupun drawer mobile melewati `confirmNavigate` (`useNavigationGuard`) bila form aktif kotor; pembatalan mempertahankan isian dan fokus pada tab aktif, sedangkan konfirmasi buang mereset draft form yang ditinggalkan dan memindahkan fokus ke subbagian tujuan bila dipicu lewat keyboard.
+- **Inventaris Audit Navigasi Admin & Alasannya:**
 
-### 16.7 Matriks Penerimaan & Pengujian Item 41 (T28.1–T28.6)
+| Bagian Admin (`tab`) | Kontrol yang diaudit | Keputusan | Alasan |
+|---|---|---|---|
+| `overview` (Ringkasan Toko) | Pill rentang waktu `7 Hari` / `30 Hari` / `90 Hari` | Tetap lokal | Filter rentang metrik dalam satu halaman yang sama, bukan perpindahan subhalaman. |
+| `orders` (Pesanan) | Tab status pesanan & input cari | Tetap lokal | Filter status dan pencarian daftar pesanan (`Semua`, `Perlu Diproses`, dll.). |
+| `customers` (Pelanggan) | Filter segmen `Semua` / `Pembeli Tamu` / `Akun Terdaftar` & cari | Tetap lokal | Filter segmen tabel pelanggan pada satu halaman. |
+| `review-photos` (Foto Ulasan) | Tombol `Perbarui antrean`, `Setujui`, `Tolak`/`Tarik` | Tetap lokal | Aksi moderasi dan refresh antrean pada satu halaman. |
+| `products` (Produk) | Filter kategori, status, cari, toggle `Daftar`/`Kartu`, stok cepat | Tetap lokal | Filter data, mode tampilan kartu/daftar, dan aksi katalog lokal. |
+| `bundles` (Paket Hemat) | Toggle `Daftar`/`Kartu`, mode diskon `%`/`Rp` di form | Tetap lokal | Pilihan tampilan daftar/kartu dan kontrol input dalam form. |
+| `categories` (Kategori) | Toggle `Daftar`/`Kartu`, tombol aksi form | Tetap lokal | Pilihan tampilan daftar/kartu dan kontrol aksi lokal. |
+| `banners` (Hero & Banner, di Konten) | **Selector slot `Hero Utama` / `Banner Promo` / `Kartu Kategori`** vs pilihan slot dalam form | **Dipindah ke sub-navbar kontekstual shell (+ drawer mobile); dipisah dari `formSlot` di Tahap 1 editor** | Selector daftar memindahkan antar-subhalaman slot konten yang memiliki judul, daftar, dan CTA tambah masing-masing; memisahkannya dari `formSlot` mencegah perubahan input form memicu perpindahan navigasi dan memungkinkan guard dirty yang bersih. |
+| `lookbooks` (Inspirasi Gaya, di Konten) | Stepper editor 2 tahap & tombol aksi | Tetap di sidebar utama (`Konten`) & stepper lokal | Sudah menjadi item langsung di grup `Konten`; langkah editor adalah alur form lokal. |
+| `blog` (Artikel Blog, di Konten) | Stepper editor 2 tahap, toolbar format, toggle pratinjau | Tetap di sidebar utama (`Konten`) & stepper lokal | Sudah menjadi item langsung di grup `Konten`; langkah editor dan pratinjau adalah kontrol form lokal. |
+| `settings` (Pengaturan Toko) | **4 subbagian `Toko & Ongkir`, `Pengumuman & Bahan`, `Tanya Jawab`, `Akses Pemilik`** | **Dipindah dari kartu kanan / dropdown konten ke sub-navbar kontekstual shell (+ drawer mobile)** | Merupakan perpindahan antar-subhalaman pengaturan yang terpisah; penempatan di sebelah kiri tepat di kanan navbar utama menyatukan seluruh navigasi shell Admin. |
+
+### 16.7 Matriks Penerimaan & Pengujian Item 41 & Koreksi Item 44 (T28.1–T28.6)
 
 | ID | Req | Level | Kriteria terukur yang diverifikasi |
 |---|---|---|---|
@@ -891,5 +919,5 @@ Kasus baru dan perubahan ekspektasi untuk model Pemilik Toko berstatus **NOT RUN
 | T28.2 | R28.2 | API/E2E desktop+mobile | Tamu melihat ikon wishlist, klik mengarah ke `/masuk?next=...&wishlist=...` tanpa menyimpan; batal/gagal/unverified tidak menyimpan; login pelanggan menyimpan produk target tepat sekali (idempoten, termasuk jika sudah tersimpan) dan kembali ke URL asal dengan filter/anchor; retry & hati merah akun bekerja; data lokal lama tergabung aman saat login dan terhapus saat clear/logout; copy `/privasi` sesuai. |
 | T28.3 | R28.3 | Unit/API/E2E | Footer bebas link `Admin`; jalur `/masuk` & `Kembali ke Dashboard` pemilik tetap bekerja; `/kontak` merender peta di dalam kartu lokasi dan tombol `Buka Google Maps` di dalam kartu; URL non-HTTPS/non-Google-Maps ditolak validasi dan fallback alamat/tautan muncul saat peta tidak tersedia tanpa menebak lokasi atau meminta API key. |
 | T28.4 | R28.4 | E2E desktop+mobile | Produk, Paket Hemat, Kategori memiliki toggle `Daftar`/`Kartu` (`>= 44×44 px`); mode Kartu 4 kolom pada desktop `1440×900` dan responsif tanpa overflow di `375×812`; pencarian/filter/state tetap terjaga saat toggle dan tidak memicu mutasi API. |
-| T28.5 | R28.5 | E2E desktop+mobile | Hero & Banner, Inspirasi Gaya, Artikel Blog terbuka sebagai daftar ringkas tanpa form terbuka; klik Tambah/Ubah membuka editor berurutan (Banner: slot→media→teks+preview; Lookbook: media+preview→tag produk; Blog: judul/isi+toolbar→sampul/status Draf/Terjadwal/Terbit); `AdvancedSettingsAccordion` dan `confirmDiscard` bekerja; mobile 1 kolom dengan tombol simpan mudah dijangkau. |
-| T28.6 | R28.6 | E2E desktop+mobile | Desktop menampilkan subnav kanan dan mobile menampilkan dropdown untuk 4 sub-bagian; guard belum disimpan aktif saat berpindah sub-bagian kotor; `Akses Pemilik` (`#akses-pemilik`) dan seluruh form tetap berfungsi. |
+| T28.5 | R28.5 | E2E desktop+mobile | Hero & Banner, Inspirasi Gaya, Artikel Blog terbuka sebagai daftar ringkas tanpa form terbuka; klik Tambah/Ubah membuka editor fokus bertahap yang hanya menampilkan kontrol tahap aktif (Banner: pilih posisi→media→teks+pratinjau→simpan; Lookbook: media+preview→tag produk+rincian→simpan; Blog: judul/isi+toolbar→sampul/status Draf/Terjadwal/Terbit→simpan); tombol `Lanjut` memvalidasi tahap aktif, `Kembali` mundur tanpa kehilangan isian, `AdvancedSettingsAccordion` & exit `confirmDiscard` bekerja pada jalur Tambah & Ubah, serta zero overflow di mobile (`375×812` & `320×740`) dengan tombol simpan mudah dijangkau. |
+| T28.6 | R28.6 | E2E desktop+mobile | Pada desktop (`1440×900` & `1024×768`), `Pengaturan Toko` dan `Hero & Banner` menampilkan sub-navbar kontekstual di shell langsung di kanan navbar utama dan sejajar tinggi penuh (`h-screen`), tidak menempel di kanan halaman atau berupa kartu di dalam konten, mengikuti *collapse* navbar utama dan scroll konten panjang tanpa overflow; tombol pilihan slot di dalam editor Banner terpisah dari navigasi sub-navbar; pada mobile (`375×812`), subbagian berada di drawer utama tanpa dropdown/tab duplikat di konten; seluruh target `≥ 44×44 px`, navigasi keyboard (`ArrowUp`/`ArrowDown`/`Home`/`End`), deep link (`#akses-pemilik`, `&bagian=`), fokus, dan guard belum disimpan (`confirmDiscard`) bekerja. |

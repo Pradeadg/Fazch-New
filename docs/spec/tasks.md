@@ -287,6 +287,15 @@ Pekerjaan pada tahap ini berhenti pada review dokumen 20.16. Implementasi, pengu
 - [x] 21.7 **Pengaturan Toko (subnav kanan desktop & dropdown mobile):** tata ulang `AdminSettings` dengan subnav kanan pada desktop, dropdown `<select>` pada mobile, serta guard perubahan belum disimpan saat berpindah sub-tab. — _R28.6; design §16.6; T28.6_
 - [x] 21.8 **Verifikasi penuh & bukti visual:** jalankan `npm run lint`, `npm test`, `npm run build`, suite browser (`test:checkout`, `test:auth`, `test:mobile-layout`, plus kasus E2E baru T28.1–T28.6), ambil screenshot before/after desktop & mobile di direktori laporan terisolasi, buat commit implementasi lokal, dan laporkan SHA spec & kode + NOT RUN + `reportPath`. — _R28.1–R28.6; design §16.7_
 
+## Fase 9M — Koreksi Audit Pemilik Item 44 (R28.5, R28.6)
+
+> Pembaruan spec-first sebelum implementasi koreksi pasca-audit pemilik pada branch `Pradeadg/audit-fazch-new-ui`.
+
+- [x] 22.1 **Spec-first Item 44:** perbarui `requirements.md` (R28.5–R28.6), `design.md` (§16.5–16.7 + inventaris audit navigasi), dan `tasks.md` (Fase 9M), lalu commit perubahan docs-only sebelum mengubah kode. — _R28.5–R28.6; design §16.5–16.7_
+- [ ] 22.2 **Admin Konten — editor bertahap fokus:** ubah editor `AdminBanners` (3 tahap: posisi tayang → media/crop → teks & pratinjau + Pengaturan Lanjutan → simpan), `AdminLookbook` (2 tahap: media/crop + preview → tag produk & rincian + Pengaturan Lanjutan → simpan), dan `AdminBlog` (2 tahap: judul & isi dengan toolbar + pratinjau → sampul, status Draf/Terjadwal/Terbit, pratinjau + Pengaturan Lanjutan → simpan) agar hanya kontrol tahap aktif yang tampil, mendukung `Kembali` tanpa kehilangan isian, validasi per tahap & saat simpan, `AdvancedSettingsAccordion`, serta exit `confirmDiscard` pada jalur Tambah & Ubah. — _R28.5; design §16.5; T28.5_
+- [ ] 22.3 **Shell Admin — sub-navbar kontekstual & drawer mobile:** integrasikan sub-navbar kontekstual langsung di kanan navbar utama pada `AdminShell` (setinggi navbar utama, responsif saat *collapse*, *scroll* konten panjang, dan lebar sempit `1024 px`), pindahkan subbagian `Pengaturan Toko` (4 bagian existing) serta subbagian `Hero & Banner` (`Hero Utama`, `Banner Promo`, `Kartu Kategori`) ke sub-navbar shell & drawer mobile (terpisah dari `formSlot` dalam editor Banner), pertahankan URL/deep link (`#akses-pemilik`, `&bagian=`), keyboard (`ArrowUp`/`ArrowDown`/`Home`/`End`), target `≥ 44×44 px`, manajemen fokus, dan dirty guard. — _R28.6; design §16.6; T28.6_
+- [ ] 22.4 **Verifikasi regresi, cakupan baru & bukti visual:** perbarui `test:audit41` untuk mengonfirmasi ketiga editor bertahap (Tambah/Ubah, maju/balik tanpa hilang isian, validasi, batal, simpan) dan shell subnav desktop (1440/1024, collapse, sticky scroll) + drawer mobile; jalankan lint, build, unit/integrasi, `test:audit41`, `test:auth`, `test:checkout`, `test:mobile-layout`, serta ambil screenshot before/after desktop & mobile di direktori terisolasi. — _R28.5–R28.6; design §16.7_
+
 ## Fase 10 — Kualitas & Rilis
 
 - [x] 10.1 Verifikasi analytics funnel end-to-end & pastikan nol PII di `analytics_events` dan log server — _R21.3, R19.8_
