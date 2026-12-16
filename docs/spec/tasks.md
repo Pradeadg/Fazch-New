@@ -274,6 +274,19 @@ Pekerjaan pada tahap ini berhenti pada review dokumen 20.16. Implementasi, pengu
 - [ ] 20.14 **Integrasi lintas batch.** Jalankan T-INT, suite unit/API dan browser yang relevan (`npm run lint`, `npm test`, `npm run test:checkout`, `npm run test:mobile-layout`). Verifikasi build dan adapter Vercel di lingkungan implementasi terisolasi, termasuk regresi akses admin, media publik dan checkout. Dep. review 20.5, 20.9, 20.13 dan penerimaan target 20.20. — _Req: R23–R27; design §15.5_
 - [ ] 20.15 **Review akhir pemilik.** Serahkan hasil per batch, bukti integrasi, keputusan OA1–OA4 dan kasus tertunda. Putuskan hover zoom desktop PDP sebagai pekerjaan lanjutan tersendiri. Dep. 20.14. — _Req: R23–R27_
 
+## Fase 9L — Audit Fazch-New UI & Alur Item 41 (R28)
+
+> Mengikuti persetujuan spec-first oleh pemilik sebelum implementasi kode pada branch `Pradeadg/audit-fazch-new-ui`.
+
+- [x] 21.1 **Spec-first Item 41:** perbarui `requirements.md` (R28), `design.md` (§16 + T28.1–T28.6), dan `tasks.md` (Fase 9L), lalu commit perubahan spec sebelum mengubah kode. — _R28.1–R28.6; design §16_
+- [ ] 21.2 **PDP ulasan (topik otomatis server & tata letak):** hapus pilihan topik di form ulasan, terapkan `classifyReviewTopics` lokal Bahasa Indonesia (positif/negatif, tak yakin → `[]`), abaikan `topics` klien pada `POST /api/products/:id/reviews` sambil menjaga data lama, dan terapkan layout ringkasan atas + filter kiri desktop + satu pemicu `Filter` sheet mobile. — _R28.1; design §16.1; T28.1_
+- [ ] 21.3 **Wishlist tamu → Masuk & Privasi:** arahkan klik tamu pada `WishlistButton` ke `/masuk?next=...&wishlist=...` tanpa menyimpan sebelum login berhasil; simpan produk idempoten saat autentikasi pelanggan berhasil dan kembali ke asal; batalkan tanpa simpan bila keluar/gagal; jaga keamanan data lokal lama, logout cleanup, dan perbarui `/privasi`. — _R28.2; design §16.2; T28.2_
+- [ ] 21.4 **Footer & peta lokasi Kontak:** hapus badge `Admin` dari `Footer`, pertahankan jalur Dashboard pemilik, tambahkan `resolveContactMapEmbed` dengan validasi sumber embed Google Maps tanpa menebak lokasi atau API key, serta tampilkan peta + tombol `Buka Google Maps` di dalam kartu lokasi `/kontak` dengan fallback aman. — _R28.3; design §16.3; T28.3_
+- [ ] 21.5 **Admin Katalog (toggle Daftar/Kartu):** tambahkan toggle `Daftar`/`Kartu` pada `AdminProducts`, `AdminBundles`, dan `AdminCategories` dengan grid 4 kolom desktop responsif, menjaga pencarian/filter/state/form dan aksi existing tanpa mutasi data. — _R28.4; design §16.4; T28.4_
+- [ ] 21.6 **Admin Konten (daftar ringkas & alur editor):** ubah `AdminBanners`, `AdminLookbook`, dan `AdminBlog` agar dibuka sebagai daftar ringkas, editor dibuka lewat `Tambah`/`Ubah` dengan urutan familiar ala sosial/Ghost, `AdvancedSettingsAccordion`, guard perubahan belum disimpan, serta editor 1 kolom mobile dengan tombol simpan mudah dijangkau. — _R28.5; design §16.5; T28.5_
+- [ ] 21.7 **Pengaturan Toko (subnav kanan desktop & dropdown mobile):** tata ulang `AdminSettings` dengan subnav kanan pada desktop, dropdown `<select>` pada mobile, serta guard perubahan belum disimpan saat berpindah sub-tab. — _R28.6; design §16.6; T28.6_
+- [ ] 21.8 **Verifikasi penuh & bukti visual:** jalankan `npm run lint`, `npm test`, `npm run build`, suite browser (`test:checkout`, `test:auth`, `test:mobile-layout`, plus kasus E2E baru T28.1–T28.6), ambil screenshot before/after desktop & mobile di direktori laporan terisolasi, buat commit implementasi lokal, dan laporkan SHA spec & kode + NOT RUN + `reportPath`. — _R28.1–R28.6; design §16.7_
+
 ## Fase 10 — Kualitas & Rilis
 
 - [x] 10.1 Verifikasi analytics funnel end-to-end & pastikan nol PII di `analytics_events` dan log server — _R21.3, R19.8_

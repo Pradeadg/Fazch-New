@@ -816,3 +816,80 @@ Kasus baru dan perubahan ekspektasi untuk model Pemilik Toko berstatus **NOT RUN
 | T26.3 | R26.3 | E2E/a11y | Buka dari katalog terfilter pada halaman lanjut dan posisi gulir nonnol. Tutup via tombol/Escape dan cek filter, urutan, halaman, posisi gulir dan fokus. Uji fokus terkurung, pemicu hilang, dan tidak ada panel bertumpuk. |
 | T27.1 | R27.1 | E2E/a11y | Arkan dan Peci Sulaiman, warna/foto bersama, asset gagal, satu dan banyak foto. Foto aktif saat buka cocok, thumbnail/panah/sentuh/keyboard dapat dipakai. Uji swipe di 1×, pinch dan pan saat zoom, reset/tutup, indeks posisi, fokus kembali dan regresi bar transaksi mobile §13.1. |
 | T-INT | R23.1, R23.2, R23.7–R23.9, R24.1, R24.2, R25.1, R26.2, R27.1 | E2E lintas batch | Katalog terfilter → Lihat cepat → tambah varian → checkout → Masuk → keranjang dan draf pulih → beli sandbox → ulasan produk cocok mendapat badge. Pisah sesi untuk moderasi foto di Admin, cek publik setelah approve, serta uji kembali galeri, wishlist dan navigasi fokus. Dari sesi admin, buka toko dan kembali ke Dashboard. Ulangi setelah kedaluwarsa dan setelah serah terima untuk membuktikan alur Masuk ulang dan penolakan bagi pemilik lama. |
+
+---
+
+## 16. Desain Audit Fazch-New UI (Item 41 — R28)
+
+### 16.1 PDP Ulasan: Klasifikasi Topik Lokal, Kontrak Request & Tata Letak (R28.1)
+
+- **Formulir & kontrak request (`ProductReviews.tsx`, `schemas.ts`, `reviews.ts`):**
+  - Hapus `<fieldset>Topik (opsional)</fieldset>` dari `ReviewForm`. Client hanya mengirim `{ preview, rating, body, photos }`.
+  - `reviewCreateSchema` tetap memakai `.strict()` untuk menolak field terlarang (`authorName`, `verified`, `status`, `helpful`). Field `topics` opsional (`z.unknown().optional()`) boleh diterima hanya untuk **diabaikan** sepenuhnya agar klien lama tidak gagal sekaligus memastikan klien tidak pernah dapat menyuntikkan topik manual.
+  - Server selalu menetapkan `topics = classifyReviewTopics(body)` dari teks yang sudah disanitasi.
+- **Klasifikasi topik lokal Bahasa Indonesia (`classifyReviewTopics` di `src/utils/reviews.ts`):**
+  - Fungsi murni deterministik berbasis pencocokan frasa/kata Bahasa Indonesia ternormalisasi (tanpa panggilan AI/jaringan eksternal) terhadap tepat 5 topik kanonik `REVIEW_TOPICS`:
+    1. `Kualitas barang` — bahan/kain (katun, linen, toyobo, madinah, adem, sejuk, gerah, panas, tipis, tebal, menerawang), jahitan/kancing/kerah, kenyamanan pakai, luntur/susut/cacat.
+    2. `Pelayanan penjual` — penjual/admin/CS, respons/balasan/chat (ramah, cepat tanggap, slow respon, cuek), proses tukar ukuran/retur/amanah.
+    3. `Kemasan barang` — kemasan/packaging/packing, dus/kardus/box/plastik/bubble wrap/segel, penyok/sobek pada bungkus, hangtag/label.
+    4. `Sesuai deskripsi` — kesesuaian dengan foto/deskripsi/iklannya/ekspektasi/pesanan (real pict, beda warna, salah ukuran/kirim, ukuran pas/kebesaran/kekecilan, panduan ukuran).
+    5. `Pengiriman` — kurir/ekspedisi (JNE/JNT/SiCepat/AnterAja/GoSend/dll.), ongkir/resi, kecepatan/keterlambatan sampai (`kurir cepat`, `sampai cepat`, `paket telat`, `lama sampai`).
+  - Pembahasan bernada negatif tetap memetakan ke topik terkait (mis. `"kurir lambat paket telat"` → `['Pengiriman']`, `"bahan panas dan menerawang"` → `['Kualitas barang']`).
+  - Teks kosong atau ungkapan umum yang tidak merujuk topik spesifik (mis. `"Mantap"`, `"Oke"`, `"Ulasan sintetis"`) mengembalikan `[]` dan tetap tampil di filter **Semua ulasan**.
+  - **Kompatibilitas data lama (`reviewData.ts`):** Ulasan lama yang sudah termigrasi mempertahankan `topics` kanoniknya yang sudah tersimpan; data legacy tak dikenal tetap aman difilter terhadap `REVIEW_TOPICS`.
+- **Tata letak Tokopedia-style dengan token FAZCH:**
+  - **Atas:** Header `Ulasan Pembeli` + CTA `Tulis ulasan` (dan formulir lipat di bawahnya) + panel ringkasan (rating 1 desimal, bintang, jumlah, persentase 4–5 bintang, kategori kepuasan, serta distribusi 5 batang bintang).
+  - **Bawah — Desktop (`≥ 1024 px`):** Grid 12 kolom dengan sidebar filter terpisah di kiri (`lg:col-span-4`, sticky, latar `#FAFAFA`, border `#E1E1E1`: `Media`, `Filter bintang`, `Filter topik`, `Reset filter`) dan daftar ulasan di kanan (`lg:col-span-8`: galeri **Foto pembeli**, bar jumlah hasil + `Urutkan`, daftar ulasan, paginasi).
+  - **Bawah — Mobile (`< 1024 px`):** Galeri **Foto pembeli** + bar kontrol ringkas berisi **satu tombol pemicu `Filter`** (dengan badge jumlah filter aktif, `min-h-11`, membuka `StoreDialog` `mode="sheet"` untuk Media, Bintang, Topik, dan Reset filter) + dropdown `Urutkan` + jumlah hasil, sehingga daftar ulasan tetap lega.
+
+### 16.2 Wishlist Tamu → Masuk & Catatan Privasi (R28.2)
+
+- **Aksi tamu (`WishlistButton.tsx`, `SignInPage.tsx`, `StoreContext.tsx`, `auth.ts`):**
+  - Ikon wishlist tetap dirender untuk tamu dan pelanggan.
+  - Bila `!userProfile` saat ikon wishlist ditekan, komponen TIDAK mengubah `wishlist` maupun `localStorage`, melainkan menavigasi ke `/masuk?next=${encodeURIComponent(origin)}&wishlist=${encodeURIComponent(product.id)}` (dengan `origin = pathname + search + hash` divalidasi `storefrontDestination`, termasuk filter katalog dan `#hash` yang didukung pada `/`, `/katalog`, `/produk/:slug`, `/blog/:slug`, `/tentang`).
+  - `/masuk` mempertahankan `pendingWishlistId` selama berada di alur autentikasi (`/masuk`, `/verifikasi-email`, `/atur-ulang-sandi`). Bila pengguna menavigasi ke rute storefront di luar alur autentikasi atau mengklik **Lanjut sebagai tamu**, `pendingWishlistId` langsung dihapus sehingga pembatalan tidak pernah menyimpan item.
+  - Pada `POST /api/auth/login`, `pendingWishlistProductId` hanya digabungkan secara idempoten (`mergeLocalAndServerWishlist`) bila kredensial valid, email terverifikasi, dan akun adalah pelanggan (`!isAdmin`). Gagal sandi, belum verifikasi email, atau tantangan admin tidak menyimpan wishlist.
+  - **Data wishlist lokal lama & logout:** `fazch:v1:wishlist` lama yang sudah ada tetap dibaca aman (`parseVersionedPayload`), digabungkan tanpa duplikasi saat login, dan dibersihkan oleh `clearSavedDeviceData` maupun saat `logoutUser()` agar sesi tamu berikutnya bersih. Halaman `/privasi` (`PrivacyPage`) memperbarui penjelasan bahwa wishlist baru tersimpan di akun setelah Masuk sementara data lokal lama tetap aman digabungkan/dihapus.
+
+### 16.3 Footer & Peta Lokasi Kontak (R28.3)
+
+- **Footer (`Footer.tsx`):** Hapus tautan/badge `Admin` dari baris hak cipta footer; baris hak cipta tetap rapi dengan grid terpusat.
+- **Peta Lokasi Kontak (`resolveContactMapEmbed` di `src/utils/format.ts` & `ContactPage` di `InfoPages.tsx`):**
+  - Validasi URL peta hanya menerima protokol `https:` dan host Google Maps yang diizinkan (`google.com`, `www.google.com`, `maps.google.com`, `maps.google.co.id`, plus tautan pendek `maps.app.goo.gl`/`goo.gl` khusus untuk `openUrl`). URL berbahaya (`javascript:`, `http:`, host tak dikenal) ditolak.
+  - Sumber `embedUrl` diturunkan **hanya** dari `contactMapUrl` valid atau `contactAddress` terkonfigurasi (`https://www.google.com/maps?q=...&output=embed` atau URL `/maps/embed` valid tanpa API key produksi). Jika `contactMapUrl` eksplisit tidak valid atau kedua konfigurasi kosong/offline, `embedUrl = null` (tidak pernah menebak lokasi) dan kartu menampilkan fallback alamat + tautan **Buka Google Maps** (bila `openUrl` aman tersedia) tetap di dalam kartu lokasi.
+  - `AdminSettings` & `PATCH /api/admin/settings` memvalidasi `contactMapUrl` agar hanya menerima string kosong atau URL Google Maps HTTPS yang valid.
+
+### 16.4 Admin Katalog: Toggle Daftar / Kartu (R28.4)
+
+- **Komponen `AdminProducts.tsx`, `AdminBundles.tsx`, `AdminCategories.tsx`:**
+  - Setiap halaman memiliki segmented toggle **Daftar** / **Kartu** (`min-h-11`, `aria-pressed`) dengan default `list` (`Daftar`) dan state tampilan terpisah dari data/mutasi.
+  - Mode `Daftar` mempertahankan baris horizontal dan seluruh aksi existing (termasuk stok cepat varian per produk).
+  - Mode `Kartu` memakai grid responsif `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5` bergaya kartu katalog FAZCH (`aspect-[5/7]` untuk Produk, `aspect-[4/3]` untuk Paket Hemat dan Kategori) dengan info penting (badge status, harga/hemat/urutan, stok/terjual) serta tombol aksi existing (`Ubah`, toggle aktif, `Hapus`). Pada Paket Hemat & Kategori, mode Kartu memakai lebar penuh untuk grid 4 kolom dan menampilkan form editor di atas/panel saat **Buat/Tambah** atau **Ubah** aktif sambil tetap menjaga `isDirty` dan filter saat toggle.
+
+### 16.5 Admin Konten: Daftar Ringkas & Editor Berbasis Alur (R28.5)
+
+- **List-first di `AdminBanners.tsx`, `AdminLookbook.tsx`, `AdminBlog.tsx`:**
+  - Saat dibuka, hanya daftar ringkas (thumbnail, judul, badge status, aksi toggle/Ubah/Hapus) yang tampil beserta CTA header (**+ Tambah ...** / **+ Tulis Artikel Baru**). `editorOpen` bernilai `false` secara default; `isDirty` hanya aktif ketika `editorOpen === true`.
+  - Editor dibuka hanya melalui **Tambah** atau **Ubah**, dilengkapi tombol kembali/Batal ber-guard `confirmDiscard`, susunan 1 kolom di mobile, dan tombol simpan utama yang mudah dijangkau (sticky bar mobile / CTA jelas).
+  - **Urutan editor:**
+    - *Hero & Banner:* Pilih Slot (`Hero Utama` / `Banner Promo` / `Kartu Kategori`) → Unggah/Potong Media (`AdminMediaUploader` + `ImageCropModal`) → Teks & Pratinjau teks-di-atas-media (`VideoBannerMedia` live overlay) → Pengaturan Lanjutan (label kecil atas, jadwal, urutan, aktif) → **Simpan Banner**.
+    - *Inspirasi Gaya:* Unggah/Potong Media + Preview (`5:7`/`4:3`) → Tag Produk & Judul/Keterangan → Pengaturan Lanjutan (urutan, aktif) → **Simpan Inspirasi Gaya**.
+    - *Artikel Blog (gaya Ghost):* Judul & Isi Artikel dulu dengan toolbar format + tombol pratinjau langsung → Ringkasan, Foto Sampul (`16:9`), Topik, Status (**Draf** / **Terjadwal** / **Terbit**) & Waktu Terbit → Pengaturan Lanjutan (slug, meta SEO) → **Simpan Artikel**.
+
+### 16.6 Pengaturan Toko: Subnav Kanan Desktop & Dropdown Mobile (R28.6)
+
+- **`AdminSettings.tsx`:**
+  - Mobile (`< 1024 px`): kontrol `<select>` berlabel (`min-h-11`, `lg:hidden`) untuk memilih `Toko & Ongkir`, `Pengumuman & Bahan`, `Tanya Jawab`, atau `Akses Pemilik`.
+  - Desktop (`≥ 1024 px`): layout `lg:grid lg:grid-cols-12 lg:gap-6 items-start` dengan konten aktif di kiri (`lg:col-span-9`) dan subnav vertikal sticky di kanan (`lg:col-span-3`, `role="tablist"` vertikal).
+  - Perpindahan sub-tab melalui dropdown maupun subnav kanan melewati `confirmDiscard` bila form pada sub-tab aktif sedang kotor (`isStoreDirty`, `isEditorialDirty`, `isFaqDirty`).
+
+### 16.7 Matriks Penerimaan & Pengujian Item 41 (T28.1–T28.6)
+
+| ID | Req | Level | Kriteria terukur yang diverifikasi |
+|---|---|---|---|
+| T28.1 | R28.1 | Unit/API/E2E desktop+mobile | Form tidak punya checkbox topik; request dengan manual `topics` diabaikan server; frasa Indonesia positif/negatif (`bahan adem`, `kurir cepat`, `kurir lambat`, `packing penyok`, `beda foto`, `admin ramah`) terpetakan ke topik kanonik; teks tidak yakin/kosong menghasilkan `[]` dan muncul di `Semua ulasan`; ulasan lama tetap kompatibel; desktop menampilkan ringkasan di atas + filter kiri terpisah dari daftar kanan; mobile menampilkan 1 tombol `Filter` + sheet tanpa overflow. |
+| T28.2 | R28.2 | API/E2E desktop+mobile | Tamu melihat ikon wishlist, klik mengarah ke `/masuk?next=...&wishlist=...` tanpa menyimpan; batal/gagal/unverified tidak menyimpan; login pelanggan menyimpan produk target tepat sekali (idempoten, termasuk jika sudah tersimpan) dan kembali ke URL asal dengan filter/anchor; retry & hati merah akun bekerja; data lokal lama tergabung aman saat login dan terhapus saat clear/logout; copy `/privasi` sesuai. |
+| T28.3 | R28.3 | Unit/API/E2E | Footer bebas link `Admin`; jalur `/masuk` & `Kembali ke Dashboard` pemilik tetap bekerja; `/kontak` merender peta di dalam kartu lokasi dan tombol `Buka Google Maps` di dalam kartu; URL non-HTTPS/non-Google-Maps ditolak validasi dan fallback alamat/tautan muncul saat peta tidak tersedia tanpa menebak lokasi atau meminta API key. |
+| T28.4 | R28.4 | E2E desktop+mobile | Produk, Paket Hemat, Kategori memiliki toggle `Daftar`/`Kartu` (`>= 44×44 px`); mode Kartu 4 kolom pada desktop `1440×900` dan responsif tanpa overflow di `375×812`; pencarian/filter/state tetap terjaga saat toggle dan tidak memicu mutasi API. |
+| T28.5 | R28.5 | E2E desktop+mobile | Hero & Banner, Inspirasi Gaya, Artikel Blog terbuka sebagai daftar ringkas tanpa form terbuka; klik Tambah/Ubah membuka editor berurutan (Banner: slot→media→teks+preview; Lookbook: media+preview→tag produk; Blog: judul/isi+toolbar→sampul/status Draf/Terjadwal/Terbit); `AdvancedSettingsAccordion` dan `confirmDiscard` bekerja; mobile 1 kolom dengan tombol simpan mudah dijangkau. |
+| T28.6 | R28.6 | E2E desktop+mobile | Desktop menampilkan subnav kanan dan mobile menampilkan dropdown untuk 4 sub-bagian; guard belum disimpan aktif saat berpindah sub-bagian kotor; `Akses Pemilik` (`#akses-pemilik`) dan seluruh form tetap berfungsi. |

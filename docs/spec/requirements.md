@@ -381,3 +381,42 @@ Status **untuk review pemilik**. Pemilik memilih Opsi A dan menyetujui model sat
 ## Di Luar Cakupan
 - Storefront: AR try-on, gamifikasi/roda diskon, sosial feed, poin loyalitas bertingkat, chatbot AI, aplikasi native.
 - Admin: SaaS multi-tenant, akun/undangan staf, modul CRM, Mail, Chat, Files, Kanban, Calendar, Wizard, Dev Tools (Roadmap, Feature Flags, Deployments, Sprints, Changelog), serta menu Finance/Billing/Invoices terpisah di sidebar.
+
+---
+
+## R28 — Audit Fazch-New UI & Alur Item 41 [MUST]
+
+Menindaklanjuti audit UI/UX Fazch-New (Item 41) dengan tetap mempertahankan palet monokrom editorial FAZCH (`design.md §2`), navbar, pola aksesibilitas (`R20.2`, `R20.9`), validasi, guard perubahan belum disimpan (`R22.10`), dan otorisasi Pemilik Toko (`R23`).
+
+1. **R28.1 (PDP Ulasan — Topik Otomatis Server & Tata Letak)**
+   - Formulir **Tulis ulasan** SHALL NOT menampilkan pilihan topik manual.
+   - Server `POST /api/products/:id/reviews` SHALL menetapkan nol atau lebih dari lima topik kanonik (**Kualitas barang**, **Pelayanan penjual**, **Kemasan barang**, **Sesuai deskripsi**, **Pengiriman**) secara lokal dan deterministik dari frasa/konteks Bahasa Indonesia dalam teks ulasan (`body`) tanpa layanan AI eksternal; pembahasan negatif tetap dipetakan ke topik yang relevan, sedangkan teks kosong atau tidak yakin mendapat daftar topik kosong (`[]`) dan tetap tampil pada filter **Semua ulasan**.
+   - Kontrak request SHALL mengabaikan topik manual yang dikirim klien (jangan mempercayai topik manual baru) sambil tetap menolak field terlarang dan menjaga kompatibilitas data ulasan lama yang sah.
+   - Moderasi foto, ringkasan rating global, pengurutan, jumlah hasil dan **Reset filter**, badge **Pembelian terverifikasi**, suara **Membantu**, alias anonim, serta kombinasi filter AND/OR (R24) SHALL dipertahankan.
+   - Tata letak ulasan mengikuti pola penempatan yang disetujui: ringkasan ulasan di bagian atas; pada desktop (`≥ 1024 px`), area filter terpisah di sisi kiri dari daftar ulasan di kanan; pada mobile (`< 1024 px`), satu tombol pemicu **Filter** (`≥ 44×44 px`) membuka panel filter agar daftar tetap lega.
+
+2. **R28.2 (Wishlist — Alur Tamu ke Masuk, Simpan Idempoten & Privasi)**
+   - Ikon wishlist pada kartu produk dan PDP SHALL tetap terlihat bagi tamu.
+   - WHEN tamu mengaktifkan ikon wishlist THEN sistem SHALL mengarahkan ke `/masuk` dengan tujuan kembali ke halaman asal (`next`, termasuk filter/anchor yang didukung) dan parameter produk target tanpa menyimpan produk sebelum autentikasi berhasil.
+   - WHEN autentikasi pelanggan berhasil THEN sistem SHALL menyimpan produk target tepat sekali secara idempoten ke wishlist akun, menyinkronkannya, dan mengembalikan pengguna ke halaman asal yang didukung.
+   - WHEN autentikasi dibatalkan, ditinggalkan, gagal, email belum terverifikasi, atau memerlukan tantangan admin THEN produk target SHALL NOT disimpan.
+   - State hati merah `#C62828` (R25.1), sinkron akun, pembersihan state saat keluar, dan penggabungan aman data wishlist lokal lama (`fazch:v1:wishlist`) saat login tetap dipertahankan. Halaman `/privasi` (R19.9) SHALL menjelaskan bahwa wishlist baru tersimpan di akun setelah Masuk sedangkan data lokal lama tetap aman digabungkan atau dihapus lewat kontrol perangkat.
+
+3. **R28.3 (Footer & Peta Lokasi Kontak)**
+   - Footer SHALL NOT menampilkan badge/tautan **Admin**; jalur Dashboard pemilik tetap tersedia melalui `/masuk`, `/admin`, `/admin/kembali`, dan kontrol header **Kembali ke Dashboard**.
+   - Kartu lokasi pada `/kontak` SHALL menampilkan peta tertanam di dalam kartu dengan tombol **Buka Google Maps** tetap berada di dalam kartu, hanya berdasarkan lokasi toko yang sudah dikonfigurasi (`contactMapUrl` / `contactAddress`) tanpa menebak lokasi dan tanpa meminta kunci API produksi.
+   - Sumber embed peta dan tautan eksternal SHALL divalidasi (`https:` dan domain Google Maps yang diizinkan); apabila lokasi belum dikonfigurasi, URL tidak valid, atau peta tidak tersedia/offline, kartu SHALL menampilkan fallback alamat dan tautan aman secara bersih.
+
+4. **R28.4 (Admin Katalog — Toggle Daftar / Kartu)**
+   - Halaman **Produk**, **Paket Hemat**, dan **Kategori** di Admin SHALL masing-masing menyediakan toggle tampilan **Daftar** / **Kartu** (`≥ 44×44 px`).
+   - Tampilan **Daftar** mempertahankan baris horizontal dan seluruh aksi yang ada.
+   - Tampilan **Kartu** mengikuti pola kartu katalog FAZCH dalam grid **4 kolom** pada desktop saat ruang cukup dan responsif tanpa overflow horizontal, menampilkan informasi utama serta akses ke aksi dan form yang ada.
+   - Pencarian, filter, dan state form/stok tetap dipertahankan saat berganti tampilan; toggle tidak mengubah data.
+
+5. **R28.5 (Admin Konten — Daftar Ringkas & Alur Editor Familiar)**
+   - Halaman **Hero & Banner**, **Inspirasi Gaya**, dan **Artikel Blog** di Admin SHALL dibuka sebagai daftar ringkas (thumbnail, judul, status, aksi existing), dan editor dibuka hanya lewat **Tambah** atau **Ubah**.
+   - Urutan editor mengikuti alur familiar: **Hero & Banner** (pilih slot → unggah/potong media → teks & pratinjau teks-di-atas-media → Simpan Banner); **Inspirasi Gaya** (unggah/potong media dengan preview → tag produk & keterangan → Simpan); **Artikel Blog** (judul & isi dulu dengan toolbar format serta pratinjau sesuai kebutuhan → sampul, topik, status **Draf** / **Terjadwal** / **Terbit** → Simpan), tetap menggunakan `AdminMediaUploader`, `ImageCropModal`, format/rasio, validasi, dan guard perubahan belum disimpan (R22.10).
+   - Pada mobile, editor tersusun satu kolom dengan aksi simpan mudah dijangkau; metadata opsional tetap berada di **Pengaturan Lanjutan**.
+
+6. **R28.6 (Pengaturan Toko — Subnav Kanan Desktop & Dropdown Mobile)**
+   - Halaman **Pengaturan Toko** di Admin SHALL menempatkan subnavigasi di sisi kanan pada desktop (`≥ 1024 px`) dan dropdown mobile (`<select>`, `≥ 44 px`) untuk **Toko & Ongkir**, **Pengumuman & Bahan**, **Tanya Jawab**, dan **Akses Pemilik**, dengan form, guard perubahan belum disimpan, serta otorisasi yang sudah disetujui.
