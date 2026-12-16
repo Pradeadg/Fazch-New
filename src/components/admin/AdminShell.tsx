@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   FileText,
   FolderTree,
   Image as ImageIcon,
@@ -515,7 +516,10 @@ export function AdminShell({
           </div>
 
           <div className="flex items-center gap-2">
-            <a href="/" onClick={onViewStore} className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-semibold hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">Lihat toko</a>
+            <a href="/" onClick={onViewStore} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#4B4B4B] transition-colors hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+              Lihat toko
+            </a>
             <button
               type="button"
               onClick={onQuickCreateProduct}
@@ -616,11 +620,12 @@ export function AdminShell({
                       setProfileOpen(false);
                       onSelectView('settings');
                     }}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] cursor-pointer"
+                    className="w-full min-h-11 flex items-center text-left px-3 rounded-lg text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
                   >
                     Pengaturan Toko
                   </button>
-                  <button type="button" onClick={onManageFactors} className="w-full min-h-11 rounded-lg px-3 text-left text-xs font-medium hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
+                  <button type="button" onClick={() => { setProfileOpen(false); onManageFactors(); }}
+                    className="w-full min-h-11 flex items-center rounded-lg px-3 text-left text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer">
                     Kelola faktor admin
                   </button>
                   <button
@@ -629,7 +634,7 @@ export function AdminShell({
                       setProfileOpen(false);
                       onLogout();
                     }}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#C62828] hover:bg-[#F5F5F5] cursor-pointer"
+                    className="w-full min-h-11 flex items-center text-left px-3 rounded-lg text-xs font-medium text-[#C62828] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
                   >
                     Keluar
                   </button>

@@ -276,7 +276,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           <div className="min-w-0 lg:col-span-6 lg:sticky lg:top-24 space-y-3.5">
             <button type="button" aria-label="Buka galeri foto" disabled={!product.images.length}
               onClick={(event) => setGalleryTrigger(event.currentTarget)}
-              className="block w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA]">
+              className="block w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA] enabled:cursor-zoom-in focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2">
               <SafeImage
                 src={product.images[activeImageIdx]?.url || product.images[0]?.url}
                 alt={product.images[activeImageIdx]?.alt || product.name}
@@ -546,7 +546,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
                   Tambah ke Keranjang
                 </Button>
                 <WishlistButton product={product}
-                  className="min-h-12 min-w-12 px-4 rounded-full border border-[#858585] inline-flex items-center justify-center shrink-0" />
+                  className="min-h-12 min-w-12 px-4 rounded-full border-[1.5px] border-[#E1E1E1] inline-flex items-center justify-center text-[#1F1F1F] hover:border-[#1F1F1F] cursor-pointer shrink-0" />
               </div>
             </div>
 

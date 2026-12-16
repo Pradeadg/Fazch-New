@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Star } from 'lucide-react';
+import { Star, ThumbsUp } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import type { Product, Review, ReviewPhoto, ReviewTopic } from '../../types/fazch';
 import { formatDateIndo } from '../../utils/format';
@@ -15,8 +15,19 @@ interface ReviewPage {
   page: number;
 }
 
-const inputClass = 'min-h-11 rounded-lg border border-[#858585] px-3';
+const inputClass = 'min-h-11 rounded-xl border border-[#D9D9D9] bg-white px-3 text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25';
 const stars = [5, 4, 3, 2, 1];
+const filledStar = 'fill-[var(--rating-star)] text-[var(--rating-star)]';
+
+function ReviewStars({ rating, size }: { rating: number; size: string }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-0.5" role="img" aria-label={`Rating ${String(rating).replace('.', ',')} dari 5 bintang`}>
+      {[1, 2, 3, 4, 5].map((value) => (
+        <Star key={value} className={`${size} ${value <= Math.round(rating) ? filledStar : 'text-[#E1E1E1]'}`} aria-hidden="true" />
+      ))}
+    </span>
+  );
+}
 
 async function readPhoto(file: File): Promise<{ data: string }> {
   return new Promise((resolve, reject) => {
@@ -58,11 +69,15 @@ function ReviewForm({ base, onSubmit }: { base: string; onSubmit: () => void }) 
   }, [open, receipt]);
 
   return (
-    <div className="space-y-3">
-      {!open && <button ref={writeButton} type="button" className={`${inputClass} text-sm font-semibold`} onClick={() => { setOpen(true); setReceipt(''); setError(''); void reserve(); }}>Tulis ulasan</button>}
-      <p role="status" className="text-sm">{receipt}</p>
+    <div className="grid items-start gap-4 lg:grid-cols-12 lg:gap-10">
+      <div className="space-y-2 lg:col-span-4">
+        <h3 className={`font-display text-lg font-semibold text-[#1F1F1F] ${open ? '' : 'sr-only'}`}>Tulis ulasan</h3>
+        {!open && <button ref={writeButton} type="button" className="inline-flex min-h-11 items-center rounded-full border border-[#1F1F1F] px-5 text-sm font-semibold hover:bg-[#F5F5F5] cursor-pointer"
+          onClick={() => { setOpen(true); setReceipt(''); setError(''); void reserve(); }}>Tulis ulasan</button>}
+        <p role="status" className="text-sm text-[#403F3F]">{receipt}</p>
+      </div>
       {open && (
-        <form className="space-y-4 rounded-2xl border border-[#E1E1E1] p-4 sm:p-6" onSubmit={async (event) => {
+        <form className="min-w-0 space-y-5 rounded-2xl bg-[#FAFAFA] p-5 sm:p-7 lg:col-span-8" onSubmit={async (event) => {
           event.preventDefault();
           if (busy || !preview) return;
           setError('');
@@ -105,10 +120,10 @@ function ReviewForm({ base, onSubmit }: { base: string; onSubmit: () => void }) 
             <legend className="text-sm font-semibold">Bintang</legend>
             <div className="flex flex-wrap">
               {[1, 2, 3, 4, 5].map((value) => (
-                <label key={value} className="flex h-11 w-11 cursor-pointer items-center justify-center rounded focus-within:outline">
+                <label key={value} className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg focus-within:ring-2 focus-within:ring-[#1F1F1F]">
                   <input ref={value === 1 ? firstRating : undefined} type="radio" name="review-rating"
                     className="sr-only" aria-label={`${value} bintang`} checked={rating === value} onChange={() => setRating(value)} />
-                  <Star aria-hidden="true" className={`h-6 w-6 ${value <= rating ? 'fill-[#9A6900] text-[#9A6900]' : 'text-[#707070]'}`} />
+                  <Star aria-hidden="true" className={`h-6 w-6 ${value <= rating ? filledStar : 'text-[#707070]'}`} />
                 </label>
               ))}
             </div>
@@ -117,8 +132,8 @@ function ReviewForm({ base, onSubmit }: { base: string; onSubmit: () => void }) 
             <legend className="text-sm font-semibold">Topik (opsional)</legend>
             <div className="flex flex-wrap gap-x-4">
               {REVIEW_TOPICS.map((topic) => (
-                <label key={topic} className="inline-flex min-h-11 items-center gap-2 text-sm">
-                  <input type="checkbox" checked={topics.includes(topic)} onChange={(event) => {
+                <label key={topic} className="inline-flex min-h-11 items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" className="size-4 accent-[#1F1F1F] cursor-pointer" checked={topics.includes(topic)} onChange={(event) => {
                     setTopics(event.target.checked ? [...topics, topic] : topics.filter((item) => item !== topic));
                   }} />{topic}
                 </label>
@@ -134,7 +149,7 @@ function ReviewForm({ base, onSubmit }: { base: string; onSubmit: () => void }) 
             <label htmlFor="review-photos" className="block text-sm font-semibold">Tambah foto (opsional)</label>
             <p id="review-photo-limits" className="text-sm text-[#4B4B4B]">Maksimal 3 foto JPEG, PNG, atau WebP. Maksimal 5 MB per foto.</p>
             <input ref={photoInput} disabled={busy} id="review-photos" type="file" multiple
-              className="min-h-11 max-w-full py-2 text-sm" aria-describedby="review-photo-limits" accept="image/jpeg,image/png,image/webp"
+              className="min-h-11 max-w-full py-2 text-sm text-[#4B4B4B] file:mr-3 file:min-h-10 file:rounded-full file:border file:border-[#E1E1E1] file:bg-white file:px-4 file:py-1.5 file:text-xs file:font-semibold file:text-[#1F1F1F] hover:file:bg-[#F5F5F5] file:cursor-pointer" aria-describedby="review-photo-limits" accept="image/jpeg,image/png,image/webp"
               onChange={(event) => {
                 const files = [...(event.target.files ?? [])];
                 event.target.value = '';
@@ -153,8 +168,14 @@ function ReviewForm({ base, onSubmit }: { base: string; onSubmit: () => void }) 
               </div>
             ))}
           </div>
-          <p role="alert" className="text-sm text-[#C62828]">{error}</p>
-          <Button type="submit" loading={busy} disabled={!preview}>Kirim ulasan</Button>
+          <p role="alert" className={error ? 'text-sm font-medium text-[#C62828]' : 'sr-only'}>{error}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" loading={busy} disabled={!preview}>Kirim ulasan</Button>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => {
+              setOpen(false);
+              requestAnimationFrame(() => writeButton.current?.focus({ preventScroll: true }));
+            }}>Batal</Button>
+          </div>
         </form>
       )}
     </div>
@@ -233,43 +254,59 @@ export function ProductReviews({ product }: { product: Product }) {
   const gallery = data?.gallery ?? [];
 
   return (
-    <section id="ulasan" aria-labelledby="heading-ulasan" className="mt-16 space-y-5 border-t border-[#EEE] pt-10 scroll-mt-28">
-      <h2 id="heading-ulasan" className="font-display text-2xl font-semibold">Ulasan Pembeli</h2>
-      {summary.count > 0 ? (
-        <div className="space-y-1 text-sm">
-          <p className="flex items-center gap-2 font-semibold"><Star className="h-4 w-4 fill-[#9A6900] text-[#9A6900]" aria-hidden="true" />
-            {summary.avg.toFixed(1).replace('.', ',')} dari 5 · {summary.count} ulasan</p>
-          <p>Persentase ulasan berbintang 4–5: <strong>{summary.percentage}%</strong></p>
-          <p>Kategori kepuasan: <strong>{summary.category}</strong></p>
-          <ul className="flex flex-wrap gap-x-4 text-[#4B4B4B]" aria-label="Distribusi bintang">
-            {stars.map((rating) => (
-              <li key={rating}>{rating} bintang · {data?.summary.distribution[rating] ?? product.reviews.filter((review) => review.rating === rating).length}</li>
-            ))}
-          </ul>
+    <section id="ulasan" aria-labelledby="heading-ulasan" className="mt-16 space-y-10 border-t border-[#EEEEEE] pt-12 scroll-mt-28">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
+        <div className="min-w-0 space-y-4 lg:col-span-4">
+          <h2 id="heading-ulasan" className="font-display text-2xl font-semibold text-[#1F1F1F]">Ulasan Pembeli</h2>
+          {summary.count > 0 ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <ReviewStars rating={summary.avg} size="h-4 w-4" />
+                <p className="text-xs text-[#4B4B4B] tabular-nums">{summary.avg.toFixed(1).replace('.', ',')} dari 5 · {summary.count} ulasan</p>
+              </div>
+              <ul className="space-y-2.5 pt-2" aria-label="Distribusi bintang">
+                {stars.map((rating) => {
+                  const count = summary.distribution[rating];
+                  const percentage = Math.round(count * 100 / summary.count);
+                  return (
+                    <li key={rating} className="flex items-center gap-3 text-xs tabular-nums">
+                      <span className="flex w-8 items-center gap-1 font-medium">{rating}<Star className={`size-3 ${filledStar}`} aria-hidden="true" /><span className="sr-only">bintang · {count} ulasan</span></span>
+                      <span className="h-2 flex-1 overflow-hidden rounded-full bg-[#EEEEEE]" aria-hidden="true">
+                        <span className="block h-full rounded-full bg-[var(--rating-star)]" style={{ width: `${percentage}%` }} />
+                      </span>
+                      <span className="w-9 text-right font-medium text-[#4B4B4B]">{percentage}%</span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="space-y-1 text-sm text-[#4B4B4B]">
+                <p>Persentase ulasan berbintang 4–5: <strong>{summary.percentage}%</strong></p>
+                <p>Kategori kepuasan: <strong>{summary.category}</strong></p>
+              </div>
+            </>
+          ) : <p className="text-sm text-[#707070]">Belum ada ulasan</p>}
         </div>
-      ) : <p>Belum ada ulasan</p>}
-      <ReviewForm base={base} onSubmit={() => { reload(); void refreshBootstrap(); }} />
-      {gallery.length > 0 && (
-        <section aria-labelledby="buyer-photos" className="space-y-3">
-          <h3 id="buyer-photos" className="font-display text-xl font-semibold">Foto pembeli</h3>
-          <ul className="flex max-w-full gap-3 overflow-x-auto pb-1">
-            {gallery.map((photo, index) => (
-              <li key={photo.id} className="w-24 shrink-0">
-                <button type="button" className="block h-24 w-24 overflow-hidden rounded-lg"
-                  aria-label={`Buka foto pembeli ${index + 1}`} onClick={(event) => {
-                    setGalleryIndex(index); setGalleryTrigger(event.currentTarget);
-                  }}>
-                  <SafeImage src={photo.url} alt={`Foto ulasan ${photo.authorName}`} className="h-full w-full object-cover" />
-                </button>
-                <a href={`#ulasan-${photo.reviewId}`} className="inline-flex min-h-11 items-center text-xs underline"
-                  onClick={(event) => { event.preventDefault(); reset(); setTarget(photo.reviewId); }}>Lihat ulasan</a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {summary.count > 0 && (
-        <div className="space-y-4">
+        {summary.count > 0 && (
+          <div className="min-w-0 space-y-4 lg:col-span-8">
+          {gallery.length > 0 && (
+            <section aria-labelledby="buyer-photos" className="space-y-3">
+              <h3 id="buyer-photos" className="font-display text-lg font-semibold">Foto pembeli</h3>
+              <ul className="flex max-w-full gap-3 overflow-x-auto pb-1">
+                {gallery.map((photo, index) => (
+                  <li key={photo.id} className="w-24 shrink-0">
+                    <button type="button" className="block h-24 w-24 overflow-hidden rounded-lg border border-[#E1E1E1] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1F1F1F] cursor-zoom-in"
+                      aria-label={`Buka foto pembeli ${index + 1}`} onClick={(event) => {
+                        setGalleryIndex(index); setGalleryTrigger(event.currentTarget);
+                      }}>
+                      <SafeImage src={photo.url} alt={`Foto ulasan ${photo.authorName}`} className="h-full w-full object-cover" />
+                    </button>
+                    <a href={`#ulasan-${photo.reviewId}`} className="inline-flex min-h-11 items-center text-xs underline"
+                      onClick={(event) => { event.preventDefault(); reset(); setTarget(photo.reviewId); }}>Lihat ulasan</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1 text-sm">
               <label htmlFor="review-media-filter">Media</label>
@@ -284,14 +321,14 @@ export function ProductReviews({ product }: { product: Product }) {
                 {Object.entries(REVIEW_SORTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
             </div>
-            <button type="button" className={`${inputClass} text-sm underline`} onClick={reset}>Reset filter</button>
+            <button type="button" className="min-h-11 px-3 text-sm font-semibold underline underline-offset-4 cursor-pointer" onClick={reset}>Reset filter</button>
           </div>
           <fieldset>
             <legend className="text-sm font-semibold">Filter bintang</legend>
             <div className="flex flex-wrap gap-x-4">
               {stars.map((star) => (
-                <label key={star} className="inline-flex min-h-11 items-center gap-2 text-sm">
-                  <input type="checkbox" checked={selectedStars.includes(star)} onChange={(event) => {
+                <label key={star} className="inline-flex min-h-11 items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" className="size-4 accent-[#1F1F1F] cursor-pointer" checked={selectedStars.includes(star)} onChange={(event) => {
                     setSelectedStars(event.target.checked ? [...selectedStars, star] : selectedStars.filter((item) => item !== star)); firstPage();
                   }} />{star} bintang
                 </label>
@@ -302,8 +339,8 @@ export function ProductReviews({ product }: { product: Product }) {
             <legend className="text-sm font-semibold">Filter topik</legend>
             <div className="flex flex-wrap gap-x-4">
               {REVIEW_TOPICS.map((topic) => (
-                <label key={topic} className="inline-flex min-h-11 items-center gap-2 text-sm">
-                  <input type="checkbox" checked={topics.includes(topic)} onChange={(event) => {
+                <label key={topic} className="inline-flex min-h-11 items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" className="size-4 accent-[#1F1F1F] cursor-pointer" checked={topics.includes(topic)} onChange={(event) => {
                     setTopics(event.target.checked ? [...topics, topic] : topics.filter((item) => item !== topic)); firstPage();
                   }} />{topic}
                 </label>
@@ -312,20 +349,34 @@ export function ProductReviews({ product }: { product: Product }) {
           </fieldset>
           <p role="status" className="text-sm font-medium">{data ? `${data.total} hasil` : 'Memuat ulasan…'}</p>
           {data?.total === 0 && <p>Tidak ada ulasan yang cocok.</p>}
-          <div className="space-y-3">
+          <div className="divide-y divide-[#EEEEEE]">
             {data?.reviews.map((review) => (
-              <article key={review.id} id={`ulasan-${review.id}`} tabIndex={-1} className="space-y-2 rounded-2xl border border-[#E1E1E1] p-4">
-                <div className="flex flex-wrap items-center gap-x-2">
-                  <strong>{review.authorName}</strong>
-                  {review.verified && <span className="rounded-full bg-[#EDF4EC] px-2 py-1 text-xs font-medium text-[#284C2E]">Pembelian terverifikasi</span>}
+              <article key={review.id} id={`ulasan-${review.id}`} tabIndex={-1} className="min-w-0 space-y-2.5 py-5">
+                <div className="flex items-start gap-3">
+                  <div aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-semibold text-[#FAFAFA]">
+                    {(review.authorName || 'Fazch').slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3 gap-y-1">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-x-2">
+                        <p className="text-sm font-semibold [overflow-wrap:anywhere]">{review.authorName}</p>
+                        {review.verified && <span className="text-xs font-medium text-[#2E7D5B]">Pembelian terverifikasi</span>}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <ReviewStars rating={review.rating} size="size-3" />
+                        {review.variantLabel && <span className="text-xs text-[#707070] [overflow-wrap:anywhere]">· {review.variantLabel}</span>}
+                      </div>
+                    </div>
+                    <time className="shrink-0 text-xs text-[#707070] tabular-nums" dateTime={review.createdAt}>{formatDateIndo(review.createdAt)}</time>
+                  </div>
                 </div>
-                <p className="text-sm text-[#4B4B4B]">{review.rating} dari 5 bintang · {formatDateIndo(review.createdAt)}{review.variantLabel && ` · ${review.variantLabel}`}</p>
+                <div className="min-w-0 space-y-2 pl-12">
                 {!!review.topics?.length && <p className="text-sm font-medium">{review.topics.join(' · ')}</p>}
-                {review.body && <p className="whitespace-pre-wrap break-words text-sm">{review.body}</p>}
+                {review.body && <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#4B4B4B] [overflow-wrap:anywhere]">{review.body}</p>}
                 {!!review.photos?.length && (
                   <div className="flex flex-wrap gap-2">
                     {review.photos.map((photo, index) => (
-                      <button type="button" key={photo.id} className="h-16 w-16 overflow-hidden rounded"
+                      <button type="button" key={photo.id} className="h-16 w-16 overflow-hidden rounded-lg border border-[#E1E1E1] cursor-zoom-in"
                         aria-label={`Buka foto ${index + 1} dari ulasan ${review.authorName}`} onClick={(event) => {
                           setGalleryIndex(gallery.findIndex((entry) => entry.id === photo.id)); setGalleryTrigger(event.currentTarget);
                         }}>
@@ -335,7 +386,10 @@ export function ProductReviews({ product }: { product: Product }) {
                   </div>
                 )}
                 <button type="button" aria-pressed={review.helped ?? false} aria-disabled={voting.includes(review.id)}
-                  onClick={() => void vote(review)} className={`${inputClass} text-sm`}>Membantu ({review.helpful ?? 0})</button>
+                  onClick={() => void vote(review)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#E1E1E1] px-3.5 text-xs font-medium text-[#403F3F] hover:border-[#1F1F1F] hover:bg-[#F5F5F5] aria-pressed:border-[#1F1F1F] aria-pressed:bg-[#1F1F1F] aria-pressed:text-[#FAFAFA] transition-colors cursor-pointer">
+                  <ThumbsUp className="size-3.5" aria-hidden="true" />Membantu ({review.helpful ?? 0})
+                </button>
+                </div>
               </article>
             ))}
           </div>
@@ -346,8 +400,10 @@ export function ProductReviews({ product }: { product: Product }) {
               <Button variant="secondary" disabled={data.page * 6 >= data.total} onClick={() => { setTarget(''); setPage(data.page + 1); }}>Berikutnya</Button>
             </nav>
           )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
+      <ReviewForm base={base} onSubmit={() => { reload(); void refreshBootstrap(); }} />
       {error && <div role="alert" className="text-sm text-[#C62828]">{error} <button type="button" className="min-h-11 underline" onClick={reload}>Muat ulang</button></div>}
       {galleryTrigger && gallery.length > 0 && (
         <PhotoGallery photos={gallery.map((photo) => ({ ...photo, alt: `Foto ulasan ${photo.authorName}` }))}

@@ -71,11 +71,11 @@ export function AdminOwnerTransfer() {
 
   return (
     <section className="space-y-3 border-b border-[#E1E1E1] p-5" aria-labelledby="owner-transfer-title">
-      <h3 id="owner-transfer-title" className="font-semibold">Serah terima kepemilikan</h3>
-      <p className="text-sm">Calon pemilik memverifikasi email dan mendaftarkan faktor sebelum kamu mengalihkan akses.</p>
-      {!loaded ? <p role="status">{error ? 'Status belum tersedia.' : 'Memuat status…'}</p> : pending ? (
+      <h3 id="owner-transfer-title" className="font-display text-base font-semibold text-[#1F1F1F]">Serah terima kepemilikan</h3>
+      <p className="text-sm text-[#4B4B4B]">Calon pemilik memverifikasi email dan mendaftarkan faktor sebelum kamu mengalihkan akses.</p>
+      {!loaded ? <p role="status" className="text-sm text-[#707070]">{error ? 'Status belum tersedia.' : 'Memuat status…'}</p> : pending ? (
         <div className="space-y-3">
-          <p className="break-words text-sm"><strong>{pending.email}</strong> · {pending.ready ? 'Siap dikonfirmasi' : 'Menunggu calon pemilik'}</p>
+          <p className="break-words text-sm text-[#1F1F1F]"><strong>{pending.email}</strong> · {pending.ready ? 'Siap dikonfirmasi' : 'Menunggu calon pemilik'}</p>
           <div className="flex flex-wrap gap-2">
             {pending.ready
               ? <Button disabled={busy} onClick={() => setConfirm(true)}>Konfirmasi serah terima</Button>
@@ -85,15 +85,15 @@ export function AdminOwnerTransfer() {
         </div>
       ) : (
         <form onSubmit={send} className="space-y-3">
-          <label className="block text-sm font-medium">Email calon pemilik
+          <label className="block text-xs font-medium text-[#403F3F]">Email calon pemilik
             <input type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)}
-              className="mt-1 block min-h-11 w-full max-w-md rounded-xl border border-[#D9D9D9] px-3" />
+              className="mt-1.5 block h-11 w-full max-w-md rounded-xl border border-[#D9D9D9] bg-white px-3.5 text-sm text-[#1F1F1F] focus:border-[#1F1F1F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25" />
           </label>
           <Button type="submit" disabled={busy}>Kirim undangan</Button>
         </form>
       )}
-      {error && <p role="alert" className="text-sm text-[#A42626]">{error}</p>}
-      {message && <p role="status" className="text-sm">{message}</p>}
+      {error && <p role="alert" className="text-sm font-medium text-[#C62828]">{error}</p>}
+      {message && <p role="status" className="text-sm text-[#1F1F1F]">{message}</p>}
       {reauth && <a className="inline-flex min-h-11 items-center font-semibold underline" href="/masuk?mode=reauth&lanjut=serah-terima">Verifikasi ulang</a>}
       <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} title="Alihkan kepemilikan?"
         description={`Dashboard akan menjadi milik ${pending?.email}. Semua sesi Dashboard kamu akan berakhir.`}

@@ -53,27 +53,39 @@ export function AdminReviewPhotos() {
 
   return (
     <section aria-labelledby="review-moderation" className="space-y-4">
-      <h1 id="review-moderation" className="font-display text-2xl font-semibold">Moderasi foto ulasan</h1>
-      <p role="status" className="text-sm">{status || (photos ? `${photos.filter((photo) => photo.status === 'pending').length} foto menunggu tinjauan` : 'Memuat antrean…')}</p>
-      <Button variant="secondary" onClick={() => void load()}>Perbarui antrean</Button>
-      {error && <p role="alert" className="text-sm text-[#C62828]">{error}</p>}
-      <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {photos?.map((photo) => (
-          <li key={photo.id} id={`moderasi-${photo.id}`} tabIndex={-1} className="space-y-3 rounded-xl border bg-white p-4">
-            {photo.url && <SafeImage src={photo.url} alt={`Foto ulasan ${photo.productName}`} className="h-48 w-full rounded-lg bg-[#F5F5F5] object-contain" />}
-            <h2 className="font-semibold">{photo.productName}</h2>
-            <p className="text-sm">{photo.authorName} · {labels[photo.status]}</p>
-            {photo.status !== 'rejected' && (
-              <div className="flex flex-wrap gap-2">
-                {photo.status === 'pending' && <Button disabled={Boolean(busy)} onClick={() => void moderate(photo, 'approved')}>Setujui foto</Button>}
-                <Button variant="secondary" disabled={Boolean(busy)} onClick={() => void moderate(photo, 'rejected')}>
-                  {photo.status === 'pending' ? 'Tolak foto' : 'Tarik foto'}
-                </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 id="review-moderation" className="font-display text-2xl font-semibold text-[#1F1F1F]">Moderasi foto ulasan</h1>
+          <p role="status" className="text-xs sm:text-sm text-[#707070]">{status || (photos ? `${photos.filter((photo) => photo.status === 'pending').length} foto menunggu tinjauan` : 'Memuat antrean…')}</p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={() => void load()}>Perbarui antrean</Button>
+      </div>
+      {error && <p role="alert" className="text-sm font-medium text-[#C62828]">{error}</p>}
+      {photos && photos.length === 0 ? (
+        <div className="rounded-2xl border border-[#E1E1E1] bg-white p-8 text-center text-sm text-[#707070]">
+          Belum ada foto ulasan untuk ditinjau.
+        </div>
+      ) : (
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {photos?.map((photo) => (
+            <li key={photo.id} id={`moderasi-${photo.id}`} tabIndex={-1} className="space-y-3 rounded-2xl border border-[#E1E1E1] bg-white p-4">
+              {photo.url && <SafeImage src={photo.url} alt={`Foto ulasan ${photo.productName}`} className="h-48 w-full rounded-xl bg-[#F5F5F5] object-contain" />}
+              <div>
+                <h2 className="font-display text-base font-semibold text-[#1F1F1F]">{photo.productName}</h2>
+                <p className="text-xs text-[#707070] mt-0.5">{photo.authorName} · {labels[photo.status]}</p>
               </div>
-            )}
-          </li>
-        ))}
-      </ul>
+              {photo.status !== 'rejected' && (
+                <div className="flex flex-wrap gap-2">
+                  {photo.status === 'pending' && <Button size="sm" disabled={Boolean(busy)} onClick={() => void moderate(photo, 'approved')}>Setujui foto</Button>}
+                  <Button variant="secondary" size="sm" disabled={Boolean(busy)} onClick={() => void moderate(photo, 'rejected')}>
+                    {photo.status === 'pending' ? 'Tolak foto' : 'Tarik foto'}
+                  </Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

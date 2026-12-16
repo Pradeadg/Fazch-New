@@ -398,13 +398,15 @@ export function CheckoutPage() {
           {/* 1. Detail Informasi (<= 4 main inputs: Name, WA, 1-field Area, Street Address — R10.3) */}
           <section aria-labelledby="sec-info" className="space-y-4">
             <div>
-              <h1 id="sec-info" className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1F1F]">
-                Detail Informasi
-              </h1>
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <h1 id="sec-info" className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1F1F]">
+                  Detail Informasi
+                </h1>
+                {!userProfile && <Link to="/masuk?next=%2Fcheckout" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Masuk</Link>}
+              </div>
               <p className="text-xs text-[#707070] mt-1">
                 Checkout langsung sebagai tamu tanpa wajib membuat akun.
               </p>
-              {!userProfile && <Link to="/masuk?next=%2Fcheckout" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Masuk</Link>}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

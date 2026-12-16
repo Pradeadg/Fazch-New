@@ -265,8 +265,8 @@ test('The shared combobox works with keyboard in cart and with a click in profil
     assert.equal(await page.locator('#checkout-area-search').inputValue(), '');
 
     await page.goto(`${base}/akun`);
-    await page.getByRole('button', { name: 'Buat akun', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Nama lengkap' }).fill('Pengguna Uji');
+    await page.getByRole('tab', { name: 'Buat Akun', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Nama Lengkap' }).fill('Pengguna Uji');
     await page.getByRole('textbox', { name: 'Nomor WhatsApp' }).fill('081200005432');
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill('checkout-browser@example.test');
     await page.locator('input[name=password]').fill('Browser-test-2026!');

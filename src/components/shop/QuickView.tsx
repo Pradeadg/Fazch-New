@@ -6,6 +6,8 @@ import { formatRupiah, getProductAvailableStock } from '../../utils/format';
 import { Button, SafeImage } from '../ui/Primitives';
 import { StoreDialog } from './StoreDialog';
 
+const variantSelect = 'min-h-11 rounded-xl border border-[#D9D9D9] bg-white px-3.5 focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25 disabled:bg-[#F5F5F5]';
+
 export function QuickView({ product, trigger, onClose }: {
   product: Product; trigger: HTMLElement; onClose: () => void;
 }) {
@@ -72,10 +74,10 @@ export function QuickView({ product, trigger, onClose }: {
     <StoreDialog title="Lihat cepat" mode="sheet" trigger={trigger} onClose={onClose}>
       <div className="flex items-center gap-4">
         <SafeImage src={image?.url} alt={image?.alt || product.name} fallbackTitle={product.name}
-          className="h-28 w-20 shrink-0 rounded-xl bg-[#F5F5F5] object-cover" />
+          className="h-28 w-20 shrink-0 rounded-xl bg-[#F5F5F5] object-cover object-top" />
         <div className="min-w-0">
-          <h3 className="font-display text-xl font-semibold">{product.name}</h3>
-          <p className="text-base font-semibold">{formatRupiah(selected?.price ?? product.basePrice)}</p>
+          <h3 className="font-display text-lg font-semibold">{product.name}</h3>
+          <p className="text-base font-semibold tabular-nums">{formatRupiah(selected?.price ?? product.basePrice)}</p>
           <p className="mt-1 text-sm text-[#4B4B4B]">{stock > 0 ? `Sisa ${stock}` : 'Habis'}</p>
         </div>
       </div>
@@ -85,7 +87,7 @@ export function QuickView({ product, trigger, onClose }: {
           Warna
           <select value={color} onChange={(event) => {
             setColor(event.target.value); setSize(''); resetFeedback();
-          }} className="min-h-11 rounded-lg border border-[#858585] px-3">
+          }} className={variantSelect}>
             <option value="">Pilih warna</option>
             {colors.map((entry) => {
               const sold = !product.variants.some((variant) => variant.colorName === entry && variant.stock > variant.reserved);
@@ -96,7 +98,7 @@ export function QuickView({ product, trigger, onClose }: {
         <label className="flex flex-col gap-1 text-sm font-medium">
           Ukuran
           <select value={size} onChange={(event) => { setSize(event.target.value); resetFeedback(); }}
-            className="min-h-11 rounded-lg border border-[#858585] px-3" disabled={!color}>
+            className={variantSelect} disabled={!color}>
             <option value="">Pilih ukuran</option>
             {forColor.map((variant) => (
               <option key={variant.id} value={variant.size} disabled={variant.stock <= variant.reserved}>
@@ -106,14 +108,16 @@ export function QuickView({ product, trigger, onClose }: {
           </select>
         </label>
       </fieldset>
-      <p role="alert" className="text-sm text-[#C62828]">{error}</p>
-      <p role="status" className="text-sm font-medium">{message}</p>
+      <div className={!error && !message ? 'sr-only' : 'space-y-1'}>
+        <p role="alert" className="text-sm font-medium text-[#C62828]">{error}</p>
+        <p role="status" className="text-sm font-medium text-[#2E7D5B]">{message}</p>
+      </div>
       <div className="flex flex-col gap-2">
         <Button disabled={getProductAvailableStock(product) <= 0} loading={pending} onClick={() => void add()}>
           Tambah ke keranjang
         </Button>
         <Link to={`/produk/${product.slug}`} onClick={onClose}
-          className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#858585] px-4 text-center text-sm font-semibold">
+          className="inline-flex min-h-11 items-center justify-center rounded-full border-[1.5px] border-[#1F1F1F] px-4 text-center text-sm font-medium transition-colors hover:bg-[#F5F5F5]">
           Lihat detail lengkap
         </Link>
       </div>

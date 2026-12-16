@@ -19,24 +19,26 @@ export function WishlistCards({ products, className }: { products: Product[]; cl
     next?.focus();
   }, [products]);
 
-  return (
-    <div ref={list}>
-      {products.length === 0 ? (
+  if (products.length === 0) {
+    return (
+      <div ref={list}>
         <EmptyState icon={<Heart className="h-9 w-9 stroke-[1.5]" aria-hidden="true" />}
           title="Wishlist Masih Kosong" description="Ketuk ikon hati pada produk yang kamu sukai agar mudah ditemukan kembali nanti."
           actionLabel="Jelajahi Koleksi" onAction={() => navigate('/katalog')} />
-      ) : (
-        <div className={className}>
-          {products.map((product, index) => (
-            <div key={product.id} className="flex flex-col [&>article]:grow" onClickCapture={(event) => {
-              const toggle = (event.target as Element).closest('button[data-wishlist-toggle]');
-              if (toggle) removing.current = { productId: product.id, index };
-            }}>
-              <ProductCard product={product} />
-            </div>
-          ))}
-        </div>
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <div className={className} ref={list} onClickCapture={(event) => {
+      const toggle = (event.target as Element).closest('button[data-wishlist-toggle]');
+      if (!toggle) return;
+      const controls = Array.from(event.currentTarget.querySelectorAll('button[data-wishlist-toggle]'));
+      const index = controls.indexOf(toggle);
+      const product = products[index];
+      if (product) removing.current = { productId: product.id, index };
+    }}>
+      {products.map((product) => <ProductCard key={product.id} product={product} />)}
     </div>
   );
 }

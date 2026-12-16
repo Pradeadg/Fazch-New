@@ -1,0 +1,5 @@
+# Catatan koreksi Kiro · Item 39
+
+- Ikuti R1, R14.1, R18, R20 dan pola visual di `design.md` §2–4. Gunakan `b4d4180` sebagai acuan visual sebelum batch dan `00255a6` untuk perilaku batch R23–R27 yang harus dipertahankan.
+- Pulihkan wordmark, navigasi (termasuk re-check status admin saat membuka menu mobile tanpa kedipan), menu akun, footer (grid copyright agar aman untuk nama toko panjang), serta form Masuk / Buat Akun / faktor / undangan pemilik editorial memakai token error `#C62828` (bukan `#A42626`). Pertahankan satu alur Masuk, `returnTo`, verifikasi email, reset, dan setup/transfer/recovery satu pemilik. Tempatkan **Kembali ke Dashboard** pada bilah header desktop dan baris aksi menu mobile tanpa menggeser navigasi utama.
+- Pertahankan kartu, PDP, wishlist, checkout, dan shell admin. **Lihat cepat** menggantikan CTA Checkout kartu sesuai §15.4 dengan gaya editorial minimal, hati merah `#C62828`, kontrol modal galeri, ulasan/moderasi (`accent-[#1F1F1F]`, border `#E1E1E1`, tanpa warna aksen default browser), serta target sentuh `>= 44×44 px` di menu Admin.

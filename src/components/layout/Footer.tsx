@@ -54,8 +54,8 @@ export function Footer({ largeMobileTargets = false }: { largeMobileTargets?: bo
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#E1E1E1]">
           {/* Col 1: Brand & Contact info matching Figma left column */}
           <div className="lg:col-span-4 space-y-4">
-            <Link to="/" className="inline-block min-w-0 max-w-full">
-              <FazchLogo name={settings.storeName} className="block min-w-0 text-2xl [overflow-wrap:anywhere]" />
+            <Link to="/" className="inline-block max-w-full">
+              <FazchLogo name={settings.storeName} className="max-w-full text-2xl [overflow-wrap:anywhere]" />
             </Link>
             <ul className="text-sm text-[#4B4B4B]">
               <li className="flex items-start gap-2.5">
@@ -215,11 +215,11 @@ export function Footer({ largeMobileTargets = false }: { largeMobileTargets?: bo
         </div>
 
         {/* Centered copyright row */}
-        <div className="relative pt-6 flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-[#707070]">
-          <p className="font-medium text-[#4B4B4B] [overflow-wrap:anywhere]">
+        <div className="relative pt-6 flex flex-col md:grid md:grid-cols-[1fr_2fr_1fr] items-center justify-center gap-3 text-xs text-[#707070]">
+          <p className="text-center font-medium text-[#4B4B4B] [overflow-wrap:anywhere] md:col-start-2">
             © {COPYRIGHT_YEAR} {settings.storeName || 'FAZCH'} All Rights Reserved.
           </p>
-          <div className="sm:absolute sm:right-0 flex items-center gap-4">
+          <div className="flex items-center gap-4 md:justify-self-end">
             <Link
               to="/admin"
               className="relative hit-44 inline-flex items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"

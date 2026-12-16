@@ -61,12 +61,12 @@ export function ProductCard({
             <ShoppingCart className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
           </motion.button>
 
-          <WishlistButton product={product} className="h-11 w-11 rounded-full bg-white/95 shadow-sm flex items-center justify-center text-[#1F1F1F] cursor-pointer" />
+          <WishlistButton product={product} iconClassName="h-[18px] w-[18px]" className="h-11 w-11 rounded-full bg-white/95 backdrop-blur-sm shadow-sm flex items-center justify-center text-[#1F1F1F] hover:bg-white transition-colors duration-150 cursor-pointer" />
         </div>
 
         {/* Sold Out Overlay (R3.7) */}
         {soldOut && (
-          <div className="absolute inset-x-3 bottom-3 bg-white/95 rounded-full py-2.5 text-center text-xs font-semibold text-[#403F3F]">
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 bg-white/95 rounded-full py-2.5 text-center text-xs font-semibold text-[#403F3F]">
             Habis
           </div>
         )}
@@ -98,7 +98,7 @@ export function ProductCard({
         </div>
         <button type="button" onClick={(event) => openQuickView(product.id, event.currentTarget)}
           aria-label={`Lihat cepat ${product.name}`}
-          className="mt-2 min-h-11 w-full rounded-full border border-[#858585] px-3 text-sm font-semibold hover:bg-[#F5F5F5]">
+          className="mt-1 min-h-11 px-3 text-xs font-semibold text-[#403F3F] underline underline-offset-4 hover:text-[#1F1F1F] focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer">
           Lihat cepat
         </button>
       </div>

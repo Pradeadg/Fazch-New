@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
+import { FazchLogo } from '../components/layout/TrustBand';
 import { Button, PasswordInput } from '../components/ui/Primitives';
 import { storefrontDestination } from '../utils/authNavigation';
+import { loginSchema, registerSchema } from '../utils/schemas';
 
 const RETURN_KEY = 'fazch:sign-in-return';
-const INPUT = 'mt-1 block min-h-11 w-full rounded-xl border border-[#D9D9D9] px-3 text-sm focus-visible:ring-2 focus-visible:ring-[#1F1F1F]';
-const PASSWORD_INPUT = INPUT + ' pr-12';
+const INPUT = 'w-full h-11 px-3.5 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25';
+const inputStyle = (error?: string) => `${INPUT} ${error ? 'border-[#C62828] focus:border-[#C62828]' : 'border-[#D9D9D9] focus:border-[#1F1F1F]'}`;
+const PASSWORD_INPUT = inputStyle() + ' pr-12';
 const ACTION = 'inline-flex min-h-11 items-center font-semibold underline underline-offset-4';
+const AUTH_TABS = [{ id: 'login', label: 'Masuk' }, { id: 'register', label: 'Buat Akun' }] as const;
 
 function returnDestination(next: string | null): string {
   try {
@@ -32,12 +37,32 @@ export async function authPost(endpoint: string, body: object = {}): Promise<Rec
   return data;
 }
 
-export function AuthCard({ title, children }: { title: string; children: React.ReactNode }) {
+export function AuthCard({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+  const { settings } = useStore();
   return (
-    <section className="mx-auto w-full max-w-md px-4 py-12 sm:py-20">
-      <h1 className="mb-6 font-display text-3xl font-semibold">{title}</h1>
-      <div className="space-y-4 rounded-2xl border border-[#E1E1E1] bg-white p-5 sm:p-7">{children}</div>
+    <section className="mx-auto w-full max-w-[440px] space-y-6 px-5 py-12 sm:px-6 md:py-16">
+      <div className="space-y-3">
+        <FazchLogo name={settings.storeName} className="text-lg" />
+        <div className="space-y-1">
+          <h1 className="font-display text-[28px] leading-[34px] font-semibold tracking-tight text-[#1F1F1F] sm:text-[32px] sm:leading-[38px]">{title}</h1>
+          {description && <p className="text-sm text-[#707070]">{description}</p>}
+        </div>
+      </div>
+      {children}
     </section>
+  );
+}
+
+function SignInField({ label, error, id, children }: {
+  label: string; error?: string; id: string;
+  children: (accessibility: { id: string; 'aria-invalid': boolean; 'aria-describedby'?: string }) => React.ReactNode;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-[#403F3F]">{label}</label>
+      {children({ id, 'aria-invalid': Boolean(error), 'aria-describedby': error ? id + '-error' : undefined })}
+      {error && <p id={id + '-error'} role="alert" className="mt-1.5 text-xs font-medium text-[#C62828]">{error}</p>}
+    </div>
   );
 }
 
@@ -89,13 +114,13 @@ function AdminFactor({ status, reauth, enrollment, onRestart }: {
     <AuthCard title={enrolled ? 'Faktor berhasil didaftarkan' : 'Verifikasi akses admin'}>
       {enrolled ? (
         <>
-          <p>Masuk kembali dan gunakan faktor yang sudah didaftarkan. Jika memakai aplikasi autentikator, tunggu kode berikutnya.</p>
+          <p className="text-sm text-[#4B4B4B] leading-relaxed">Masuk kembali dan gunakan faktor yang sudah didaftarkan. Jika memakai aplikasi autentikator, tunggu kode berikutnya.</p>
           <button className={ACTION} type="button" onClick={onRestart}>Kembali ke Masuk</button>
         </>
       ) : (
         <>
-          {reauth && <label className="block text-sm font-medium">Kata sandi
-            <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} inputClassName={PASSWORD_INPUT} />
+          {reauth && <label className="block text-xs font-medium text-[#403F3F]">Kata sandi
+            <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1.5" inputClassName={PASSWORD_INPUT} />
           </label>}
           {((status.passkey && !enrollment) || canEnroll) && (
             <Button fullWidth disabled={busy || (reauth && !password)} onClick={() => void run(async () => {
@@ -120,28 +145,28 @@ function AdminFactor({ status, reauth, enrollment, onRestart }: {
           {!enrollment && status.totp && !showTotp && (
             <Button fullWidth variant="secondary" disabled={busy} onClick={() => setShowTotp(true)}>Gunakan aplikasi autentikator</Button>
           )}
-          {enrollment && !canEnroll && <p>Verifikasi ulang akses admin sebelum menambah faktor.</p>}
+          {enrollment && !canEnroll && <p className="text-sm text-[#4B4B4B]">Verifikasi ulang akses admin sebelum menambah faktor.</p>}
           {enrollment && !canEnroll && <button type="button" className={ACTION} onClick={() => navigate('/masuk?mode=reauth')}>Verifikasi ulang</button>}
-          {setup && <p className="break-all text-sm">Tambahkan akun di aplikasi autentikator dengan kunci <strong>{setup.secret}</strong>.</p>}
+          {setup && <p className="break-all rounded-xl bg-[#F5F5F5] p-3.5 text-sm text-[#4B4B4B]">Tambahkan akun di aplikasi autentikator dengan kunci <strong className="text-[#1F1F1F]">{setup.secret}</strong>.</p>}
           {(showTotp || setup) && (
             <form className="space-y-3" onSubmit={(event) => {
               event.preventDefault();
               void run(async () => finish(await authPost('factor/totp/verify', { code, enroll: Boolean(setup), password })));
             }}>
-              <label className="block text-sm font-medium">Kode autentikator
-                <input className={INPUT} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" value={code} onChange={(event) => setCode(event.target.value)} required />
+              <label className="block text-xs font-medium text-[#403F3F]">Kode autentikator
+                <input className={`mt-1.5 block tabular-nums ${inputStyle()}`} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" value={code} onChange={(event) => setCode(event.target.value)} required />
               </label>
               <Button type="submit" fullWidth disabled={busy || (reauth && !password)}>Verifikasi kode</Button>
             </form>
           )}
-          <details className="text-sm">
-            <summary className="min-h-11 cursor-pointer py-3 font-semibold underline">Butuh bantuan akses?</summary>
-            <p>Jika semua perangkat faktor hilang, hubungi operator pemasangan untuk pemeriksaan identitas dan pemulihan akses pemilik.</p>
+          <details className="text-sm text-[#4B4B4B]">
+            <summary className="min-h-11 cursor-pointer py-3 font-semibold text-[#1F1F1F] underline underline-offset-4">Butuh bantuan akses?</summary>
+            <p className="leading-relaxed">Jika semua perangkat faktor hilang, hubungi operator pemasangan untuk pemeriksaan identitas dan pemulihan akses pemilik.</p>
           </details>
           <button className={ACTION} type="button" onClick={onRestart}>Kembali ke Masuk</button>
         </>
       )}
-      {error && <p role="alert" className="text-sm text-[#A42626]">{error}</p>}
+      {error && <p role="alert" className="rounded-xl border border-[#C62828]/30 bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#C62828]">{error}</p>}
     </AuthCard>
   );
 }
@@ -153,6 +178,7 @@ export function SignInPage() {
   const [destination, setDestination] = useState(() => returnDestination(next));
   const [mode, setMode] = useState(searchParams.get('mode') || 'login');
   const [email, setEmail] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -174,7 +200,14 @@ export function SignInPage() {
   function changeMode(value: string) {
     setError('');
     setMessage('');
+    setFieldErrors({});
     setMode(value);
+  }
+
+  function clearFieldError(event: React.FormEvent<HTMLFormElement>) {
+    const { name } = event.target as HTMLInputElement;
+    if (!fieldErrors[name]) return;
+    setFieldErrors(({ [name]: _cleared, ...rest }) => rest);
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -182,16 +215,30 @@ export function SignInPage() {
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setError('');
+    setFieldErrors({});
     try {
       if (mode === 'reset' || mode === 'resend' || mode === 'verify') {
         const result = await authPost(`${mode === 'reset' ? 'reset' : 'verify'}/request`, { email });
         setMessage(result.message);
-      } else if (mode === 'register') {
-        const result = await registerUser({ email, password: String(form.get('password')), fullName: String(form.get('name')), phone: String(form.get('phone')) });
-        if (!result.ok) throw new Error(result.error);
-        changeMode('verify');
       } else {
-        const result = await loginUser({ email, password: String(form.get('password')), remember: form.has('remember'), destination });
+        const values = { email, password: String(form.get('password') || '') };
+        if (mode === 'register') {
+          const parsed = registerSchema.safeParse({ ...values, fullName: form.get('fullName'), phone: form.get('phone') });
+          if (!parsed.success) {
+            setFieldErrors(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message])));
+            return;
+          }
+          const result = await registerUser(parsed.data);
+          if (!result.ok) throw new Error(result.error);
+          changeMode('verify');
+          return;
+        }
+        const parsed = loginSchema.safeParse(values);
+        if (!parsed.success) {
+          setFieldErrors(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message])));
+          return;
+        }
+        const result = await loginUser({ ...parsed.data, remember: form.has('remember'), destination });
         if (!result.ok) throw new Error(result.error);
         if (result.status === 'customer') {
           try { localStorage.removeItem(RETURN_KEY); } catch { /* Browser storage may be disabled. */ }
@@ -218,32 +265,91 @@ export function SignInPage() {
   );
 
   const showPassword = mode === 'login' || mode === 'register';
-  const titles: Record<string, string> = { login: 'Masuk', register: 'Buat akun', reset: 'Atur ulang kata sandi', verify: 'Verifikasi email kamu', resend: 'Kirim ulang verifikasi email' };
-  const actions: Record<string, string> = { login: 'Masuk', register: 'Buat akun', reset: 'Kirim tautan reset', verify: 'Kirim ulang tautan', resend: 'Kirim ulang tautan' };
+  const titles: Record<string, string> = { login: 'Masuk', register: 'Buat Akun', reset: 'Atur ulang kata sandi', verify: 'Verifikasi email kamu', resend: 'Kirim ulang verifikasi email' };
+  const descriptions: Record<string, string> = {
+    login: 'Akses riwayat pesanan, alamat, dan wishlist kamu.',
+    register: 'Simpan wishlist, alamat, dan riwayat pesanan di satu akun.',
+    reset: 'Masukkan email yang kamu gunakan untuk akun FAZCH.',
+    verify: 'Buka tautan di email untuk mengaktifkan akun. Tautan berlaku 24 jam.',
+  };
+  const actions: Record<string, string> = { login: 'Masuk', register: 'Buat Akun', reset: 'Kirim tautan reset', verify: 'Kirim ulang tautan', resend: 'Kirim ulang tautan' };
   return (
-    <AuthCard title={titles[mode] || titles.login}>
-      {mode === 'login' && expired && <p role="status">Sesi admin berakhir. Masuk lagi untuk melanjutkan.</p>}
-      {mode === 'reset' && <p>Masukkan email yang kamu gunakan untuk akun FAZCH.</p>}
-      {mode === 'verify' && <p>Buka tautan di email untuk mengaktifkan akun. Tautan berlaku 24 jam.</p>}
-      <form className="space-y-4" onSubmit={submit} key={mode}>
-        {mode === 'register' && <label className="block text-sm font-medium">Nama lengkap<input className={INPUT} name="name" autoComplete="name" required /></label>}
-        <label className="block text-sm font-medium">Email<input className={INPUT} name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-        {mode === 'register' && <label className="block text-sm font-medium">Nomor WhatsApp<input className={INPUT} name="phone" type="tel" autoComplete="tel" required /></label>}
-        {showPassword && <label className="block text-sm font-medium">Kata sandi
-          <PasswordInput name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 8 : 1} maxLength={72} required inputClassName={PASSWORD_INPUT} />
-        </label>}
-        {mode === 'login' && <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" name="remember" className="size-4 accent-[#1F1F1F]" />Tetap masuk di perangkat ini</label>}
-        {error && <p role="alert" className="text-sm text-[#A42626]">{error}</p>}
-        {message && <p role="status" className="text-sm">{message}</p>}
-        <Button type="submit" fullWidth loading={busy}>{actions[mode] || actions.login}</Button>
-      </form>
-      <div className="flex flex-wrap gap-x-5 text-sm">
-        {mode === 'login' ? <>
-          <button type="button" className={ACTION} onClick={() => changeMode('reset')}>Lupa kata sandi?</button>
-          <button type="button" className={ACTION} onClick={() => changeMode('register')}>Buat akun</button>
-        </> : <button type="button" className={ACTION} onClick={() => changeMode('login')}>Kembali ke Masuk</button>}
-        {destination === '/checkout' && <Link to="/checkout" className={ACTION}>Lanjut sebagai tamu</Link>}
+    <AuthCard title={titles[mode] || titles.login} description={descriptions[mode]}>
+      {showPassword && (
+        <div role="tablist" aria-label="Mode autentikasi" className="grid grid-cols-2 border-b border-[#E1E1E1]">
+          {AUTH_TABS.map(({ id, label }) => {
+            const active = mode === id;
+            return (
+              <button key={id} id={`auth-${id}`} type="button" role="tab" aria-selected={active}
+                aria-controls="auth-form-panel" tabIndex={active ? 0 : -1} disabled={busy} onClick={() => changeMode(id)}
+                onKeyDown={(event) => {
+                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                  event.preventDefault();
+                  const nextTab = event.key === 'Home' ? 'login' : event.key === 'End' ? 'register' : id === 'login' ? 'register' : 'login';
+                  changeMode(nextTab);
+                  document.getElementById(`auth-${nextTab}`)?.focus();
+                }}
+                className={`relative min-h-11 pb-2.5 text-sm font-semibold transition-colors cursor-pointer ${active ? 'text-[#1F1F1F]' : 'text-[#707070] hover:text-[#1F1F1F]'}`}>
+                {label}
+                {active && <motion.span layoutId="auth-mode-indicator" transition={{ duration: 0.18, ease: 'easeOut' }}
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-[#1F1F1F]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div id="auth-form-panel" role={showPassword ? 'tabpanel' : undefined} aria-labelledby={showPassword ? `auth-${mode}` : undefined}>
+        <form className="space-y-4" onSubmit={submit} onInput={clearFieldError} noValidate={showPassword}>
+          {mode === 'login' && expired && <p role="status" className="rounded-xl bg-[#F5F5F5] p-3 text-sm">Sesi admin berakhir. Masuk lagi untuk melanjutkan.</p>}
+          <AnimatePresence initial={false}>
+            {mode === 'register' && (
+              <motion.div key="register-fields" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}
+                className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <SignInField id="acc-name" label="Nama Lengkap" error={fieldErrors.fullName}>
+                  {(a11y) => <input {...a11y} className={inputStyle(fieldErrors.fullName)} name="fullName" autoComplete="name" placeholder="Ahmad Fauzi…" required />}
+                </SignInField>
+                <SignInField id="acc-phone" label="Nomor WhatsApp" error={fieldErrors.phone}>
+                  {(a11y) => <input {...a11y} className={`${inputStyle(fieldErrors.phone)} tabular-nums`} name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="081234567890" spellCheck={false} required />}
+                </SignInField>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <SignInField id="acc-email" label="Email" error={fieldErrors.email}>
+            {(a11y) => <input {...a11y} className={inputStyle(fieldErrors.email)} name="email" type="email" autoComplete="email" placeholder="nama@email.com" spellCheck={false} required value={email} onChange={(event) => setEmail(event.target.value)} />}
+          </SignInField>
+          {showPassword && (
+            <SignInField id="acc-password" label="Kata sandi" error={fieldErrors.password}>
+              {(a11y) => <PasswordInput {...a11y} name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                placeholder={mode === 'login' ? 'Kata sandi kamu…' : 'Min. 8 karakter…'}
+                required inputClassName={`${inputStyle(fieldErrors.password)} pr-12`} />}
+            </SignInField>
+          )}
+          {mode === 'login' && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <label className="flex min-h-11 items-center gap-2.5 text-sm">
+                <input type="checkbox" name="remember" className="size-4 accent-[#1F1F1F]" />Tetap masuk di perangkat ini
+              </label>
+              <button type="button" className={`${ACTION} text-xs text-[#403F3F] hover:text-[#1F1F1F]`} disabled={busy} onClick={() => changeMode('reset')}>Lupa kata sandi?</button>
+            </div>
+          )}
+          {error && <p role="alert" className="rounded-xl border border-[#C62828]/30 bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#C62828]">{error}</p>}
+          {message && <p role="status" className="rounded-xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#1F1F1F]">{message}</p>}
+          <div className="pt-1"><Button type="submit" variant="primary" size="lg" fullWidth loading={busy}>{actions[mode] || actions.login}</Button></div>
+        </form>
       </div>
+      {(!showPassword || destination === '/checkout') && (
+        <div className="flex flex-wrap gap-x-5 text-sm">
+          {!showPassword && <button type="button" className={ACTION} disabled={busy} onClick={() => changeMode('login')}>Kembali ke Masuk</button>}
+          {destination === '/checkout' && <Link to="/checkout" className={ACTION}>Lanjut sebagai tamu</Link>}
+        </div>
+      )}
+      {showPassword && (
+        <p className="text-xs text-[#707070]">
+          Dengan melanjutkan, kamu menyetujui{' '}
+          <Link to="/privasi" className="text-[#1F1F1F] underline underline-offset-2 hover:opacity-75">Kebijakan Privasi</Link>.
+        </p>
+      )}
     </AuthCard>
   );
 }
@@ -297,15 +403,15 @@ export function EmailLinkPage({ purpose }: { purpose: 'reset' | 'verify' }) {
 
   return (
     <AuthCard title={purpose === 'reset' ? 'Buat kata sandi baru' : 'Verifikasi email'}>
-      {status === 'loading' && <p role="status">Memeriksa tautan…</p>}
-      {status === 'invalid' && <><p role="alert">Tautan ini tidak valid atau sudah kedaluwarsa.</p><Link className={ACTION} to={`/masuk?mode=${purpose === 'reset' ? 'reset' : 'resend'}`}>Minta tautan baru</Link></>}
-      {status === 'done' && <p role="status">{purpose === 'reset' ? 'Kata sandi berhasil diperbarui. Silakan masuk kembali.' : 'Email berhasil diverifikasi.'}</p>}
+      {status === 'loading' && <p role="status" className="text-sm text-[#707070]">Memeriksa tautan…</p>}
+      {status === 'invalid' && <><p role="alert" className="rounded-xl border border-[#C62828]/30 bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#C62828]">Tautan ini tidak valid atau sudah kedaluwarsa.</p><Link className={ACTION} to={`/masuk?mode=${purpose === 'reset' ? 'reset' : 'resend'}`}>Minta tautan baru</Link></>}
+      {status === 'done' && <p role="status" className="rounded-xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#1F1F1F]">{purpose === 'reset' ? 'Kata sandi berhasil diperbarui. Silakan masuk kembali.' : 'Email berhasil diverifikasi.'}</p>}
       {status === 'ready' && <form className="space-y-4" onSubmit={redeem}>
         {purpose === 'reset' && <>
-          <label className="block text-sm font-medium">Kata sandi baru<PasswordInput name="password" autoComplete="new-password" minLength={8} maxLength={72} required inputClassName={PASSWORD_INPUT} /></label>
-          <label className="block text-sm font-medium">Ulangi kata sandi baru<PasswordInput name="repeat" autoComplete="new-password" minLength={8} maxLength={72} required inputClassName={PASSWORD_INPUT} /></label>
+          <label className="block text-xs font-medium text-[#403F3F]">Kata sandi baru<PasswordInput name="password" autoComplete="new-password" minLength={8} maxLength={72} required className="mt-1.5" inputClassName={PASSWORD_INPUT} /></label>
+          <label className="block text-xs font-medium text-[#403F3F]">Ulangi kata sandi baru<PasswordInput name="repeat" autoComplete="new-password" minLength={8} maxLength={72} required className="mt-1.5" inputClassName={PASSWORD_INPUT} /></label>
         </>}
-        {error && <p role="alert" className="text-sm text-[#A42626]">{error}</p>}
+        {error && <p role="alert" className="rounded-xl border border-[#C62828]/30 bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#C62828]">{error}</p>}
         <Button type="submit" fullWidth loading={busy}>{purpose === 'reset' ? 'Simpan kata sandi' : 'Verifikasi email'}</Button>
       </form>}
       <Link className={ACTION} to="/masuk">Kembali ke Masuk</Link>

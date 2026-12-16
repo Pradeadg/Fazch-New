@@ -144,12 +144,12 @@ test('T23.3/5 verification and reset email use the sink and redeem on user confi
   const email = 'browser-new@fazch.test';
   try {
     await page.goto(base + '/masuk');
-    await page.getByRole('button', { name: 'Buat akun', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Nama lengkap' }).fill('Pembeli Browser');
+    await page.getByRole('tab', { name: 'Buat Akun', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Nama Lengkap' }).fill('Pembeli Browser');
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
     await page.getByRole('textbox', { name: 'Nomor WhatsApp' }).fill('081234567890');
     await page.locator('input[name=password]').fill(fixture.FIXTURE_PASSWORD);
-    await page.getByRole('button', { name: 'Buat akun', exact: true }).click();
+    await page.getByRole('button', { name: 'Buat Akun', exact: true }).click();
     await page.getByRole('heading', { name: 'Verifikasi email kamu' }).waitFor();
     await page.goto(await latestMail(email, 'Verifikasi email FAZCH'));
     await page.getByRole('button', { name: 'Verifikasi email', exact: true }).click();
