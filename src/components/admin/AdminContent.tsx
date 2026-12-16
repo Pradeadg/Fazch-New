@@ -446,6 +446,11 @@ const BANNER_STEPS: EditorStepItem[] = [
   { id: 'text', label: 'Teks & Pratinjau' },
 ];
 
+function bannerDateInput(value: string): string {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString().split('T')[0] : '';
+}
+
 export function AdminBanners({
   banners,
   categories,
@@ -470,12 +475,22 @@ export function AdminBanners({
   const [categorySlugMeta, setCategorySlugMeta] = useState(categories[0]?.slug || 'muslim-pria');
   const [startsAt, setStartsAt] = useState('2026-01-01');
   const [endsAt, setEndsAt] = useState('2028-12-31');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [scheduleError, setScheduleError] = useState<{ field: 'start' | 'end'; message: string } | null>(null);
+  const startRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLInputElement>(null);
   const [sortOrder, setSortOrder] = useState('1');
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Banner | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!scheduleError) return;
+    const field = scheduleError.field === 'start' ? startRef : endRef;
+    field.current?.focus();
+  }, [scheduleError]);
 
   const slotBanners = useMemo(
     () =>
@@ -532,6 +547,8 @@ export function AdminBanners({
     setCategorySlugMeta(categories[0]?.slug || 'muslim-pria');
     setStartsAt('2026-01-01');
     setEndsAt('2028-12-31');
+    setAdvancedOpen(false);
+    setScheduleError(null);
     setSortOrder(String(banners.filter((b) => (b.slot || 'promo') === nextSlot).length + 1));
     setIsActive(true);
   };
@@ -562,8 +579,10 @@ export function AdminBanners({
     setImageUrl(b.imageUrl);
     setVideoUrl(b.videoUrl || '');
     setCategorySlugMeta(b.metadata?.categorySlug || 'muslim-pria');
-    setStartsAt((b.startsAt || '2026-01-01').slice(0, 10));
-    setEndsAt((b.endsAt || '2028-12-31').slice(0, 10));
+    setStartsAt(bannerDateInput(b.startsAt));
+    setEndsAt(bannerDateInput(b.endsAt));
+    setAdvancedOpen(false);
+    setScheduleError(null);
     setSortOrder(String(b.sortOrder));
     setIsActive(b.isActive);
     setEditorOpen(true);
@@ -624,6 +643,8 @@ export function AdminBanners({
     if (nextStep === step || nextStep > maxSelectableStep) return;
     if (nextStep < step) {
       setStepError(null);
+      setAdvancedOpen(false);
+      setScheduleError(null);
       setStep(nextStep);
       return;
     }
@@ -633,6 +654,11 @@ export function AdminBanners({
     setStepError(null);
     setStep(nextStep);
     setFurthestStep(Math.max(nextStep, furthestStep));
+  };
+
+  const showScheduleError = (field: 'start' | 'end', message: string) => {
+    setAdvancedOpen(true);
+    setScheduleError({ field, message });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -647,6 +673,24 @@ export function AdminBanners({
       setStep(2);
       return;
     }
+    const start = `${startsAt}T00:00:00.000Z`;
+    const end = endsAt ? `${endsAt}T23:59:59.000Z` : '';
+    if (!startsAt || bannerDateInput(start) !== startsAt || startRef.current?.validity.badInput) {
+      showScheduleError('start', 'Isi tanggal mulai tayang yang valid.');
+      return;
+    }
+    if ((end && bannerDateInput(end) !== endsAt) || endRef.current?.validity.badInput) {
+      showScheduleError('end', 'Isi tanggal selesai tayang yang valid.');
+      return;
+    }
+    const original = banners.find((banner) => banner.id === editingId);
+    const savedStart = original && startsAt === bannerDateInput(original.startsAt) ? original.startsAt : start;
+    const savedEnd = end && original && endsAt === bannerDateInput(original.endsAt) ? original.endsAt : end;
+    if (savedEnd && Date.parse(savedEnd) < Date.parse(savedStart)) {
+      showScheduleError('end', 'Tanggal selesai tayang harus sama dengan atau setelah tanggal mulai tayang.');
+      return;
+    }
+    setScheduleError(null);
     setSaving(true);
     try {
       const metadata: Record<string, string> = {};
@@ -665,8 +709,8 @@ export function AdminBanners({
           imageUrl: imageUrl.trim(),
           videoUrl: trimmedVideo ? trimmedVideo : editingId ? '' : undefined,
           metadata,
-          startsAt: new Date(`${startsAt}T00:00:00.000Z`).toISOString(),
-          endsAt: new Date(`${endsAt}T23:59:59.000Z`).toISOString(),
+          startsAt: savedStart,
+          endsAt: savedEnd,
           sortOrder: Number(sortOrder) || 1,
           isActive,
         },
@@ -746,8 +790,8 @@ export function AdminBanners({
                     </div>
                     <p className="text-xs text-[#4B4B4B] line-clamp-1 mt-0.5">{b.subtitle}</p>
                     <p className="text-xs text-[#707070] mt-1 tabular-nums">
-                      Urutan #{b.sortOrder} · Tombol &ldquo;{b.ctaLabel}&rdquo; · {formatDateIndo(b.startsAt)} s.d.{' '}
-                      {formatDateIndo(b.endsAt)}
+                      Urutan #{b.sortOrder} · Tombol &ldquo;{b.ctaLabel}&rdquo; · {formatDateIndo(b.startsAt)}
+                      {b.endsAt && ` s.d. ${formatDateIndo(b.endsAt)}`}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -1010,7 +1054,7 @@ export function AdminBanners({
                   </div>
                 )}
 
-                <AdvancedSettingsAccordion>
+                <AdvancedSettingsAccordion open={advancedOpen} onOpenChange={setAdvancedOpen}>
                   <div className="space-y-3 pt-1">
                     <div>
                       <label htmlFor="banner-eyebrow" className="block text-xs font-medium text-[#403F3F] mb-1">
@@ -1032,23 +1076,46 @@ export function AdminBanners({
                         </label>
                         <input
                           id="banner-starts"
+                          ref={startRef}
                           type="date"
+                          required
                           value={startsAt}
-                          onChange={(e) => setStartsAt(e.target.value)}
+                          aria-invalid={scheduleError?.field === 'start' || undefined}
+                          aria-describedby={scheduleError?.field === 'start' ? 'banner-starts-error' : undefined}
+                          onChange={(e) => {
+                            setStartsAt(e.target.value);
+                            setScheduleError(null);
+                          }}
                           className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
                         />
+                        {scheduleError?.field === 'start' && (
+                          <p id="banner-starts-error" role="alert" className="mt-1 text-xs font-medium text-[#C62828]">
+                            {scheduleError.message}
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label htmlFor="banner-ends" className="block text-xs font-medium text-[#403F3F] mb-1">
-                          Selesai Tayang
+                          Selesai Tayang (opsional)
                         </label>
                         <input
                           id="banner-ends"
+                          ref={endRef}
                           type="date"
                           value={endsAt}
-                          onChange={(e) => setEndsAt(e.target.value)}
+                          aria-invalid={scheduleError?.field === 'end' || undefined}
+                          aria-describedby={scheduleError?.field === 'end' ? 'banner-ends-error' : undefined}
+                          onChange={(e) => {
+                            setEndsAt(e.target.value);
+                            setScheduleError(null);
+                          }}
                           className="w-full h-9 px-3 rounded-lg bg-white border border-[#E1E1E1] text-xs tabular-nums"
                         />
+                        {scheduleError?.field === 'end' && (
+                          <p id="banner-ends-error" role="alert" className="mt-1 text-xs font-medium text-[#C62828]">
+                            {scheduleError.message}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -1162,6 +1229,13 @@ const BLOG_STEPS: EditorStepItem[] = [
   { id: 'publish', label: 'Sampul & Status Terbit' },
 ];
 
+function localPublicationTime(date: Date): string {
+  if (!Number.isFinite(date.getTime())) return '';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const day = `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${day}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [step, setStep] = useState(0);
@@ -1173,9 +1247,10 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
   const [excerpt, setExcerpt] = useState('');
   const [bodyMd, setBodyMd] = useState('');
   const [status, setStatus] = useState<BlogPost['status']>('published');
-  const [publishedAt, setPublishedAt] = useState(new Date().toISOString().slice(0, 16));
+  const [publishedAt, setPublishedAt] = useState(() => localPublicationTime(new Date()));
   const [publishedAtError, setPublishedAtError] = useState(false);
   const publishedAtRef = useRef<HTMLInputElement>(null);
+  const originalPublication = useRef<Date | null>(null);
   const [coverUrl, setCoverUrl] = useState<string>(IMAGE_PRESETS[3].url);
   const [metaTitle, setMetaTitle] = useState('');
   const [metaDesc, setMetaDesc] = useState('');
@@ -1211,7 +1286,8 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
     setExcerpt('');
     setBodyMd('');
     setStatus('published');
-    setPublishedAt(new Date().toISOString().slice(0, 16));
+    originalPublication.current = null;
+    setPublishedAt(localPublicationTime(new Date()));
     setPublishedAtError(false);
     setCoverUrl(IMAGE_PRESETS[3].url);
     setMetaTitle('');
@@ -1236,7 +1312,8 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
     setExcerpt(post.excerpt);
     setBodyMd(post.bodyMd);
     setStatus(post.status);
-    setPublishedAt((post.publishedAt || new Date().toISOString()).slice(0, 16));
+    originalPublication.current = post.publishedAt ? new Date(post.publishedAt) : null;
+    setPublishedAt(localPublicationTime(originalPublication.current ?? new Date()));
     setPublishedAtError(false);
     setCoverUrl(post.coverUrl);
     setMetaTitle(post.metaTitle || '');
@@ -1325,7 +1402,11 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
       setStep(1);
       return;
     }
-    const publicationDate = new Date(publishedAt);
+    const original = originalPublication.current;
+    // Preserve seconds and the original instant when a local clock time repeats at a DST transition.
+    const publicationDate = original && publishedAt === localPublicationTime(original)
+      ? original
+      : new Date(publishedAt);
     if (!Number.isFinite(publicationDate.getTime()) || publishedAtRef.current?.validity.badInput) {
       setPublishedAtError(true);
       publishedAtRef.current?.focus();

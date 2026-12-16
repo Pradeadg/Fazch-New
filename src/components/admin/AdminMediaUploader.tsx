@@ -644,18 +644,23 @@ export function AdminMultiImageUploader({
 export function AdvancedSettingsAccordion({
   title = 'Pengaturan Lanjutan (Opsional)',
   children,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   title?: string;
   children: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
 
   return (
     <div className="rounded-xl border border-[#E1E1E1] bg-[#FAFAFA] overflow-hidden">
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (onOpenChange ?? setInternalOpen)(!open)}
         className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-[#403F3F] hover:text-[#1F1F1F] cursor-pointer"
       >
         <span>{title}</span>
@@ -664,7 +669,11 @@ export function AdvancedSettingsAccordion({
           aria-hidden="true"
         />
       </button>
-      {open && <div className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-[#E1E1E1]">{children}</div>}
+      {(open || controlledOpen !== undefined) && (
+        <div hidden={!open} className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-[#E1E1E1]">
+          {children}
+        </div>
+      )}
     </div>
   );
 }

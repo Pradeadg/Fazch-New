@@ -743,3 +743,154 @@ test('T28.4/5/6 Admin Katalog toggles, focused content editors, and contextual s
     await mobile.close();
   }
 });
+
+test('R28.5 scheduled articles and Banner dates survive create, reload, and edit in Asia/Jakarta', async () => {
+  const page = await browser.newPage({
+    timezoneId: 'Asia/Jakarta',
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+  });
+  const evidenceDir = process.env.FAZCH_SCHEDULE_EVIDENCE_DIR;
+  if (evidenceDir) fs.mkdirSync(evidenceDir, { recursive: true });
+  const screenshot = async (file: string) => {
+    if (evidenceDir) await page.screenshot({ path: join(evidenceDir, file), animations: 'disabled' });
+  };
+  const writes: { method: string; path: string; body: Record<string, unknown> }[] = [];
+  const pageErrors: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (['POST', 'PATCH'].includes(method) && /^\/api\/admin\/(posts|banners)(\/|$)/.test(path)) {
+      writes.push({ method, path, body: request.postDataJSON() });
+    }
+  });
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  try {
+    await signInAdmin(page);
+    const timezone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+    assert.equal(timezone, 'Asia/Jakarta');
+    await page.goto(base + '/admin?tab=blog');
+    await page.getByRole('button', { name: 'Tulis Artikel Baru' }).click();
+    const articleTitle = 'Artikel Terjadwal Jakarta';
+    await page.locator('#blog-title').fill(articleTitle);
+    await page.locator('#blog-body').fill('Paragraf pembuka panduan bahan katun linen untuk iklim tropis.');
+    const nextArticle = page.getByRole('button', { name: /Lanjut: Sampul & Terbit/ });
+    await nextArticle.click();
+    const excerpt = page.locator('#blog-excerpt');
+    await excerpt.fill('Ringkasan awal artikel terjadwal.');
+    const status = page.locator('#blog-status');
+    await status.selectOption('scheduled');
+    const publishTime = page.getByLabel('Waktu Terbit');
+    const localTime = '2032-10-05T00:15';
+    const utcTime = '2032-10-04T17:15:00.000Z';
+    await publishTime.fill(localTime);
+    await page.getByRole('button', { name: 'Simpan Artikel' }).click();
+    const articleRow = page.locator('div.rounded-2xl').filter({ hasText: articleTitle }).first();
+    await articleRow.getByRole('heading', { name: articleTitle }).waitFor();
+    assert.equal(writes[0]?.method, 'POST');
+    assert.equal(writes[0]?.body.publishedAt, utcTime);
+
+    await page.reload();
+    await articleRow.getByRole('button', { name: 'Ubah' }).click();
+    await nextArticle.click();
+    assert.equal(await status.inputValue(), 'scheduled');
+    assert.equal(await publishTime.inputValue(), localTime);
+    await publishTime.scrollIntoViewIfNeeded();
+    await screenshot('article-reopened-jakarta.png');
+    const updatedExcerpt = 'Ringkasan diperbarui tanpa mengubah jadwal.';
+    await excerpt.fill(updatedExcerpt);
+    await page.getByRole('button', { name: 'Simpan Perubahan' }).click();
+    await articleRow.getByRole('heading', { name: articleTitle }).waitFor();
+    assert.equal(writes[1]?.method, 'PATCH');
+    assert.equal(writes[1]?.body.publishedAt, utcTime);
+    assert.equal(writes[1]?.body.excerpt, updatedExcerpt);
+    const storedArticle = dbModule.db.getState().posts.find((post) => post.title === articleTitle);
+    assert.equal(storedArticle?.publishedAt, utcTime);
+    assert.equal(storedArticle?.excerpt, updatedExcerpt);
+
+    await page.goto(base + '/admin?tab=banners');
+    await page.getByRole('button', { name: 'Tambah Hero Utama' }).click();
+    const nextBanner = async () => {
+      await page.getByRole('button', { name: /Lanjut: Media & Crop/ }).click();
+      await page.getByRole('button', { name: /Lanjut: Teks & Pratinjau/ }).click();
+    };
+    await nextBanner();
+    const bannerTitle = 'Banner Jadwal Jakarta';
+    await page.locator('#banner-title').fill(bannerTitle);
+    await page.locator('#banner-subtitle').fill('Jadwal Banner yang dapat diubah.');
+    const advanced = page.getByRole('button', { name: 'Pengaturan Lanjutan (Opsional)' });
+    const start = page.getByLabel('Mulai Tayang');
+    const end = page.getByLabel('Selesai Tayang');
+    const saveBanner = page.getByRole('button', { name: 'Simpan Banner' });
+    const originalCount = dbModule.db.getState().banners.length;
+    await advanced.click();
+
+    const invalidDates = [
+      { field: start, value: '', message: 'Isi tanggal mulai tayang yang valid.', collapse: true },
+      { field: start, value: '10000-01-01', message: 'Isi tanggal mulai tayang yang valid.' },
+      { field: end, value: '10000-01-01', message: 'Isi tanggal selesai tayang yang valid.' },
+      { field: end, value: '2032-10-04', message: 'Tanggal selesai tayang harus sama dengan atau setelah tanggal mulai tayang.' },
+    ];
+    const validDay = '2032-10-05';
+    const rejected: { value: string; fieldId: string | null; collapsed: boolean }[] = [];
+    for (const [index, { field, value, message, collapse }] of invalidDates.entries()) {
+      await field.fill(value);
+      assert.equal(await field.inputValue(), value);
+      if (collapse) {
+        await advanced.click();
+        assert.equal(await advanced.getAttribute('aria-expanded'), 'false');
+      }
+      await saveBanner.click();
+      const alert = page.getByRole('alert').filter({ hasText: message });
+      await alert.waitFor();
+      const fieldId = await field.getAttribute('id');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), fieldId);
+      assert.equal(await field.getAttribute('aria-invalid'), 'true');
+      assert.equal(await field.getAttribute('aria-describedby'), await alert.getAttribute('id'));
+      assert.equal(await advanced.getAttribute('aria-expanded'), 'true');
+      assert.equal(writes.length, 2);
+      assert.equal(dbModule.db.getState().banners.length, originalCount);
+      assert.deepEqual(pageErrors, []);
+      assert.equal(await page.locator('#banner-title').inputValue(), bannerTitle);
+      rejected.push({ value, fieldId, collapsed: Boolean(collapse) });
+      await screenshot(`banner-schedule-error-${index + 1}.png`);
+      if (field === start) await start.fill(validDay);
+    }
+
+    await end.fill('');
+    await saveBanner.click();
+    const bannerRow = page.locator('div.rounded-2xl').filter({ hasText: bannerTitle }).first();
+    await bannerRow.getByRole('heading', { name: bannerTitle }).waitFor();
+    const utcStart = '2032-10-05T00:00:00.000Z';
+    assert.equal(writes[2]?.method, 'POST');
+    assert.equal(writes[2]?.body.startsAt, utcStart);
+    assert.equal(writes[2]?.body.endsAt, '');
+
+    await page.reload();
+    await bannerRow.getByRole('button', { name: 'Ubah' }).click();
+    await nextBanner();
+    await advanced.click();
+    assert.equal(await start.inputValue(), validDay);
+    assert.equal(await end.inputValue(), '');
+    await end.fill(validDay);
+    await end.scrollIntoViewIfNeeded();
+    await screenshot('banner-valid-schedule.png');
+    await page.getByRole('button', { name: 'Simpan Perubahan' }).click();
+    await bannerRow.getByRole('heading', { name: bannerTitle }).waitFor();
+    const utcEnd = '2032-10-05T23:59:59.000Z';
+    assert.equal(writes[3]?.method, 'PATCH');
+    assert.equal(writes[3]?.body.startsAt, utcStart);
+    assert.equal(writes[3]?.body.endsAt, utcEnd);
+    assert.equal(writes.length, 4);
+    const storedBanner = dbModule.db.getState().banners.find((banner) => banner.title === bannerTitle);
+    assert.equal(storedBanner?.startsAt, utcStart);
+    assert.equal(storedBanner?.endsAt, utcEnd);
+    assert.deepEqual(pageErrors, []);
+    if (evidenceDir) {
+      fs.writeFileSync(join(evidenceDir, 'schedule-results.json'), JSON.stringify({ base, timezone, localTime, rejected, writes, pageErrors }, null, 2));
+    }
+  } finally {
+    await page.close();
+  }
+});
