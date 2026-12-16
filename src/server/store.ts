@@ -235,6 +235,7 @@ function normalizeBanners(rawBanners: Banner[], fallbackBanners: Banner[]): Bann
       slot: b.slot ?? 'promo',
       eyebrow: b.eyebrow ?? '',
       metadata: b.metadata ?? {},
+      endsAt: b.endsAt ?? '',
       ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : { videoUrl: undefined }),
     };
   });

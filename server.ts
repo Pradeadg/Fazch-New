@@ -1809,7 +1809,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       videoUrl: optionalVideoUrlSchema,
       metadata: z.record(z.string(), z.string()).optional(),
       startsAt: z.string().default('2026-01-01T00:00:00.000Z'),
-      endsAt: z.string().default('2028-12-31T23:59:59.000Z'),
+      endsAt: z.string().default(''),
       sortOrder: z.number().int().min(0).max(999).optional(),
       isActive: z.boolean().default(true),
     });

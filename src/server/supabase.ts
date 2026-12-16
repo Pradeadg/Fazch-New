@@ -267,7 +267,7 @@ export async function loadStateFromSupabase(client: SupabaseClient): Promise<Dat
     ctaUrl: row.cta_url ?? '/katalog',
     metadata: row.metadata ?? {},
     startsAt: row.starts_at ?? '2026-01-01T00:00:00.000Z',
-    endsAt: row.ends_at ?? '2028-12-31T23:59:59.000Z',
+    endsAt: row.ends_at ?? '',
     sortOrder: row.sort_order ?? 0,
     isActive: row.is_active !== false,
   }));

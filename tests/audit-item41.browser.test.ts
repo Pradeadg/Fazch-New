@@ -9,6 +9,7 @@ import express from 'express';
 import { chromium, type Browser, type Locator, type Page } from 'playwright-core';
 import { build } from 'vite';
 import { useTempDataDir } from '../src/server/testDataDir';
+import { isBannerActiveInSlot } from '../src/utils/adminMetrics';
 
 const buildDir = fs.mkdtempSync(join(tmpdir(), 'fazch-item41-browser-'));
 let dataDir: string;
@@ -744,7 +745,7 @@ test('T28.4/5/6 Admin Katalog toggles, focused content editors, and contextual s
   }
 });
 
-test('R28.5 scheduled articles and Banner dates survive create, reload, and edit in Asia/Jakarta', async () => {
+test('R28.5 schedules survive local and Supabase reloads and edits in Asia/Jakarta', async () => {
   const page = await browser.newPage({
     timezoneId: 'Asia/Jakarta',
     viewport: { width: 1440, height: 900 },
@@ -825,6 +826,7 @@ test('R28.5 scheduled articles and Banner dates survive create, reload, and edit
     const saveBanner = page.getByRole('button', { name: 'Simpan Banner' });
     const originalCount = dbModule.db.getState().banners.length;
     await advanced.click();
+    assert.equal(await end.inputValue(), '');
 
     const invalidDates = [
       { field: start, value: '', message: 'Isi tanggal mulai tayang yang valid.', collapse: true },
@@ -867,28 +869,112 @@ test('R28.5 scheduled articles and Banner dates survive create, reload, and edit
     assert.equal(writes[2]?.body.startsAt, utcStart);
     assert.equal(writes[2]?.body.endsAt, '');
 
-    await page.reload();
-    await bannerRow.getByRole('button', { name: 'Ubah' }).click();
-    await nextBanner();
-    await advanced.click();
-    assert.equal(await start.inputValue(), validDay);
-    assert.equal(await end.inputValue(), '');
+    const storedBanner = dbModule.db.getState().banners.find((banner) => banner.title === bannerTitle);
+    assert.ok(storedBanner);
+    const readLocalBanner = () => {
+      const disk = JSON.parse(fs.readFileSync(join(dataDir, 'fazch-store.json'), 'utf8'));
+      const banner = dbModule.hydrateDatabaseState(disk).banners.find((item) => item.id === storedBanner.id);
+      assert.ok(banner);
+      return banner;
+    };
+    const reopenBanner = async (expectedEnd: string) => {
+      await page.reload();
+      await bannerRow.getByRole('button', { name: 'Ubah' }).click();
+      await nextBanner();
+      await advanced.click();
+      assert.equal(await start.inputValue(), validDay);
+      assert.equal(await end.inputValue(), expectedEnd);
+    };
+
+    assert.equal(readLocalBanner().endsAt, '');
+    await reopenBanner('');
+
+    const { loadStateFromSupabase, syncStateToSupabase } = await import('../src/server/supabase');
+    type BannerRow = { id: string; starts_at: string; ends_at: string | null };
+    const rows = new Map<string, BannerRow>();
+    const client = {
+      from(table: string) {
+        const result = Promise.resolve({ data: table === 'banners' ? [...rows.values()] : [], error: null });
+        const query = {
+          select: () => query,
+          order: () => query,
+          limit: () => query,
+          then: result.then.bind(result),
+          async upsert(records: BannerRow[]) {
+            assert.equal(table, 'banners');
+            for (const record of records) rows.set(record.id, record);
+            return { error: null };
+          },
+        };
+        return query;
+      },
+    } as unknown as Parameters<typeof syncStateToSupabase>[0];
+    let previousBanners = dbModule.db.getState().banners.filter((banner) => banner.id !== storedBanner.id);
+    const roundTrips: unknown[] = [];
+    const roundTrip = async (expectedEnd: string) => {
+      const state = dbModule.db.getState();
+      await syncStateToSupabase(client, { ...state, banners: previousBanners }, state);
+      const row = rows.get(storedBanner.id);
+      assert.ok(row);
+      assert.equal(row.starts_at, utcStart);
+      assert.equal(row.ends_at, expectedEnd || null);
+      const loaded = await loadStateFromSupabase(client);
+      assert.ok(loaded);
+      const banner = dbModule.hydrateDatabaseState(loaded).banners.find((item) => item.id === storedBanner.id);
+      assert.ok(banner);
+      assert.equal(banner.startsAt, utcStart);
+      assert.equal(banner.endsAt, expectedEnd);
+      const first = Date.parse(utcStart);
+      const last = Date.parse(expectedEnd || '2033-01-01T00:00:00.000Z');
+      const active = [first - 1, first, last, last + 1].map((now) => isBannerActiveInSlot(banner, 'hero', now));
+      assert.deepEqual(active, [false, true, true, !expectedEnd]);
+      roundTrips.push({ storedStart: row.starts_at, storedEnd: row.ends_at, loadedEnd: banner.endsAt, active });
+      previousBanners = structuredClone(state.banners);
+      Object.assign(storedBanner, banner);
+    };
+
+    await roundTrip('');
+    await reopenBanner('');
+    await end.scrollIntoViewIfNeeded();
+    await screenshot('banner-no-expiry-after-supabase-reload.png');
+    const saveChanges = page.getByRole('button', { name: 'Simpan Perubahan' });
+    const updatedSubtitle = 'Subjudul diperbarui tanpa mengubah jadwal.';
+    await page.locator('#banner-subtitle').fill(updatedSubtitle);
+    await saveChanges.click();
+    await bannerRow.getByText(updatedSubtitle).waitFor();
+    assert.equal(writes[3]?.method, 'PATCH');
+    assert.equal(writes[3]?.body.startsAt, utcStart);
+    assert.equal(writes[3]?.body.endsAt, '');
+    assert.equal(readLocalBanner().endsAt, '');
+    await roundTrip('');
+
+    await reopenBanner('');
     await end.fill(validDay);
     await end.scrollIntoViewIfNeeded();
     await screenshot('banner-valid-schedule.png');
-    await page.getByRole('button', { name: 'Simpan Perubahan' }).click();
+    await saveChanges.click();
     await bannerRow.getByRole('heading', { name: bannerTitle }).waitFor();
     const utcEnd = '2032-10-05T23:59:59.000Z';
-    assert.equal(writes[3]?.method, 'PATCH');
-    assert.equal(writes[3]?.body.startsAt, utcStart);
-    assert.equal(writes[3]?.body.endsAt, utcEnd);
-    assert.equal(writes.length, 4);
-    const storedBanner = dbModule.db.getState().banners.find((banner) => banner.title === bannerTitle);
-    assert.equal(storedBanner?.startsAt, utcStart);
-    assert.equal(storedBanner?.endsAt, utcEnd);
+    assert.equal(writes[4]?.method, 'PATCH');
+    assert.equal(writes[4]?.body.startsAt, utcStart);
+    assert.equal(writes[4]?.body.endsAt, utcEnd);
+    assert.equal(readLocalBanner().endsAt, utcEnd);
+    await roundTrip(utcEnd);
+    await reopenBanner(validDay);
+
+    await end.fill('');
+    await saveChanges.click();
+    await bannerRow.getByRole('heading', { name: bannerTitle }).waitFor();
+    assert.equal(writes[5]?.method, 'PATCH');
+    assert.equal(writes[5]?.body.startsAt, utcStart);
+    assert.equal(writes[5]?.body.endsAt, '');
+    assert.equal(writes.length, 6);
+    assert.equal(readLocalBanner().endsAt, '');
+    await roundTrip('');
+    await reopenBanner('');
     assert.deepEqual(pageErrors, []);
     if (evidenceDir) {
-      fs.writeFileSync(join(evidenceDir, 'schedule-results.json'), JSON.stringify({ base, timezone, localTime, rejected, writes, pageErrors }, null, 2));
+      fs.writeFileSync(join(evidenceDir, 'schedule-results.json'), JSON.stringify({ base, timezone, localTime, rejected, writes, roundTrips, pageErrors }, null, 2));
     }
   } finally {
     await page.close();

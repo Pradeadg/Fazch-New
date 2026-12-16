@@ -447,6 +447,7 @@ const BANNER_STEPS: EditorStepItem[] = [
 ];
 
 function bannerDateInput(value: string): string {
+  if (!value) return '';
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString().split('T')[0] : '';
 }
@@ -474,7 +475,7 @@ export function AdminBanners({
   const [videoUrl, setVideoUrl] = useState('');
   const [categorySlugMeta, setCategorySlugMeta] = useState(categories[0]?.slug || 'muslim-pria');
   const [startsAt, setStartsAt] = useState('2026-01-01');
-  const [endsAt, setEndsAt] = useState('2028-12-31');
+  const [endsAt, setEndsAt] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [scheduleError, setScheduleError] = useState<{ field: 'start' | 'end'; message: string } | null>(null);
   const startRef = useRef<HTMLInputElement>(null);
@@ -546,7 +547,7 @@ export function AdminBanners({
     setVideoUrl('');
     setCategorySlugMeta(categories[0]?.slug || 'muslim-pria');
     setStartsAt('2026-01-01');
-    setEndsAt('2028-12-31');
+    setEndsAt('');
     setAdvancedOpen(false);
     setScheduleError(null);
     setSortOrder(String(banners.filter((b) => (b.slot || 'promo') === nextSlot).length + 1));

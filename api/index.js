@@ -1819,7 +1819,7 @@ async function loadStateFromSupabase(client) {
     ctaUrl: row.cta_url ?? "/katalog",
     metadata: row.metadata ?? {},
     startsAt: row.starts_at ?? "2026-01-01T00:00:00.000Z",
-    endsAt: row.ends_at ?? "2028-12-31T23:59:59.000Z",
+    endsAt: row.ends_at ?? "",
     sortOrder: row.sort_order ?? 0,
     isActive: row.is_active !== false
   }));
@@ -2746,6 +2746,7 @@ function normalizeBanners(rawBanners, fallbackBanners) {
       slot: b.slot ?? "promo",
       eyebrow: b.eyebrow ?? "",
       metadata: b.metadata ?? {},
+      endsAt: b.endsAt ?? "",
       ...cleanVideoUrl ? { videoUrl: cleanVideoUrl } : { videoUrl: void 0 }
     };
   });
@@ -5926,7 +5927,7 @@ async function createApp(options = {}) {
       videoUrl: optionalVideoUrlSchema,
       metadata: z5.record(z5.string(), z5.string()).optional(),
       startsAt: z5.string().default("2026-01-01T00:00:00.000Z"),
-      endsAt: z5.string().default("2028-12-31T23:59:59.000Z"),
+      endsAt: z5.string().default(""),
       sortOrder: z5.number().int().min(0).max(999).optional(),
       isActive: z5.boolean().default(true)
     });

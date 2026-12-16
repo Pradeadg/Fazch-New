@@ -156,6 +156,7 @@ export interface Banner {
   ctaUrl: string;
   metadata?: Record<string, string>;
   startsAt: string;
+  /** Empty when the banner has no scheduled end. */
   endsAt: string;
   sortOrder: number;
   isActive: boolean;
