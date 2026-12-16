@@ -30,13 +30,18 @@ export type AdminView =
 
 export type SettingsSubTab = 'store' | 'editorial' | 'faq' | 'users';
 
+export interface AdminNavigationOptions {
+  moveFocus?: boolean;
+  onNavigate?: () => void;
+}
+
 export interface AdminSubNavItem {
   id: string;
   label: string;
   badge?: number;
   active: boolean;
   buttonId?: string;
-  onSelect: (options?: { moveFocus?: boolean }) => void;
+  onSelect: (options?: AdminNavigationOptions) => void;
 }
 
 export interface AdminSubNavConfig {

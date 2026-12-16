@@ -24,11 +24,12 @@ import {
 import { formatRupiah } from '../../utils/format';
 import { formatOrderStatusLabel } from '../../utils/adminHelpers';
 import { useFocusTrap } from '../ui/Primitives';
-import type { AdminOverviewData, AdminSubNavConfig, AdminView } from './adminTypes';
+import type { AdminNavigationOptions, AdminOverviewData, AdminSubNavConfig, AdminView } from './adminTypes';
 
 interface AdminShellProps {
   activeView: AdminView;
-  onSelectView: (view: AdminView) => void;
+  onSelectView: (view: AdminView, options?: AdminNavigationOptions) => void;
+  navigationPending: boolean;
   subNavsByView?: Partial<Record<AdminView, AdminSubNavConfig>>;
   onQuickCreateProduct: () => void;
   onInspectOrder: (orderId: string) => void;
@@ -55,6 +56,7 @@ interface NavGroup {
 export function AdminShell({
   activeView,
   onSelectView,
+  navigationPending,
   subNavsByView,
   onQuickCreateProduct,
   onInspectOrder,
@@ -86,6 +88,17 @@ export function AdminShell({
   const paletteInputRef = useRef<HTMLInputElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+
+  const closeDrawerAfterNavigation = () => {
+    setMobileOpen(false);
+    mobileMenuButtonRef.current?.focus({ preventScroll: true });
+  };
+
+  const drawerNavigationOptions = (button: HTMLButtonElement): AdminNavigationOptions => {
+    button.closest('nav')?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
+    return { onNavigate: closeDrawerAfterNavigation };
+  };
 
   useFocusTrap(paletteOpen, paletteContainerRef, () => setPaletteOpen(false));
 
@@ -163,12 +176,12 @@ export function AdminShell({
         setPaletteOpen(false);
         setNotifOpen(false);
         setProfileOpen(false);
-        setMobileOpen(false);
+        if (!navigationPending) setMobileOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [navigationPending]);
 
   useEffect(() => {
     if (paletteOpen) {
@@ -407,10 +420,7 @@ export function AdminShell({
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => {
-                              onSelectView(item.id);
-                              setMobileOpen(false);
-                            }}
+                            onClick={(e) => onSelectView(item.id, isMobileDrawer ? drawerNavigationOptions(e.currentTarget) : undefined)}
                             title={collapsed && !isMobileDrawer ? item.label : undefined}
                             aria-current={active && !itemSubNav ? 'page' : undefined}
                             className={`group relative flex-1 min-h-11 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
@@ -477,10 +487,7 @@ export function AdminShell({
                                 key={sub.id}
                                 type="button"
                                 aria-current={active && sub.active ? 'page' : undefined}
-                                onClick={() => {
-                                  sub.onSelect();
-                                  setMobileOpen(false);
-                                }}
+                                onClick={(e) => sub.onSelect(drawerNavigationOptions(e.currentTarget))}
                                 className={`w-full min-h-11 flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
                                   active && sub.active
                                     ? 'bg-[#EEEEEE] text-[#1F1F1F]'
@@ -593,7 +600,11 @@ export function AdminShell({
                   role="tab"
                   aria-selected={sub.active}
                   tabIndex={sub.active ? 0 : -1}
-                  onClick={() => sub.onSelect()}
+                  onClick={(e) => {
+                    e.currentTarget.closest('[role="tablist"]')
+                      ?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
+                    sub.onSelect({ moveFocus: true });
+                  }}
                   onKeyDown={(e) => {
                     if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
                     e.preventDefault();
@@ -654,6 +665,7 @@ export function AdminShell({
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             <button
               type="button"
+              ref={mobileMenuButtonRef}
               onClick={() => setMobileOpen(true)}
               aria-label="Buka menu navigasi"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] lg:hidden cursor-pointer"

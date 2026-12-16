@@ -248,7 +248,7 @@ test('T28.3 Footer omits Admin badge and Contact location card validates embedde
   }
 });
 
-test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settings right subnav / mobile dropdown', async () => {
+test('T28.4/5/6 Admin Katalog toggles, focused content editors, and contextual subnav on desktop and mobile', async () => {
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const mobile = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   try {
@@ -303,6 +303,9 @@ test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settin
     assert.equal(await desktop.locator('form').count(), 0);
     await desktop.getByRole('button', { name: 'Tambah Hero Utama' }).click();
     await desktop.locator('form').waitFor();
+    const bannerSteps = desktop.getByRole('navigation', { name: 'Tahapan editor banner' });
+    const bannerTextStep = bannerSteps.getByRole('button', { name: /Teks & Pratinjau/ });
+    assert.ok(await bannerTextStep.isDisabled(), 'preset media must not unlock a jump from position to text');
     // Step 1 only shows slot selection, not media uploader or title input
     assert.equal(await desktop.locator('#banner-title').count(), 0);
     assert.equal(await desktop.getByRole('radio', { name: /Hero Utama/ }).getAttribute('aria-checked'), 'true');
@@ -318,16 +321,64 @@ test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settin
     assert.equal(await desktop.getByRole('radio', { name: /Hero Utama/ }).count(), 0);
     await desktop.getByRole('button', { name: 'Potong Gambar' }).waitFor();
 
+    const photoField = desktop.getByLabel('Tautan Foto', { exact: true });
+    await desktop.getByRole('button', { name: /tempel link/ }).click();
+    const uploadResponse = desktop.waitForResponse((res) => res.url().endsWith('/api/admin/upload') && res.ok());
+    await desktop.locator('form input[type=file][accept*="image"]').setInputFiles(
+      'public/assets/images/hero_fazch_editorial_1795944070562.jpg'
+    );
+    const uploaded = await (await uploadResponse).json();
+    const photoFieldId = await photoField.getAttribute('id');
+    assert.ok(photoFieldId);
+    await desktop.waitForFunction(
+      ({ id, url }) => (document.getElementById(id) as HTMLInputElement | null)?.value === url,
+      { id: photoFieldId, url: uploaded.url },
+    );
+    await desktop.getByRole('button', { name: 'Potong Gambar' }).click();
+    const cropDialog = desktop.getByRole('dialog', { name: 'Potong & Atur Posisi Gambar' });
+    const cropResponse = desktop.waitForResponse((res) => res.url().endsWith('/api/admin/upload') && res.ok());
+    await cropDialog.getByRole('button', { name: 'Terapkan Potongan' }).click();
+    await cropResponse;
+    await cropDialog.waitFor({ state: 'hidden' });
+    const croppedPhoto = await photoField.inputValue();
+    assert.match(croppedPhoto, /^\/uploads\//);
+    assert.notEqual(croppedPhoto, uploaded.url);
+
     await desktop.getByRole('button', { name: /Lanjut: Teks & Pratinjau/ }).click();
     await desktop.locator('#banner-title').waitFor();
-    await desktop.locator('#banner-title').fill('Hero Uji Bertahap');
-    await desktop.locator('#banner-subtitle').fill('Subjudul tetap terjaga saat kembali');
+    const bannerDraft = {
+      title: 'Hero Uji Bertahap',
+      subtitle: 'Subjudul tetap terjaga saat kembali',
+      'cta-label': 'Baca Koleksi Uji',
+      'cta-url': '/katalog?kategori=muslim-anak',
+      eyebrow: 'Draf Label Banner',
+      starts: '2026-02-01',
+      ends: '2028-11-30',
+      sort: '27',
+    };
+    await desktop.getByRole('button', { name: 'Pengaturan Lanjutan' }).click();
+    for (const [field, value] of Object.entries(bannerDraft)) {
+      await desktop.locator(`#banner-${field}`).fill(value);
+    }
     // Back without losing inputs
     await desktop.getByRole('button', { name: 'Kembali', exact: true }).click();
     await desktop.getByRole('button', { name: 'Potong Gambar' }).waitFor();
     await desktop.getByRole('button', { name: /Lanjut: Teks & Pratinjau/ }).click();
     assert.equal(await desktop.locator('#banner-title').inputValue(), 'Hero Uji Bertahap');
     assert.equal(await desktop.locator('#banner-subtitle').inputValue(), 'Subjudul tetap terjaga saat kembali');
+    for (const slot of [/Hero Utama/, /Kartu Kategori/, /Hero Utama/]) {
+      await bannerSteps.getByRole('button', { name: /Posisi Tayang/ }).click();
+      await desktop.getByRole('radio', { name: slot }).click();
+      await bannerSteps.getByRole('button', { name: /Media & Crop/ }).click();
+      await desktop.getByRole('button', { name: /tempel link/ }).click();
+      assert.equal(await photoField.inputValue(), croppedPhoto);
+      await bannerSteps.getByRole('button', { name: /Posisi Tayang/ }).click();
+      await bannerTextStep.click();
+      await desktop.getByRole('button', { name: 'Pengaturan Lanjutan' }).click();
+      for (const [field, value] of Object.entries(bannerDraft)) {
+        assert.equal(await desktop.locator(`#banner-${field}`).inputValue(), value, `banner ${field} in ${slot}`);
+      }
+    }
     // Validation on empty title
     await desktop.locator('#banner-title').fill('');
     await desktop.getByRole('button', { name: 'Simpan Banner' }).click();
@@ -415,8 +466,38 @@ test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settin
     await desktop.getByRole('button', { name: 'Simpan Artikel' }).click();
     await desktop.getByRole('alert').filter({ hasText: 'Ringkasan singkat artikel minimal 10 karakter' }).waitFor();
     await desktop.locator('#blog-excerpt').fill('Ringkasan terjaga saat kembali');
-    await desktop.getByRole('button', { name: 'Simpan Artikel' }).click();
+    await desktop.locator('#blog-status').selectOption('scheduled');
+    const publishTime = desktop.getByLabel('Waktu Terbit');
+    const saveArticle = desktop.getByRole('button', { name: 'Simpan Artikel' });
+    const initialPostCount = dbModule.db.getState().posts.length;
+    const articleErrors: Error[] = [];
+    const postWrites: string[] = [];
+    desktop.on('pageerror', (error) => articleErrors.push(error));
+    desktop.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/admin/posts') && request.method() !== 'GET') {
+        postWrites.push(request.method());
+      }
+    });
+    for (const value of ['', '10000-12-31T12:30']) {
+      await publishTime.fill(value);
+      assert.equal(await publishTime.inputValue(), value);
+      await saveArticle.click();
+      const dateError = desktop.getByRole('alert').filter({ hasText: 'Isi tanggal dan waktu terbit yang valid.' });
+      await dateError.waitFor();
+      assert.equal(await publishTime.getAttribute('aria-invalid'), 'true');
+      assert.equal(await publishTime.getAttribute('aria-describedby'), await dateError.getAttribute('id'));
+      assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'blog-published-at');
+      assert.equal(dbModule.db.getState().posts.length, initialPostCount);
+      assert.deepEqual(postWrites, []);
+      assert.deepEqual(articleErrors, []);
+    }
+    await publishTime.fill('2030-08-15T14:30');
+    assert.equal(await publishTime.getAttribute('aria-invalid'), null);
+    await saveArticle.click();
     await desktop.getByRole('heading', { name: 'Artikel Uji Bertahap' }).waitFor();
+    const savedArticle = dbModule.db.getState().posts.find((post) => post.title === 'Artikel Uji Bertahap');
+    assert.equal(savedArticle?.status, 'scheduled');
+    assert.ok(Number.isFinite(Date.parse(savedArticle.publishedAt)));
     assert.equal(await desktop.locator('form').count(), 0);
     const createdBlogRow = desktop.locator('div.rounded-2xl').filter({ hasText: 'Artikel Uji Bertahap' }).first();
     await createdBlogRow.getByRole('button', { name: 'Ubah' }).click();
@@ -518,6 +599,13 @@ test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settin
     assert.equal(await storeTab.getAttribute('aria-selected'), 'true');
     assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'settings-subtab-store');
 
+    await editorialTab.click();
+    await desktop.getByRole('dialog').waitFor();
+    await desktop.getByRole('button', { name: 'Tetap Di Sini', exact: true }).click();
+    await desktop.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'settings-subtab-store');
+    assert.equal(await desktop.locator('#set-hours').inputValue(), 'Setiap hari 08.00 - 20.00');
+
     await desktop.keyboard.press('ArrowDown');
     await desktop.getByRole('dialog').waitFor();
     await desktop.getByRole('button', { name: 'Tinggalkan & Buang', exact: true }).click();
@@ -554,7 +642,7 @@ test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settin
     await assertNoOverflow(mobile, 375, 'admin-products-card-mobile');
 
     for (const width of [375, 320] as const) {
-      await mobile.setViewportSize({ width, height: 812 });
+      await mobile.setViewportSize({ width, height: width === 320 ? 740 : 812 });
       await mobile.goto(base + '/admin?tab=bundles');
       await mobile.getByRole('button', { name: 'Kartu', exact: true }).tap();
       const mFirstCard = mobile.locator('article').first();
@@ -563,9 +651,30 @@ test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settin
 
       await mobile.goto(base + '/admin?tab=banners');
       await mobile.getByRole('button', { name: 'Tambah Hero Utama' }).tap();
-      await mobile.getByRole('button', { name: /Lanjut: Media & Crop/ }).waitFor();
-      await assertNoOverflow(mobile, width, `admin-banners-editor-mobile-${width}`);
-      await mobile.getByRole('button', { name: 'Kembali ke Daftar' }).tap();
+      const mobileBannerNext = mobile.getByRole('button', { name: /Lanjut: Media & Crop/ });
+      const mobileBannerMediaNext = mobile.getByRole('button', { name: /Lanjut: Teks & Pratinjau/ });
+      const mobileBannerSave = mobile.getByRole('button', { name: 'Simpan Banner' });
+      for (const [stepNumber, action] of [mobileBannerNext, mobileBannerMediaNext, mobileBannerSave].entries()) {
+        await action.waitFor();
+        const label = `banner step ${stepNumber + 1} at ${width}px`;
+        await assertNoOverflow(mobile, width, label);
+        const footerControls = action.locator('..').getByRole('button');
+        await assertTouchTargetsNoOverlap(footerControls, label);
+        for (const button of await footerControls.all()) {
+          const box = await button.boundingBox();
+          assert.ok(box && box.x >= 0 && box.x + box.width <= width, `${label} footer action is in bounds`);
+        }
+        assert.ok(await action.evaluate((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }), `${label} footer action is touchable in the viewport`);
+        await action.tap();
+      }
+      await mobile.getByRole('alert').filter({ hasText: 'Isi judul utama banner' }).waitFor();
+      await mobile.getByRole('button', { name: 'Kembali', exact: true }).tap();
+      await mobileBannerMediaNext.waitFor();
+      await mobile.getByRole('button', { name: 'Batal', exact: true }).tap();
+      await mobile.getByRole('button', { name: 'Tambah Hero Utama' }).waitFor();
 
       await mobile.goto(base + '/admin?tab=lookbooks');
       await mobile.getByRole('button', { name: 'Tambah Inspirasi Gaya' }).tap();
@@ -592,8 +701,33 @@ test('T28.4/5/6 Admin Katalog toggles, Admin Konten list-first flows, and Settin
     const settingsDrawerGroup = drawerNav.getByRole('group', { name: 'Bagian pengaturan' });
     await settingsDrawerGroup.waitFor();
     await assertTouchTargetsNoOverlap(settingsDrawerGroup.getByRole('button'), 'mobile-drawer-settings-subitems');
+    await mobile.getByRole('button', { name: 'Tutup menu', exact: true }).tap();
+    await mobile.locator('#set-hours').fill('Draf jam operasional mobile');
+    const menuOpener = mobile.getByRole('button', { name: 'Buka menu navigasi' });
+    await menuOpener.tap();
+    const mobileEditorial = settingsDrawerGroup.getByRole('button', { name: 'Pengumuman & Bahan' });
+    const mobileStore = settingsDrawerGroup.getByRole('button', { name: 'Toko & Ongkir' });
+    const navigationDialog = mobile.getByRole('dialog', { name: 'Tinggalkan halaman ini?' });
+    await mobileEditorial.tap();
+    await navigationDialog.waitFor();
+    assert.ok(await drawerNav.isVisible(), 'drawer stays open until navigation is accepted');
+    await navigationDialog.getByRole('button', { name: 'Tetap Di Sini' }).tap();
+    await navigationDialog.waitFor({ state: 'hidden' });
+    assert.ok(await drawerNav.isVisible());
+    assert.equal(await mobileStore.getAttribute('aria-current'), 'page');
+    assert.ok(await mobileStore.evaluate((button) => document.activeElement === button));
+    assert.equal(await mobile.locator('#set-hours').inputValue(), 'Draf jam operasional mobile');
+    await mobileEditorial.tap();
+    await navigationDialog.waitFor();
+    await mobile.keyboard.press('Escape');
+    await navigationDialog.waitFor({ state: 'hidden' });
+    assert.ok(await drawerNav.isVisible(), 'Escape cancels the dialog and keeps the drawer open');
+    assert.ok(await mobileStore.evaluate((button) => document.activeElement === button));
     await settingsDrawerGroup.getByRole('button', { name: 'Akses Pemilik' }).tap();
+    await navigationDialog.getByRole('button', { name: 'Tinggalkan & Buang' }).tap();
     await mobile.getByRole('heading', { name: 'Serah terima kepemilikan' }).waitFor();
+    await drawerNav.waitFor({ state: 'hidden' });
+    assert.ok(await menuOpener.evaluate((button) => document.activeElement === button));
     await assertNoOverflow(mobile, 375, 'admin-settings-mobile');
 
     await mobile.goto(base + '/admin?tab=banners');

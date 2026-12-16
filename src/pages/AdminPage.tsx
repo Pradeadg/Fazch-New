@@ -3,7 +3,7 @@ import { useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import type { AnalyticsPeriod, Banner, BannerSlot, Bundle, LookbookItem, OrderStatus, Product } from '../types/fazch';
 import { Skeleton } from '../components/ui/Primitives';
-import type { AdminOverviewData, AdminSubNavConfig, AdminView, SettingsSubTab } from '../components/admin/adminTypes';
+import type { AdminNavigationOptions, AdminOverviewData, AdminSubNavConfig, AdminView, SettingsSubTab } from '../components/admin/adminTypes';
 import { AdminShell } from '../components/admin/AdminShell';
 import { AdminOverview } from '../components/admin/AdminOverview';
 import { AdminOrders } from '../components/admin/AdminOrders';
@@ -80,7 +80,7 @@ export function AdminPage() {
   }, [orderParam]);
 
   // Navigation guard (R22.10, EC-10): any admin form with unsaved edits asks before leaving
-  const { confirmDiscard: confirmNavigate, DiscardDialog: NavigationDiscardDialog } =
+  const { confirmDiscard: confirmNavigate, DiscardDialog: NavigationDiscardDialog, showConfirm: navigationPending } =
     useNavigationGuard();
   const pendingFocusIdRef = useRef<string | null>(null);
 
@@ -95,22 +95,29 @@ export function AdminPage() {
   }, [activeView, settingsSubTab, bannerSlotTab]);
 
   const setActiveView = useCallback(
-    (view: AdminView) => {
-      if (view === activeView) return;
+    (view: AdminView, options?: AdminNavigationOptions) => {
+      if (view === activeView) {
+        options?.onNavigate?.();
+        return;
+      }
       confirmNavigate(() => {
         setActiveViewState(view);
         if (view === 'settings') setSettingsSubTab('store');
         if (view === 'banners') setBannerSlotTab('hero');
         if (view !== 'orders') setSelectedOrderIdState(null);
         navigate(`/admin?tab=${view}`, { replace: true });
+        options?.onNavigate?.();
       });
     },
     [activeView, confirmNavigate, navigate]
   );
 
   const selectSettingsSubTab = useCallback(
-    (next: SettingsSubTab, options?: { moveFocus?: boolean }) => {
-      if (activeView === 'settings' && next === settingsSubTab) return;
+    (next: SettingsSubTab, options?: AdminNavigationOptions) => {
+      if (activeView === 'settings' && next === settingsSubTab) {
+        options?.onNavigate?.();
+        return;
+      }
       confirmNavigate(() => {
         if (options?.moveFocus) {
           pendingFocusIdRef.current = `settings-subtab-${next}`;
@@ -124,14 +131,18 @@ export function AdminPage() {
               ? '/admin?tab=settings'
               : `/admin?tab=settings&bagian=${next}`;
         navigate(targetUrl, { replace: true });
+        options?.onNavigate?.();
       });
     },
     [activeView, settingsSubTab, confirmNavigate, navigate]
   );
 
   const selectBannerSlot = useCallback(
-    (next: BannerSlot, options?: { moveFocus?: boolean }) => {
-      if (activeView === 'banners' && next === bannerSlotTab) return;
+    (next: BannerSlot, options?: AdminNavigationOptions) => {
+      if (activeView === 'banners' && next === bannerSlotTab) {
+        options?.onNavigate?.();
+        return;
+      }
       confirmNavigate(() => {
         if (options?.moveFocus) {
           pendingFocusIdRef.current = `banners-subtab-${next}`;
@@ -140,6 +151,7 @@ export function AdminPage() {
         setBannerSlotTab(next);
         const targetUrl = next === 'hero' ? '/admin?tab=banners' : `/admin?tab=banners&bagian=${next}`;
         navigate(targetUrl, { replace: true });
+        options?.onNavigate?.();
       });
     },
     [activeView, bannerSlotTab, confirmNavigate, navigate]
@@ -296,6 +308,7 @@ export function AdminPage() {
       <AdminShell
         activeView={activeView}
         onSelectView={setActiveView}
+        navigationPending={navigationPending}
         subNavsByView={subNavsByView}
         onQuickCreateProduct={() => {
           confirmNavigate(() => {

@@ -9,6 +9,7 @@ export interface EditorStepItem {
 interface AdminEditorStepperProps {
   steps: EditorStepItem[];
   currentStep: number;
+  maxSelectableStep?: number;
   onSelectStep: (index: number) => void;
   ariaLabel?: string;
 }
@@ -20,6 +21,7 @@ interface AdminEditorStepperProps {
 export function AdminEditorStepper({
   steps,
   currentStep,
+  maxSelectableStep = steps.length - 1,
   onSelectStep,
   ariaLabel = 'Tahapan editor',
 }: AdminEditorStepperProps) {
@@ -37,9 +39,10 @@ export function AdminEditorStepper({
               <li key={step.id}>
                 <button
                   type="button"
+                  disabled={index > maxSelectableStep}
                   onClick={() => onSelectStep(index)}
                   aria-current={active ? 'step' : undefined}
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F] ${
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F] ${
                     active
                       ? 'border-[#1F1F1F] bg-[#1F1F1F] text-[#FAFAFA]'
                       : completed

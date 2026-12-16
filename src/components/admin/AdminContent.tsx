@@ -457,6 +457,7 @@ export function AdminBanners({
 }: AdminBannersProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [step, setStep] = useState(0);
+  const [furthestStep, setFurthestStep] = useState(0);
   const [formSlot, setFormSlot] = useState<BannerSlot>(activeSlot);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [eyebrow, setEyebrow] = useState('Koleksi Terbaru FAZCH');
@@ -513,6 +514,7 @@ export function AdminBanners({
   const resetForm = (nextSlot: BannerSlot = activeSlot) => {
     setFormVersion((v) => v + 1);
     setStep(0);
+    setFurthestStep(0);
     setStepError(null);
     setFormSlot(nextSlot);
     setEditingId(null);
@@ -548,6 +550,7 @@ export function AdminBanners({
     const slot = b.slot || 'promo';
     setFormVersion((v) => v + 1);
     setStep(0);
+    setFurthestStep(0);
     setStepError(null);
     setFormSlot(slot);
     setEditingId(b.id);
@@ -574,9 +577,10 @@ export function AdminBanners({
   };
 
   const handleFormSlotChange = (slot: BannerSlot) => {
+    if (slot === formSlot) return;
     setFormSlot(slot);
     setStepError(null);
-    if (!editingId) {
+    if (!editingId && furthestStep === 0) {
       setEyebrow(slot === 'hero' ? 'Koleksi Terbaru FAZCH' : 'Penawaran Koleksi FAZCH');
       setCtaLabel(slot === 'category_tile' ? 'Lihat Koleksi' : 'Belanja Sekarang');
       setCtaUrl(
@@ -615,8 +619,9 @@ export function AdminBanners({
     return true;
   };
 
+  const maxSelectableStep = Math.max(step + 1, furthestStep);
   const goToStep = (nextStep: number) => {
-    if (nextStep === step) return;
+    if (nextStep === step || nextStep > maxSelectableStep) return;
     if (nextStep < step) {
       setStepError(null);
       setStep(nextStep);
@@ -627,6 +632,7 @@ export function AdminBanners({
     }
     setStepError(null);
     setStep(nextStep);
+    setFurthestStep(Math.max(nextStep, furthestStep));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -787,6 +793,7 @@ export function AdminBanners({
           <AdminEditorStepper
             steps={BANNER_STEPS}
             currentStep={step}
+            maxSelectableStep={maxSelectableStep}
             onSelectStep={goToStep}
             ariaLabel="Tahapan editor banner"
           />
@@ -1075,37 +1082,32 @@ export function AdminBanners({
             </div>
           )}
 
-          <div className="sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#E1E1E1] bg-white/95 p-3.5 backdrop-blur shadow-sm lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
-            <div className="flex items-center gap-2">
-              {step > 0 ? (
-                <Button type="button" variant="secondary" size="sm" onClick={() => goToStep(step - 1)}>
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Kembali
-                </Button>
-              ) : (
-                <Button type="button" variant="secondary" size="sm" onClick={closeEditor}>
-                  Batal
-                </Button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 ml-auto">
-              {step > 0 && (
-                <Button type="button" variant="ghost" size="sm" onClick={closeEditor}>
-                  Batal
-                </Button>
-              )}
-              {step < 2 ? (
-                <Button key="banner-next-btn" type="button" variant="primary" size="sm" onClick={() => goToStep(step + 1)}>
-                  <span>{step === 0 ? 'Lanjut: Media & Crop' : 'Lanjut: Teks & Pratinjau'}</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-              ) : (
-                <Button key="banner-submit-btn" type="submit" variant="primary" size="sm" loading={saving}>
-                  {editingId ? 'Simpan Perubahan' : 'Simpan Banner'}
-                </Button>
-              )}
-            </div>
+          <div className="sticky bottom-2 z-20 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-[#E1E1E1] bg-white/95 p-3.5 backdrop-blur shadow-sm lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+            {step > 0 ? (
+              <Button type="button" variant="secondary" size="sm" className="mr-auto" onClick={() => goToStep(step - 1)}>
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Kembali
+              </Button>
+            ) : (
+              <Button type="button" variant="secondary" size="sm" className="mr-auto" onClick={closeEditor}>
+                Batal
+              </Button>
+            )}
+            {step > 0 && (
+              <Button type="button" variant="ghost" size="sm" onClick={closeEditor}>
+                Batal
+              </Button>
+            )}
+            {step < 2 ? (
+              <Button key="banner-next-btn" type="button" variant="primary" size="sm" onClick={() => goToStep(step + 1)}>
+                <span>{step === 0 ? 'Lanjut: Media & Crop' : 'Lanjut: Teks & Pratinjau'}</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button key="banner-submit-btn" type="submit" variant="primary" size="sm" loading={saving}>
+                {editingId ? 'Simpan Perubahan' : 'Simpan Banner'}
+              </Button>
+            )}
           </div>
         </form>
       )}
@@ -1172,6 +1174,8 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
   const [bodyMd, setBodyMd] = useState('');
   const [status, setStatus] = useState<BlogPost['status']>('published');
   const [publishedAt, setPublishedAt] = useState(new Date().toISOString().slice(0, 16));
+  const [publishedAtError, setPublishedAtError] = useState(false);
+  const publishedAtRef = useRef<HTMLInputElement>(null);
   const [coverUrl, setCoverUrl] = useState<string>(IMAGE_PRESETS[3].url);
   const [metaTitle, setMetaTitle] = useState('');
   const [metaDesc, setMetaDesc] = useState('');
@@ -1208,6 +1212,7 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
     setBodyMd('');
     setStatus('published');
     setPublishedAt(new Date().toISOString().slice(0, 16));
+    setPublishedAtError(false);
     setCoverUrl(IMAGE_PRESETS[3].url);
     setMetaTitle('');
     setMetaDesc('');
@@ -1232,6 +1237,7 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
     setBodyMd(post.bodyMd);
     setStatus(post.status);
     setPublishedAt((post.publishedAt || new Date().toISOString()).slice(0, 16));
+    setPublishedAtError(false);
     setCoverUrl(post.coverUrl);
     setMetaTitle(post.metaTitle || '');
     setMetaDesc(post.metaDesc || '');
@@ -1319,6 +1325,13 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
       setStep(1);
       return;
     }
+    const publicationDate = new Date(publishedAt);
+    if (!Number.isFinite(publicationDate.getTime()) || publishedAtRef.current?.validity.badInput) {
+      setPublishedAtError(true);
+      publishedAtRef.current?.focus();
+      return;
+    }
+    setPublishedAtError(false);
     setSaving(true);
     try {
       const autoSlug = slug.trim() || slugifyIndonesian(title.trim());
@@ -1330,7 +1343,7 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
           excerpt: excerpt.trim(),
           bodyMd: bodyMd.trim(),
           status,
-          publishedAt: new Date(publishedAt).toISOString(),
+          publishedAt: publicationDate.toISOString(),
           coverUrl: coverUrl.trim(),
           metaTitle: metaTitle.trim() || `${title.trim()} — Jurnal FAZCH`,
           metaDesc: metaDesc.trim() || excerpt.trim(),
@@ -1625,11 +1638,22 @@ export function AdminBlog({ posts, onSavePost, onDeletePost }: AdminBlogProps) {
                     </label>
                     <input
                       id="blog-published-at"
+                      ref={publishedAtRef}
                       type="datetime-local"
                       value={publishedAt}
-                      onChange={(e) => setPublishedAt(e.target.value)}
+                      aria-invalid={publishedAtError || undefined}
+                      aria-describedby={publishedAtError ? 'blog-published-at-error' : undefined}
+                      onChange={(e) => {
+                        setPublishedAt(e.target.value);
+                        setPublishedAtError(false);
+                      }}
                       className="w-full h-11 px-3 rounded-lg bg-[#EEEEEE] text-xs tabular-nums text-[#1F1F1F]"
                     />
+                    {publishedAtError && (
+                      <p id="blog-published-at-error" role="alert" className="mt-1 text-xs font-medium text-[#C62828]">
+                        Isi tanggal dan waktu terbit yang valid.
+                      </p>
+                    )}
                   </div>
                 </div>
 
