@@ -32,7 +32,7 @@ export async function authPost(endpoint: string, body: object = {}): Promise<Rec
   return data;
 }
 
-function AuthCard({ title, children }: { title: string; children: React.ReactNode }) {
+export function AuthCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mx-auto w-full max-w-md px-4 py-12 sm:py-20">
       <h1 className="mb-6 font-display text-3xl font-semibold">{title}</h1>
@@ -79,7 +79,10 @@ function AdminFactor({ status, reauth, enrollment, onRestart }: {
       window.history.replaceState(null, '', '/masuk');
       return;
     }
-    window.location.assign(data.destination || '/admin?tab=overview');
+    const destination = data.destination || '/admin?tab=overview';
+    const transfer = reauth && destination === '/admin?tab=settings'
+      && new URLSearchParams(window.location.search).get('lanjut') === 'serah-terima';
+    window.location.assign(transfer ? destination + '#akses-pemilik' : destination);
   }
 
   return (
@@ -119,7 +122,7 @@ function AdminFactor({ status, reauth, enrollment, onRestart }: {
           )}
           {enrollment && !canEnroll && <p>Verifikasi ulang akses admin sebelum menambah faktor.</p>}
           {enrollment && !canEnroll && <button type="button" className={ACTION} onClick={() => navigate('/masuk?mode=reauth')}>Verifikasi ulang</button>}
-          {setup && <p className="break-all text-sm">Tambahkan akun FAZCH di aplikasi autentikator dengan kunci <strong>{setup.secret}</strong>.</p>}
+          {setup && <p className="break-all text-sm">Tambahkan akun di aplikasi autentikator dengan kunci <strong>{setup.secret}</strong>.</p>}
           {(showTotp || setup) && (
             <form className="space-y-3" onSubmit={(event) => {
               event.preventDefault();
@@ -133,7 +136,7 @@ function AdminFactor({ status, reauth, enrollment, onRestart }: {
           )}
           <details className="text-sm">
             <summary className="min-h-11 cursor-pointer py-3 font-semibold underline">Butuh bantuan akses?</summary>
-            <p>Hubungi pemilik toko untuk pemeriksaan identitas dan persetujuan pemulihan akses.</p>
+            <p>Jika semua perangkat faktor hilang, hubungi operator pemasangan untuk pemeriksaan identitas dan pemulihan akses pemilik.</p>
           </details>
           <button className={ACTION} type="button" onClick={onRestart}>Kembali ke Masuk</button>
         </>
@@ -154,21 +157,19 @@ export function SignInPage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [factor, setFactor] = useState(NO_FACTORS);
-  const [enrollmentToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('daftar') || undefined);
   const expired = searchParams.get('admin') === 'expired';
   const queryMode = searchParams.get('mode');
 
   useEffect(() => { setDestination(returnDestination(next)); }, [next]);
   useEffect(() => { if (queryMode) setMode(queryMode); }, [queryMode]);
   useEffect(() => {
-    if (enrollmentToken) window.history.replaceState(null, '', window.location.pathname + window.location.search);
     const controller = new AbortController();
     fetch('/api/auth/factor', { signal: controller.signal }).then((response) => response.json()).then((data) => {
       setFactor(data);
       if (data.pending) setMode('factor');
     }).catch(() => {});
     return () => controller.abort();
-  }, [enrollmentToken]);
+  }, []);
 
   function changeMode(value: string) {
     setError('');
@@ -190,7 +191,7 @@ export function SignInPage() {
         if (!result.ok) throw new Error(result.error);
         changeMode('verify');
       } else {
-        const result = await loginUser({ email, password: String(form.get('password')), remember: form.has('remember'), destination, enrollment: enrollmentToken });
+        const result = await loginUser({ email, password: String(form.get('password')), remember: form.has('remember'), destination });
         if (!result.ok) throw new Error(result.error);
         if (result.status === 'customer') {
           try { localStorage.removeItem(RETURN_KEY); } catch { /* Browser storage may be disabled. */ }
@@ -209,7 +210,7 @@ export function SignInPage() {
   }
 
   if (mode === 'factor' || mode === 'reauth' || mode === 'faktor') return (
-    <AdminFactor key={mode} status={factor} reauth={mode === 'reauth'} enrollment={mode === 'faktor' || (factor.pending && factor.enrollment)} onRestart={() => {
+    <AdminFactor key={mode} status={factor} reauth={mode === 'reauth'} enrollment={mode === 'faktor'} onRestart={() => {
       setFactor(NO_FACTORS);
       changeMode('login');
       navigate('/masuk', { replace: true });

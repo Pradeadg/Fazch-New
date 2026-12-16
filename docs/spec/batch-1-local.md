@@ -1,5 +1,7 @@
 # Preview dan pengujian Batch 1
 
+Panduan ini berlaku untuk revisi historis Batch 1 `842df77a7383e7d58690ac6743bbe618acf72c64`. Untuk setup Pemilik Toko pada revisi terbaru, gunakan [fixture lokal Pemilik Toko](owner-local.md).
+
 Jalankan dari worktree Batch 1 dengan Node.js 22 LTS atau lebih baru, npm, Git, dan tar. Ganti SHA dengan revisi implementasi yang hendak ditinjau, lalu pilih port yang kosong.
 
 ```powershell

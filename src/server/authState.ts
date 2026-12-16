@@ -19,8 +19,7 @@ export interface DeviceSession {
   provedAt: number;
   tab?: string;
   recoveryKey?: string;
-  webauthn?: { challenge: string; purpose: 'login' | 'enroll' | 'reauth'; expiresAt: number };
-  enrollmentKey?: string;
+  webauthn?: { challenge: string; purpose: 'login' | 'enroll' | 'reauth'; expiresAt: number; passwordAt: number };
   pendingTotp?: string;
 }
 
@@ -43,16 +42,44 @@ export interface Factors {
 
 export type MailPurpose = 'verify' | 'reset';
 
+export interface OwnerInstallation {
+  id: string;
+  origin: string;
+  name: string;
+  setupEmail: string;
+  owner?: { userId: string; email: string; recovering?: boolean };
+  legacy?: { ids: string[]; approval: string };
+}
+
+export interface OwnerGrant {
+  installationId: string;
+  purpose: 'setup' | 'transfer' | 'recovery';
+  email: string;
+  expiresAt: number;
+  inviteExpiresAt?: number;
+  fromOwner?: string;
+  candidate?: { userId: string; passwordHash: string; existing: boolean };
+  pendingTotp?: string;
+  challenge?: string;
+  ready?: Factors;
+}
+
 export interface AuthState {
   sessions: Record<string, DeviceSession>;
   links: Record<string, { userId: string; purpose: MailPurpose; expiresAt: number }>;
   factors: Record<string, Factors>;
-  enrollment: Record<string, { userId: string; expiresAt: number }>;
-  audit: { userId: string; action: string; at: number; approvals?: string[] }[];
+  /** Older JSON may include grants from Batch 1. Only the cutover reads this field. */
+  enrollment?: Record<string, { userId: string; expiresAt: number }>;
+  installation?: OwnerInstallation;
+  ownerGrants?: Record<string, OwnerGrant>;
+  audit: {
+    userId: string; action: string; at: number; approvals?: string[];
+    installationId?: string; previousUserId?: string; legacyIds?: string[];
+  }[];
 }
 
 export function emptyAuthState(): AuthState {
-  return { sessions: {}, links: {}, factors: {}, enrollment: {}, audit: [] };
+  return { sessions: {}, links: {}, factors: {}, ownerGrants: {}, audit: [] };
 }
 
 export function revokeSessions(state: AuthState, userId: string): void {

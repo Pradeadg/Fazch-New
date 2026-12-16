@@ -204,7 +204,7 @@ export function Header() {
             {/* Left: Brand Wordmark */}
             <div className="flex items-center shrink-0">
               <Link to="/" className="whitespace-nowrap shrink-0 py-1">
-                <FazchLogo className="text-xl md:text-[22px]" />
+                <FazchLogo name={settings.storeName} className="text-xl md:text-[22px]" />
               </Link>
             </div>
 
@@ -873,7 +873,7 @@ export function Header() {
                     onClick={() => setMobileMenuOpen(false)}
                     className="py-1"
                   >
-                    <FazchLogo className="text-xl" />
+                    <FazchLogo name={settings.storeName} className="text-xl" />
                   </Link>
                   <button
                     type="button"

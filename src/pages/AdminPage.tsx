@@ -435,14 +435,6 @@ export function AdminPage() {
                     'FAQ dihapus.'
                   );
                 }}
-                onUpdateUserRole={async (userId, role) => {
-                  await handleApiAction(
-                    `/api/admin/users/${userId}/role`,
-                    'PATCH',
-                    { role },
-                    `Peran akun diubah menjadi ${role === 'admin' ? 'Admin' : 'Pelanggan'}.`
-                  );
-                }}
               />
             )}
           </>

@@ -181,6 +181,15 @@ export function toPublicProfile(user: StoredUser): UserProfile {
 }
 
 export function createFreshSeedState(): DatabaseState {
+  const settings = createSeedSettings();
+  const orders = createSeedOrders();
+  if (process.env.FAZCH_SYNTHETIC_SEED === '1') {
+    Object.assign(settings, { contactEmail: 'halo@toko.test', contactWhatsapp: '', contactAddress: 'Alamat demo', contactMapUrl: '' });
+    for (const order of orders) {
+      order.customerName = 'Pembeli Demo';
+      order.shippingAddress.streetAddress = 'Alamat pengiriman demo';
+    }
+  }
   return {
     categories: createSeedCategories(),
     products: createSeedProducts(),
@@ -190,8 +199,8 @@ export function createFreshSeedState(): DatabaseState {
     lookbooks: createSeedLookbooks(),
     posts: createSeedPosts(),
     faqs: createSeedFaqs(),
-    settings: createSeedSettings(),
-    orders: createSeedOrders(),
+    settings,
+    orders,
     users: [],
     adminCredentialHash: null,
     newsletterSubscribers: [],
@@ -361,7 +370,7 @@ class FazchStore {
     const candidates: Array<{ dir: string; filePath: string }> = [
       { dir: WRITABLE_DATA_DIR, filePath: STORE_PATH },
     ];
-    if (BUNDLED_STORE_PATH !== STORE_PATH) {
+    if (BUNDLED_STORE_PATH !== STORE_PATH && process.env.FAZCH_SYNTHETIC_SEED !== '1') {
       candidates.push({ dir: BUNDLED_DATA_DIR, filePath: BUNDLED_STORE_PATH });
     }
     for (const candidate of candidates) {
@@ -371,7 +380,8 @@ class FazchStore {
           const parsed = JSON.parse(raw) as Partial<DatabaseState>;
           return hydrateDatabaseState(parsed);
         }
-      } catch {
+      } catch (error) {
+        if (OVERRIDE_DATA_DIR && candidate.filePath === STORE_PATH) throw error;
         // Fall back to next candidate or fresh seed state if file unreadable
       }
     }
@@ -416,6 +426,7 @@ class FazchStore {
     if (process.env.VERCEL || this.isUsingSupabase()) throw new Error('Transactional auth store unavailable');
     const previousUsers = structuredClone(this.state.users);
     const previousAuth = structuredClone(this.state.auth);
+    const previousBootstrapHash = this.state.adminCredentialHash;
     try {
       const result = update(this.state);
       this.writeLocalState();
@@ -423,6 +434,7 @@ class FazchStore {
     } catch (error) {
       this.state.users = previousUsers;
       this.state.auth = previousAuth;
+      this.state.adminCredentialHash = previousBootstrapHash;
       throw error;
     }
   }

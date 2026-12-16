@@ -55,7 +55,7 @@ export function Footer({ largeMobileTargets = false }: { largeMobileTargets?: bo
           {/* Col 1: Brand & Contact info matching Figma left column */}
           <div className="lg:col-span-4 space-y-4">
             <Link to="/" className="inline-block">
-              <FazchLogo className="text-2xl" />
+              <FazchLogo name={settings.storeName} className="text-2xl" />
             </Link>
             <ul className="text-sm text-[#4B4B4B]">
               <li className="flex items-start gap-2.5">
@@ -217,7 +217,7 @@ export function Footer({ largeMobileTargets = false }: { largeMobileTargets?: bo
         {/* Centered copyright row */}
         <div className="relative pt-6 flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-[#707070]">
           <p className="font-medium text-[#4B4B4B]">
-            © {COPYRIGHT_YEAR} FAZCH All Rights Reserved.
+            © {COPYRIGHT_YEAR} {settings.storeName || 'FAZCH'} All Rights Reserved.
           </p>
           <div className="sm:absolute sm:right-0 flex items-center gap-4">
             <Link

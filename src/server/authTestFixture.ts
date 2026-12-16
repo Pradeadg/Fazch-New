@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Secret, TOTP } from 'otpauth';
-import { authChange } from './auth.js';
+import { authChange, configuredOrigin } from './auth.js';
+import { revokeSessions } from './authState.js';
 import { hashPassword } from './store.js';
 
 export const FIXTURE_PASSWORD = 'Fixture-password-2026';
@@ -14,7 +15,20 @@ export function addTestAccount(role: 'admin' | 'user', verified = true) {
     state.users.push({ id, email, role, passwordHash: hashPassword(FIXTURE_PASSWORD), fullName: 'Akun Uji',
       phone: '081234567890', addresses: [], wishlistProductIds: [], cartItems: [],
       emailVerifiedAt: verified ? Date.now() : undefined, createdAt: new Date().toISOString() });
-    if (role === 'admin') auth.factors[id] = { passkeys: [], totp: { secret: secret.base32, lastStep: -1 } };
+    if (role === 'admin') {
+      const previous = auth.installation?.owner;
+      if (previous) {
+        revokeSessions(auth, previous.userId);
+        const prior = state.users.find((user) => user.id === previous.userId);
+        if (prior) prior.role = 'user';
+        delete auth.factors[previous.userId];
+      }
+      auth.installation = {
+        id: 'test-installation', name: 'Toko Uji', origin: configuredOrigin()!.origin, setupEmail: email,
+        owner: { userId: id, email },
+      };
+      auth.factors[id] = { passkeys: [], totp: { secret: secret.base32, lastStep: -1 } };
+    }
   });
   return { id, email, totp: new TOTP({ secret }) };
 }

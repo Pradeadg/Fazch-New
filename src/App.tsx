@@ -16,6 +16,7 @@ import { TrackOrderPage } from './pages/TrackOrderPage';
 import { WishlistPage } from './pages/WishlistPage';
 import { AccountPage } from './pages/AccountPage';
 import { EmailLinkPage, SignInPage } from './pages/SignInPage';
+import { OwnerInvitationPage } from './pages/OwnerInvitationPage';
 import { BlogDetailPage, BlogListPage } from './pages/BlogPages';
 import { AboutPage, ContactPage, NotFoundPage, PrivacyPage } from './pages/InfoPages';
 
@@ -90,6 +91,9 @@ function PageView() {
   else if (clean === '/masuk') content = <SignInPage />;
   else if (clean === '/atur-ulang-sandi') content = <EmailLinkPage purpose="reset" />;
   else if (clean === '/verifikasi-email') content = <EmailLinkPage purpose="verify" />;
+  else if (clean === '/setup-pemilik') content = <OwnerInvitationPage key="setup" purpose="setup" />;
+  else if (clean === '/calon-pemilik') content = <OwnerInvitationPage key="transfer" purpose="transfer" />;
+  else if (clean === '/pemulihan-pemilik') content = <OwnerInvitationPage key="recovery" purpose="recovery" />;
   else if (clean === '/blog') content = <BlogListPage />;
   else if (clean.startsWith('/blog/')) {
     const slug = decodeURIComponent(clean.slice('/blog/'.length));

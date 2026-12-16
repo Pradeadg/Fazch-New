@@ -14,17 +14,14 @@ function factorsFor(userId: string): Factors {
 }
 
 function canEnroll(active: Active, now = Date.now()): boolean {
-  if (active.session.kind === 'admin') return now - active.session.provedAt < 5 * MINUTE;
-  const enrollmentKey = active.session.enrollmentKey;
-  const grant = enrollmentKey && db.getState().auth?.enrollment[enrollmentKey];
-  return Boolean(grant && grant.userId === active.user.id && grant.expiresAt > now);
+  return active.session.kind === 'admin' && now - active.session.provedAt < 5 * MINUTE;
 }
 
-function authenticator(secret: string, label: string): TOTP {
-  return new TOTP({ issuer: 'FAZCH', label, secret: Secret.fromBase32(secret) });
+export function authenticator(secret: string, label: string): TOTP {
+  return new TOTP({ issuer: db.getState().auth?.installation?.name || 'FAZCH', label, secret: Secret.fromBase32(secret) });
 }
 
-function verifyTotp(secret: string, code: unknown, lastStep: number, now: number): number | null {
+export function verifyTotp(secret: string, code: unknown, lastStep: number, now: number): number | null {
   if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
   const offset = authenticator(secret, '').validate({ token: code, timestamp: now, window: 1 });
   if (offset === null) return null;
@@ -32,7 +29,7 @@ function verifyTotp(secret: string, code: unknown, lastStep: number, now: number
   return step > lastStep ? step : null;
 }
 
-function finishFactor(auth: AuthState, active: Active, res: Response, now: number): string {
+function finishFactor(auth: AuthState, active: Active, res: Response, now: number, passwordAt: number): string {
   const recoveryKey = active.session.recoveryKey;
   const recovery = recoveryKey && auth.sessions[recoveryKey];
   const tab = adminTab(active.session.kind === 'admin' ? active.session.tab
@@ -41,13 +38,12 @@ function finishFactor(auth: AuthState, active: Active, res: Response, now: numbe
   issueSession(auth, res, {
     userId: active.user.id, kind: 'admin', tab,
     createdAt: active.session.kind === 'admin' ? active.session.createdAt : now,
-    activeAt: now, provedAt: now,
+    activeAt: now, provedAt: passwordAt,
   }, active.key);
   return `/admin?tab=${tab}`;
 }
 
 function finishEnrollment(auth: AuthState, active: Active, factors: Factors, now: number): void {
-  if (active.session.enrollmentKey) delete auth.enrollment[active.session.enrollmentKey];
   auth.factors[active.user.id] = factors;
   revokeSessions(auth, active.user.id);
   auth.audit.push({ userId: active.user.id, action: 'factor_enrolled', at: now });
@@ -55,7 +51,7 @@ function finishEnrollment(auth: AuthState, active: Active, factors: Factors, now
 
 function factorSession(req: Request, res: Response): Active | null {
   const active = activeSession(req);
-  if (active?.user.role === 'admin') return active;
+  if (active?.owner) return active;
   res.status(403).json({ message: 'Masuk kembali untuk memverifikasi akses admin.' });
   return null;
 }
@@ -72,7 +68,7 @@ function sameChallenge(req: Request, active: Active, challenge: DeviceSession['w
 export function installFactorRoutes(app: Express): void {
   app.get('/api/auth/factor', (req, res) => {
     const active = activeSession(req);
-    if (active?.user.role !== 'admin') return void res.json({ pending: false });
+    if (!active?.owner) return void res.json({ pending: false });
     const factors = factorsFor(active.user.id);
     res.json({ pending: active.session.kind === 'pending', passkey: factors.passkeys.length > 0, totp: Boolean(factors.totp), enrollment: canEnroll(active) });
   });
@@ -86,12 +82,13 @@ export function installFactorRoutes(app: Express): void {
     if ((enroll && !canEnroll(active)) || (!enroll && factors.passkeys.length === 0)) return reject(res);
     if (reauth && (typeof req.body?.password !== 'string' || req.body.password.length > 72
       || !verifyPassword(req.body.password, active.user.passwordHash))) return reject(res);
+    const passwordAt = reauth ? Date.now() : active.session.provedAt;
     const { hostname } = configuredOrigin()!;
     const credentials = factors.passkeys.map(({ id, transports }) => ({ id, transports }));
     try {
       const options = enroll
         ? await generateRegistrationOptions({
-            rpName: 'FAZCH', rpID: hostname, userName: active.user.email,
+            rpName: db.getState().auth?.installation?.name || 'FAZCH', rpID: hostname, userName: active.user.email,
             userID: Buffer.from(active.user.id), excludeCredentials: credentials,
             authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
           })
@@ -99,7 +96,8 @@ export function installFactorRoutes(app: Express): void {
       if (activeSession(req)?.key !== active.key || (enroll && !canEnroll(active))) return reject(res);
       authChange((auth) => {
         auth.sessions[active.key].webauthn = {
-          challenge: options.challenge, purpose: enroll ? 'enroll' : reauth ? 'reauth' : 'login', expiresAt: Date.now() + 5 * MINUTE,
+          challenge: options.challenge, purpose: enroll ? 'enroll' : reauth ? 'reauth' : 'login',
+          expiresAt: Date.now() + 5 * MINUTE, passwordAt,
         };
       });
       res.json(options);
@@ -141,7 +139,7 @@ export function installFactorRoutes(app: Express): void {
       const destination = authChange((auth) => {
         const stored = auth.factors[active.user.id].passkeys.find((item) => item.id === key.id)!;
         stored.counter = result.authenticationInfo.newCounter;
-        return finishFactor(auth, active, res, Date.now());
+        return finishFactor(auth, active, res, Date.now(), challenge.passwordAt);
       });
       sendIssuedCookie(res);
       res.json({ destination });
@@ -180,7 +178,7 @@ export function installFactorRoutes(app: Express): void {
     if (step === null) return reject(res);
     const destination = authChange((auth) => {
       auth.factors[active.user.id].totp!.lastStep = step;
-      return finishFactor(auth, active, res, now);
+      return finishFactor(auth, active, res, now, active.session.kind === 'admin' ? now : active.session.provedAt);
     });
     sendIssuedCookie(res);
     res.json({ destination });

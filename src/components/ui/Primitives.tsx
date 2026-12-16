@@ -20,7 +20,7 @@ export function useFocusTrap(
 
     const focusTimer = window.setTimeout(() => {
       const root = containerRef.current;
-      if (!root) return;
+      if (!root || root.contains(document.activeElement)) return;
       const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
         (el) => el.offsetParent !== null || el === document.activeElement
       );

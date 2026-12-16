@@ -7,7 +7,6 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test, { after, before, beforeEach, mock } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { TOTP, Secret } from 'otpauth';
 import { DAY, MINUTE } from './authState.js';
 import { useTempDataDir } from './testDataDir.js';
 
@@ -15,18 +14,20 @@ const dir = useTempDataDir();
 let now = Date.now();
 let base: string;
 let server: http.Server;
+async function startParent(port = 0) {
+  const app = await createApp({ attachFrontend: false });
+  app.get('/admin', (_req, response) => response.send('dashboard fixture'));
+  server = app.listen(port, '127.0.0.1');
+  await once(server, 'listening');
+}
 const { createApp } = await import('../../server.js');
 const { authChange, digestToken } = await import('./auth.js');
 const { db } = await import('./store.js');
 const { addTestAccount, authRequest, FIXTURE_PASSWORD, readCookie } = await import('./authTestFixture.js');
-const { grantLocalAdminEnrollment } = await import('./localAdminFixture.js');
 
 before(async () => {
   mock.method(Date, 'now', () => now);
-  const app = await createApp({ attachFrontend: false });
-  app.get('/admin', (_req, response) => response.send('dashboard fixture'));
-  server = app.listen(0, '127.0.0.1');
-  await new Promise<void>((resolve) => server.once('listening', resolve));
+  await startParent();
   base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   process.env.FAZCH_AUTH_ORIGIN = base;
 });
@@ -152,13 +153,15 @@ test('T23.4 a fresh Express process reloads the persisted device and observes lo
   const user = addTestAccount('user');
   const cookie = readCookie(await login(user.email, { remember: true }));
   async function inspectFromFreshProcess(expected: 'customer' | 'guest') {
+    const originalPort = Number(new URL(base).port);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', [
       "import { createApp } from './server.ts';",
       'Date.now = () => Number(process.env.FIXTURE_TIME);',
       'const app = await createApp({ attachFrontend: false });',
-      "const listener = app.listen(0, '127.0.0.1', () => console.log('READY:' + listener.address().port));",
+      "const listener = app.listen(Number(process.env.FIXTURE_PORT), '127.0.0.1', () => console.log('READY:' + listener.address().port));",
     ].join('\n')], {
-      env: { ...process.env, FIXTURE_TIME: String(now), DOTENV_CONFIG_PATH: path.join(dir, 'no-dotenv') },
+      env: { ...process.env, FIXTURE_TIME: String(now), FIXTURE_PORT: String(originalPort), DOTENV_CONFIG_PATH: path.join(dir, 'no-dotenv') },
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     const closed = once(child, 'exit');
@@ -178,6 +181,7 @@ test('T23.4 a fresh Express process reloads the persisted device and observes lo
     } finally {
       child.kill();
       await closed;
+      await startParent(originalPort);
     }
   }
   await inspectFromFreshProcess('customer');
@@ -216,47 +220,14 @@ test('T23.2/4/7–9 enforces the admin factor, exact expiry, bounded recovery an
   assert.equal((await restored.clone().json()).destination, '/admin?tab=orders');
   const restoredCookie = readCookie(restored);
   now += 5 * MINUTE;
-  const stale = await fetch(base + '/api/admin/users/' + admin.id + '/role', { method: 'PATCH', headers: { Origin: base, Cookie: restoredCookie, 'Content-Type': 'application/json' }, body: '{"role":"user"}' });
+  const stale = await authRequest(base, '/api/admin/owner-transfer', { email: 'next@fazch.test' }, restoredCookie);
   assert.equal((await stale.json()).code, 'REAUTH_REQUIRED');
   now = storedSession(restoredCookie).createdAt + 8 * 60 * MINUTE;
   authChange((auth) => { auth.sessions[sessionDigest(restoredCookie)].activeAt = now - 1; });
   assert.deepEqual(await (await get('/api/auth/admin-navigation', restoredCookie)).json(), { allowed: false });
-  authChange((_auth, state) => { state.users.find((user) => user.id === admin.id)!.role = 'user'; });
+  authChange((auth) => { auth.installation!.owner!.recovering = true; });
   assert.equal((await get('/admin?tab=orders', restoredCookie)).headers.get('location'), '/masuk');
   assert.equal((await get('/api/admin/overview', restoredCookie)).status, 403);
-});
-
-test('T23.6 approved recovery removes prior access and restores access through new enrollment and login', async () => {
-  const email = 'legacy-individual@fazch.test';
-  assert.throws(() => grantLocalAdminEnrollment({ email, action: 'recover', approvals: ['same', 'same'] }), /distinct/);
-  const approvals: [string, string] = ['fixture-owner-check', 'fixture-custodian-check'];
-  const map = grantLocalAdminEnrollment({ email, action: 'map', approvals });
-  const enrollment = (url: string) => new URLSearchParams(new URL(url).hash.slice(1)).get('daftar');
-  let pending = readCookie(await login(email, { password: map.password, enrollment: enrollment(map.enrollmentUrl) }));
-  const enterTotp = (code: string, enroll = false) => post('factor/totp/verify', { code, enroll }, pending);
-  const setup = async () => new TOTP({ secret: Secret.fromBase32((await (await post('factor/totp/options', {}, pending)).json()).secret) });
-  const first = await setup();
-  assert.equal((await enterTotp(first.generate({ timestamp: now }), true)).status, 200);
-  assert.equal((await get('/api/admin/overview', pending)).status, 403);
-  pending = readCookie(await login(email, { password: map.password, enrollment: enrollment(map.enrollmentUrl) }));
-  assert.equal((await post('factor/totp/options', {}, pending)).status, 400);
-  assert.equal((await enterTotp(first.generate({ timestamp: now }))).status, 400);
-  now += 30_000;
-  const original = readCookie(await enterTotp(first.generate({ timestamp: now })));
-  const recovery = grantLocalAdminEnrollment({ email, action: 'recover', approvals });
-  assert.equal((await get('/api/admin/overview', original)).status, 403);
-  assert.equal((await login(email, { password: map.password })).status, 401);
-  const noGrant = readCookie(await login(email, { password: recovery.password }));
-  assert.equal((await post('factor/totp/options', {}, noGrant)).status, 400);
-  pending = readCookie(await login(email, { password: recovery.password, enrollment: enrollment(recovery.enrollmentUrl) }));
-  const replacement = await setup();
-  assert.equal((await enterTotp(replacement.generate({ timestamp: now }), true)).status, 200);
-  now += 30_000;
-  pending = readCookie(await login(email, { password: recovery.password }));
-  const recovered = await enterTotp(replacement.generate({ timestamp: now }));
-  assert.equal((await get('/api/admin/overview', readCookie(recovered))).status, 200);
-  assert.ok(db.getState().auth?.audit.some((entry) => entry.action === 'admin_recovery_approved' && entry.approvals?.length === 2));
-  assert.match(fs.readFileSync(path.join(dir, 'auth-mail.jsonl'), 'utf8'), /Pemulihan akses admin FAZCH/);
 });
 
 test('Vercel adapter serves public API and denies admin pages and writes without transactional auth storage', async () => {

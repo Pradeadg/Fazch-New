@@ -143,7 +143,7 @@ interface StoreContextValue {
 
   sessionReady: boolean;
   userProfile: UserProfile | null;
-  loginUser: (input: { email: string; password: string; remember: boolean; destination?: string; enrollment?: string }) => Promise<{ ok: boolean; error?: string; status?: string; destination?: string }>;
+  loginUser: (input: { email: string; password: string; remember: boolean; destination?: string }) => Promise<{ ok: boolean; error?: string; status?: string; destination?: string }>;
   registerUser: (input: { fullName: string; email: string; phone: string; password: string }) => Promise<{ ok: boolean; error?: string; fields?: Record<string, string> }>;
   logoutUser: () => void;
   setUserProfile: (profile: UserProfile | null) => void;
@@ -643,7 +643,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [resetCart, resetCheckoutDraft, resetRecent, resetWishlist, showToast]);
 
   const loginUser = useCallback(
-    async (input: { email: string; password: string; remember: boolean; destination?: string; enrollment?: string }) => {
+    async (input: { email: string; password: string; remember: boolean; destination?: string }) => {
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',

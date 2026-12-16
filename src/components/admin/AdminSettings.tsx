@@ -5,6 +5,7 @@ import { formatDateIndo } from '../../utils/format';
 import type { AdminUserSummary, FaqItem, SiteSettings } from '../../types/fazch';
 import { IMAGE_PRESETS } from './adminTypes';
 import { AdminMediaUploader } from './AdminMediaUploader';
+import { AdminOwnerTransfer } from './AdminOwnerTransfer';
 import { Button, ConfirmDialog } from '../ui/Primitives';
 
 interface AdminSettingsProps {
@@ -17,7 +18,6 @@ interface AdminSettingsProps {
     existingId?: string
   ) => Promise<boolean>;
   onDeleteFaq: (id: string) => Promise<void>;
-  onUpdateUserRole: (userId: string, role: 'user' | 'admin') => Promise<void>;
 }
 
 export function AdminSettings({
@@ -27,9 +27,10 @@ export function AdminSettings({
   onSaveSettings,
   onSaveFaq,
   onDeleteFaq,
-  onUpdateUserRole,
 }: AdminSettingsProps) {
-  const [subTab, setSubTab] = useState<'store' | 'editorial' | 'faq' | 'users'>('store');
+  const [subTab, setSubTab] = useState<'store' | 'editorial' | 'faq' | 'users'>(() =>
+    window.location.hash === '#akses-pemilik' ? 'users' : 'store'
+  );
   const [deleteFaqTarget, setDeleteFaqTarget] = useState<FaqItem | null>(null);
   const [deletingFaq, setDeletingFaq] = useState(false);
 
@@ -184,7 +185,7 @@ export function AdminSettings({
       <div>
         <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pengaturan Toko</h1>
         <p className="text-xs sm:text-sm text-[#707070]">
-          Atur promo gratis ongkir, kebijakan tukar ukuran, pengiriman, pengumuman, tanya jawab, dan tim admin.
+          Atur promo ongkir, kebijakan tukar ukuran, pengumuman, tanya jawab, dan akses pemilik.
         </p>
       </div>
 
@@ -194,7 +195,7 @@ export function AdminSettings({
           { id: 'store' as const, label: 'Toko & Ongkir' },
           { id: 'editorial' as const, label: 'Pengumuman & Bahan' },
           { id: 'faq' as const, label: `Tanya Jawab (${faqs.length})` },
-          { id: 'users' as const, label: `Tim Admin (${users.length})` },
+          { id: 'users' as const, label: 'Akses pemilik' },
         ].map((t) => (
           <button
             key={t.id}
@@ -744,14 +745,12 @@ export function AdminSettings({
             <Shield className="h-4 w-4 text-[#1F1F1F]" aria-hidden="true" />
             <div>
               <h2 className="font-display text-base font-semibold text-[#1F1F1F]">
-                Kelola Tim &amp; Peran Akun
+                Akses Pemilik Toko
               </h2>
-              <p className="text-xs text-[#707070]">
-                Akun yang mendaftar di toko tampil di sini dan dapat diberi atau dicabut akses pengelola toko.
-              </p>
             </div>
           </div>
 
+          <AdminOwnerTransfer />
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-[#F5F5F5] border-b border-[#E1E1E1]">
@@ -760,15 +759,12 @@ export function AdminSettings({
                   <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Email &amp; WA</th>
                   <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Terdaftar</th>
                   <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Peran</th>
-                  <th className="py-3 px-4 text-xs font-semibold text-[#403F3F] text-right">
-                    Ubah Akses
-                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E1E1]">
                 {users.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-10 text-center text-sm text-[#707070]">
+                    <td colSpan={4} className="py-10 text-center text-sm text-[#707070]">
                       Belum ada akun terdaftar (pembeli tanpa akun tetap tercatat di menu Pelanggan).
                     </td>
                   </tr>
@@ -791,19 +787,8 @@ export function AdminSettings({
                               : 'bg-[#F5F5F5] text-[#4B4B4B] border-[#E1E1E1]'
                           }`}
                         >
-                          {u.role === 'admin' ? 'Admin' : 'Pelanggan'}
+                          {u.role === 'admin' ? 'Pemilik Toko' : 'Pelanggan'}
                         </span>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            void onUpdateUserRole(u.id, u.role === 'admin' ? 'user' : 'admin')
-                          }
-                        >
-                          {u.role === 'admin' ? 'Jadikan Pelanggan' : 'Jadikan Admin'}
-                        </Button>
                       </td>
                     </tr>
                   ))

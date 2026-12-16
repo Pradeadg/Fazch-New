@@ -25,6 +25,7 @@ import {
 import { shippingProvider } from './src/server/shipping.js';
 import {
   AVATARS_DIR,
+  LOCAL_DATA_DIR,
   db,
   nextOrderNumber,
   stockPhaseOf,
@@ -41,10 +42,11 @@ import {
 import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, Review, ValidatedCartItem } from './src/types/fazch.js';
 
 import {
-  activeSession, authBoundary, authChange, configuredOrigin, dashboardGuard, installAuthRoutes, noStore,
+  authBoundary, configuredOrigin, dashboardGuard, installAuthRoutes, noStore,
   optionalAuth, requireAdmin, requireAuth, revokePassword, type AuthRequest as AuthedRequest,
 } from './src/server/auth.js';
-import { MINUTE, revokeSessions } from './src/server/authState.js';
+import { MINUTE } from './src/server/authState.js';
+import { installOwnerRoutes } from './src/server/owner.js';
 
 function getClientIp(req: Request): string {
   const fwd = req.headers['x-forwarded-for'];
@@ -163,7 +165,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   const app = express();
   app.use(authBoundary);
   app.get(/^\/admin(?:\/.*)?$/i, dashboardGuard);
-  app.get(['/masuk', '/atur-ulang-sandi', '/verifikasi-email'], (_req, res, next) => {
+  app.get(['/masuk', '/atur-ulang-sandi', '/verifikasi-email', '/setup-pemilik', '/calon-pemilik', '/pemulihan-pemilik'], (_req, res, next) => {
     noStore(res);
     next();
   });
@@ -226,7 +228,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
         .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()),
       faqs: state.faqs.filter((f) => f.isActive).sort((a, b) => a.sortOrder - b.sortOrder),
       sizeCharts: state.sizeCharts,
-      settings: state.settings,
+      settings: { ...state.settings, storeName: state.auth?.installation?.name },
     });
   });
 
@@ -879,6 +881,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   });
 
   installAuthRoutes(app);
+  installOwnerRoutes(app);
 
   app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
     const user = db.getState().users.find((u) => u.id === req.session!.sub);
@@ -1155,7 +1158,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       lookbooks: state.lookbooks.slice().sort((a, b) => a.sortOrder - b.sortOrder),
       posts: state.posts,
       faqs: state.faqs.slice().sort((a, b) => a.sortOrder - b.sortOrder),
-      settings: state.settings,
+      settings: { ...state.settings, storeName: state.auth?.installation?.name },
       funnel: db.computeFunnelMetrics(period),
       customers: db.getCustomerSummaries(),
       users: db.getAdminUsers(),
@@ -1170,53 +1173,8 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ users: db.getAdminUsers() });
   });
 
-  app.patch('/api/admin/users/:id/role', requireAdmin, (req: AuthedRequest, res) => {
-    const active = activeSession(req);
-    if (!active || Date.now() - active.session.provedAt >= 5 * MINUTE) {
-      res.status(403).json({ code: 'REAUTH_REQUIRED', message: 'Verifikasi ulang akses admin sebelum mengubah peran.' });
-      return;
-    }
-    const schema = z.object({
-      role: z.enum(['user', 'admin']),
-    });
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json(formatZodError(parsed.error));
-      return;
-    }
-    const users = db.getState().users;
-    const target = users.find((u) => u.id === req.params.id);
-    if (!target) {
-      res.status(404).json({ code: 'NOT_FOUND', message: 'Pengguna tidak ditemukan.' });
-      return;
-    }
-    if (req.session?.sub === target.id && parsed.data.role !== 'admin') {
-      res.status(409).json({
-        code: 'CANNOT_SELF_DEMOTE',
-        message: 'Kamu tidak dapat menurunkan peran admin milik akun kamu sendiri.',
-      });
-      return;
-    }
-    if (parsed.data.role === 'user' && target.role === 'admin') {
-      const otherAdmins = users.filter((u) => u.id !== target.id && u.role === 'admin').length;
-      if (otherAdmins === 0) {
-        res.status(409).json({
-          code: 'LAST_ADMIN',
-          message: 'Minimal satu akun admin harus tetap aktif.',
-        });
-        return;
-      }
-    }
-    if (target.role !== parsed.data.role) authChange((auth) => {
-      target.role = parsed.data.role;
-      revokeSessions(auth, target.id);
-      delete auth.factors[target.id];
-      for (const [key, grant] of Object.entries(auth.enrollment)) {
-        if (grant.userId === target.id) delete auth.enrollment[key];
-      }
-      auth.audit.push({ userId: target.id, action: 'role_changed', at: Date.now() });
-    });
-    res.json({ user: toPublicProfile(target) });
+  app.patch('/api/admin/users/:id/role', requireAdmin, (_req, res) => {
+    res.status(410).json({ message: 'Gunakan Serah terima kepemilikan di Pengaturan.' });
   });
 
   // Validated Media Upload (R18.4 — MIME, magic bytes & max 5MB image / 15MB video -> generated filename)
@@ -2237,7 +2195,26 @@ if (!process.env.VERCEL && entryFile === currentFile) {
   const host = origin ? '127.0.0.1' : '0.0.0.0';
   createApp({ attachFrontend: true })
     .then((app) => {
-      app.listen(PORT, host, () => {
+      const listener = app.listen(PORT, host, () => {
+        if (origin && process.env.FAZCH_DATA_DIR) {
+          try {
+            if (Number(origin.port || (origin.protocol === 'https:' ? 443 : 80)) !== PORT
+              || fs.realpathSync(LOCAL_DATA_DIR) === fs.realpathSync(path.resolve('data'))) {
+              throw new Error('Use an isolated data directory and match PORT to the configured auth origin.');
+            }
+            const binding = path.join(LOCAL_DATA_DIR, '.auth-origin');
+            try {
+              fs.writeFileSync(binding, origin.origin, { flag: 'wx', mode: 0o600, flush: true });
+            } catch (err) {
+              if ((err as NodeJS.ErrnoException).code !== 'EEXIST' || fs.readFileSync(binding, 'utf8') !== origin.origin) throw err;
+            }
+          } catch {
+            console.error('Local auth data directory is unavailable or bound to a different origin.');
+            listener.close();
+            process.exitCode = 1;
+            return;
+          }
+        }
         console.log('FAZCH storefront listening on ' + (origin?.origin ?? 'http://' + host + ':' + PORT));
       });
     })

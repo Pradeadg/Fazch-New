@@ -9,6 +9,7 @@ import test, { after, before } from 'node:test';
 import express from 'express';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { build } from 'vite';
+import { Secret, TOTP } from 'otpauth';
 import { useTempDataDir } from '../src/server/testDataDir';
 
 const buildDir = fs.mkdtempSync(join(tmpdir(), 'fazch-auth-browser-'));
@@ -25,6 +26,9 @@ before(async () => {
   }
   process.env.DOTENV_CONFIG_PATH = join(buildDir, 'no-dotenv');
   dataDir = useTempDataDir();
+  const keyFile = join(dataDir, 'test-operator.key');
+  fs.writeFileSync(keyFile, 'A'.repeat(43));
+  process.env.FAZCH_OPERATOR_KEY_FILE = keyFile;
   const { createApp } = await import('../server');
   auth = await import('../src/server/auth');
   fixture = await import('../src/server/authTestFixture');
@@ -192,11 +196,19 @@ test('T23.1 guest checkout completes a mock payment without entering Masuk', asy
   }
 });
 
-test('T23.2/6–9 real WebAuthn enrollment and login support desktop and mobile Dashboard journeys', async () => {
-  const { grantLocalAdminEnrollment } = await import('../src/server/localAdminFixture');
-  const admin = grantLocalAdminEnrollment({ email: 'browser-admin@fazch.test', action: 'map', approvals: ['browser-owner', 'browser-custodian'] });
+test('T23.2/7–9/11–13 WebAuthn setup, navigation, transfer and recovery work in the browser', async () => {
+  const admin = { email: 'browser-admin@fazch.test', password: fixture.FIXTURE_PASSWORD };
+  const operator = (endpoint: string, body: object) => fetch(base + '/api/operator/' + endpoint, {
+    method: 'POST', headers: { Origin: base, 'Content-Type': 'application/json', Authorization: 'Bearer ' + 'A'.repeat(43) },
+    body: JSON.stringify(body),
+  });
+  assert.equal((await operator('setup', { email: admin.email, name: 'Toko Browser' })).status, 202);
+  const first = await latestMail(admin.email, 'Aktivasi Pemilik Toko');
+  assert.equal((await operator('setup/reissue', {})).status, 202);
+  const invitation = await latestMail(admin.email, 'Aktivasi Pemilik Toko');
   const desktop = await browser.newPage({ reducedMotion: 'reduce' });
   let mobile: Page | undefined;
+  let candidate: Page | undefined;
   try {
     const cdp = await desktop.context().newCDPSession(desktop);
     await cdp.send('WebAuthn.enable');
@@ -204,13 +216,30 @@ test('T23.2/6–9 real WebAuthn enrollment and login support desktop and mobile 
       protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
       isUserVerified: true, automaticPresenceSimulation: true,
     } });
-    await desktop.goto(admin.enrollmentUrl);
-    await signIn(desktop, admin.email, admin.password);
+    await desktop.goto(first);
+    await desktop.getByRole('alert').filter({ hasText: 'Minta undangan baru' }).waitFor();
+    await desktop.goto(invitation);
+    await desktop.getByLabel('Buat kata sandi').fill(admin.password);
+    await desktop.getByRole('button', { name: 'Lanjutkan ke faktor' }).click();
     await desktop.getByRole('button', { name: 'Daftarkan passkey' }).click();
+    await desktop.getByText('Akun Pemilik Toko aktif.', { exact: false }).waitFor();
+    await desktop.getByRole('link', { name: 'Kembali ke Masuk' }).click();
+    await signIn(desktop, admin.email, admin.password);
+    await desktop.getByRole('button', { name: 'Gunakan passkey' }).click();
+    await desktop.waitForURL(base + '/admin?tab=overview');
+    await desktop.goto(base + '/masuk?mode=faktor');
+    await desktop.getByRole('button', { name: 'Daftarkan aplikasi autentikator' }).click();
+    const key = await desktop.getByText('Tambahkan akun di aplikasi autentikator', { exact: false }).locator('strong').textContent();
+    assert.ok(key);
+    const backup = new TOTP({ secret: Secret.fromBase32(key) });
+    await desktop.getByLabel('Kode autentikator').fill(backup.generate({ timestamp: Date.now() - 30_000 }));
+    await desktop.getByRole('button', { name: 'Verifikasi kode' }).click();
     await desktop.getByRole('heading', { name: 'Faktor berhasil didaftarkan' }).waitFor();
     await desktop.getByRole('button', { name: 'Kembali ke Masuk' }).click();
     await signIn(desktop, admin.email, admin.password);
-    await desktop.getByRole('button', { name: 'Gunakan passkey' }).click();
+    await desktop.getByRole('button', { name: 'Gunakan aplikasi autentikator' }).click();
+    await desktop.getByLabel('Kode autentikator').fill(backup.generate());
+    await desktop.getByRole('button', { name: 'Verifikasi kode' }).click();
     await desktop.waitForURL(base + '/admin?tab=overview');
     await desktop.goto(base + '/admin?tab=orders');
     await desktop.getByRole('link', { name: 'Lihat toko' }).click();
@@ -234,7 +263,7 @@ test('T23.2/6–9 real WebAuthn enrollment and login support desktop and mobile 
 
     await desktop.goto(base + '/');
     await goBack.waitFor();
-    const session = (await desktop.context().cookies()).find((cookie) => cookie.name === 'fazch_session')!;
+    const session = (await desktop.context().cookies()).find((cookie) => cookie.name.startsWith('fazch_session_'))!;
     auth.authChange((state) => { state.sessions[auth.digestToken(session.value)].activeAt = Date.now() - 15 * 60_000; });
     await goBack.click();
     await desktop.getByText('Sesi admin berakhir. Masuk lagi untuk melanjutkan.').waitFor();
@@ -242,14 +271,60 @@ test('T23.2/6–9 real WebAuthn enrollment and login support desktop and mobile 
     await desktop.getByRole('button', { name: 'Gunakan passkey' }).click();
     await desktop.waitForURL(base + '/admin?tab=orders');
 
-    await desktop.getByRole('link', { name: 'Lihat toko' }).click();
-    await goBack.waitFor();
-    auth.authChange((_auth, state) => { state.users.find((user) => user.email === admin.email)!.role = 'user'; });
-    await goBack.waitFor({ state: 'hidden' });
-    const forbidden = await desktop.request.get(base + '/api/admin/overview');
+    await desktop.goto(base + '/admin?tab=settings#akses-pemilik');
+    const nextEmail = 'next-browser-owner@fazch.test';
+    await desktop.getByRole('textbox', { name: 'Email calon pemilik' }).fill(nextEmail);
+    await desktop.getByRole('button', { name: 'Kirim undangan' }).click();
+    await desktop.getByText('Menunggu calon pemilik', { exact: false }).waitFor();
+
+    candidate = await browser.newPage({ reducedMotion: 'reduce' });
+    const nextCdp = await candidate.context().newCDPSession(candidate);
+    await nextCdp.send('WebAuthn.enable');
+    await nextCdp.send('WebAuthn.addVirtualAuthenticator', { options: {
+      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true,
+    } });
+    await candidate.goto(await latestMail(nextEmail, 'Undangan serah terima Pemilik Toko'));
+    await candidate.getByLabel('Buat kata sandi').fill(admin.password);
+    await candidate.getByRole('button', { name: 'Lanjutkan ke faktor' }).click();
+    await candidate.getByRole('button', { name: 'Daftarkan passkey' }).click();
+    await candidate.getByText('Pemilik saat ini perlu mengonfirmasi serah terima.', { exact: false }).waitFor();
+    assert.equal((await candidate.request.get(base + '/api/admin/overview')).status(), 403);
+
+    await mobile.context().addCookies(await desktop.context().cookies());
+    await mobile.goto(base + '/');
+    await menu.tap();
+    await mobileBack.waitFor();
+    await desktop.getByRole('button', { name: 'Perbarui status' }).click();
+    await desktop.getByRole('button', { name: 'Konfirmasi serah terima' }).click();
+    await desktop.getByRole('button', { name: 'Alihkan kepemilikan', exact: true }).click();
+    await desktop.waitForURL(base + '/masuk');
+    await mobileBack.waitFor({ state: 'hidden' });
+    const forbidden = await mobile.request.get(base + '/api/admin/overview');
     assert.equal(forbidden.status(), 403);
+    await candidate.getByRole('link', { name: 'Kembali ke Masuk' }).click();
+    await signIn(candidate, nextEmail, admin.password);
+    await candidate.getByRole('button', { name: 'Gunakan passkey' }).click();
+    await candidate.waitForURL(base + '/admin?tab=overview');
+    await candidate.getByRole('link', { name: 'Lihat toko' }).click();
+    await candidate.getByRole('link', { name: 'Kembali ke Dashboard', exact: true }).click();
+    await candidate.waitForURL(base + '/admin?tab=overview');
+
+    const recovery = await operator('recovery', { evidence: 'ID-BROWSER', approvals: ['BROWSER-OP', 'BROWSER-CUSTODIAN'] });
+    assert.equal(recovery.status, 202);
+    assert.equal((await candidate.request.get(base + '/api/admin/overview')).status(), 403);
+    await candidate.goto(await latestMail(nextEmail, 'Pemulihan faktor Pemilik Toko'));
+    await candidate.getByLabel('Kata sandi akun yang sudah terdaftar').fill(admin.password);
+    await candidate.getByRole('button', { name: 'Lanjutkan ke faktor' }).click();
+    await candidate.getByRole('button', { name: 'Daftarkan passkey' }).click();
+    await candidate.getByText('Faktor pengganti sudah terdaftar.', { exact: false }).waitFor();
+    await candidate.getByRole('link', { name: 'Kembali ke Masuk' }).click();
+    await signIn(candidate, nextEmail, admin.password);
+    await candidate.getByRole('button', { name: 'Gunakan passkey' }).click();
+    await candidate.waitForURL(base + '/admin?tab=overview');
   } finally {
     await desktop.close();
     await mobile?.close();
+    await candidate?.close();
   }
 });

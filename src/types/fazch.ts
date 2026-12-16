@@ -173,6 +173,7 @@ export interface FaqItem {
 }
 
 export interface SiteSettings {
+  storeName?: string;
   freeShippingThreshold: number;
   freeShippingEnabled: boolean;
   announcementText?: string;

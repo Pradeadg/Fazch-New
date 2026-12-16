@@ -199,7 +199,7 @@ export function AdminShell({
       { id: 'banners', title: 'Hero & Banner', subtitle: 'Ubah foto, video, dan teks halaman depan toko' },
       { id: 'lookbooks', title: 'Inspirasi Gaya', subtitle: 'Kelola galeri gaya berpakaian dan produk terkait' },
       { id: 'blog', title: 'Artikel Blog', subtitle: 'Tulis artikel panduan bahan, jadwal terbit, dan info pencarian' },
-      { id: 'settings', title: 'Pengaturan Toko', subtitle: 'Ongkir gratis, tukar ukuran, pengumuman, FAQ, dan tim admin' },
+      { id: 'settings', title: 'Pengaturan Toko', subtitle: 'Ongkir gratis, tukar ukuran, pengumuman, FAQ, dan akses pemilik' },
     ];
 
     for (const p of pages) {
@@ -616,7 +616,7 @@ export function AdminShell({
                     }}
                     className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] cursor-pointer"
                   >
-                    Pengaturan &amp; Tim Admin
+                    Pengaturan Toko
                   </button>
                   <button type="button" onClick={onManageFactors} className="w-full min-h-11 rounded-lg px-3 text-left text-xs font-medium hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
                     Kelola faktor admin

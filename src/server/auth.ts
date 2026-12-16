@@ -12,8 +12,8 @@ import { DAY, emptyAuthState, expiresAt, MINUTE, RECOVERY_WINDOW, revokeSessions
 import { installFactorRoutes } from './authFactors.js';
 
 const COOKIE = 'fazch_session';
-const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-const emailSchema = z.string().trim().max(254).email().toLowerCase();
+export const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const emailSchema = z.string().trim().max(254).email().toLowerCase();
 const INVALID_LINK = 'Tautan ini tidak valid atau sudah kedaluwarsa.';
 const DUMMY_PASSWORD = hashPassword(crypto.randomUUID());
 export const newToken = () => crypto.randomBytes(32).toString('base64url');
@@ -23,8 +23,13 @@ export interface AuthRequest extends Request {
   session?: { sub: string; role: 'user' | 'admin' };
 }
 
+function cookieName(): string {
+  const origin = configuredOrigin();
+  return origin ? `${COOKIE}_${digestToken(origin.origin).slice(0, 16)}` : COOKIE;
+}
+
 function sessionKey(req: Request): string | undefined {
-  const parsed = tokenSchema.safeParse(parseCookie(req.headers.cookie || '')[COOKIE]);
+  const parsed = tokenSchema.safeParse(parseCookie(req.headers.cookie || '')[cookieName()]);
   return parsed.success ? digestToken(parsed.data) : undefined;
 }
 
@@ -41,13 +46,16 @@ export function configuredOrigin(): URL | null {
 }
 
 export function authAvailable(): boolean {
-  return !process.env.VERCEL && !db.isUsingSupabase() && Boolean(configuredOrigin() && process.env.FAZCH_DATA_DIR)
-    && LOCAL_DATA_DIR !== path.resolve('data');
+  const origin = configuredOrigin();
+  if (process.env.VERCEL || db.isUsingSupabase() || !origin || !process.env.FAZCH_DATA_DIR
+    || LOCAL_DATA_DIR === path.resolve('data')) return false;
+  const installation = db.getState().auth?.installation;
+  return !installation || installation.origin === origin.origin;
 }
 
 function cookies(res: Response, token: string, session?: DeviceSession): void {
   res.append('Set-Cookie', stringifySetCookie({
-    name: COOKIE,
+    name: cookieName(),
     value: token,
     httpOnly: true,
     secure: configuredOrigin()?.protocol === 'https:',
@@ -65,16 +73,25 @@ export function authChange<T>(fn: (auth: AuthState, state: DatabaseState) => T):
   return db.commitLocalAuth((state) => fn(state.auth ??= emptyAuthState(), state));
 }
 
+export function isOwner(state: DatabaseState, user: DatabaseState['users'][number]): boolean {
+  const assignment = state.auth?.installation?.owner;
+  return assignment?.userId === user.id && assignment.email === user.email.toLowerCase()
+    && user.emailVerifiedAt !== undefined;
+}
+
 export function activeSession(req: Request, at = Date.now()) {
-  if (!authAvailable()) return null;
+  if (!authAvailable() || req.headers.host !== configuredOrigin()?.host) return null;
   const key = sessionKey(req);
   const state = db.getState();
   const session = key && state.auth?.sessions[key];
   if (!key || !session || expiresAt(session) <= at) return null;
   const user = state.users.find((entry) => entry.id === session.userId);
-  const role = session.kind === 'admin' || session.kind === 'pending' ? 'admin' : 'user';
-  if (!user || user.role !== role || user.emailVerifiedAt === undefined) return null;
-  return { key, session, user };
+  if (!user || user.emailVerifiedAt === undefined) return null;
+  const owner = isOwner(state, user);
+  const admin = session.kind === 'admin' || session.kind === 'pending';
+  if (admin !== owner || (owner && state.auth?.installation?.owner?.recovering)
+    || (!owner && user.role !== 'user')) return null;
+  return { key, session, user, owner };
 }
 
 function rememberActivity(key: string, session: DeviceSession): void {
@@ -85,8 +102,8 @@ function rememberActivity(key: string, session: DeviceSession): void {
 export function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction): void {
   const active = activeSession(req);
   if (active && active.session.kind !== 'pending') {
-    req.session = { sub: active.user.id, role: active.user.role };
-    if (active.user.role === 'user') rememberActivity(active.key, active.session);
+    req.session = { sub: active.user.id, role: active.owner ? 'admin' : 'user' };
+    if (!active.owner) rememberActivity(active.key, active.session);
   }
   next();
 }
@@ -110,8 +127,12 @@ export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction
 }
 
 export function authBoundary(req: Request, res: Response, next: NextFunction): void {
-  const protectedPath = /^\/api\/(auth|admin)(\/|$)/i.test(req.path);
+  const protectedPath = /^\/api\/(auth|admin|operator)(\/|$)/i.test(req.path);
   if (protectedPath) noStore(res);
+  if (protectedPath && authAvailable() && req.headers.host !== configuredOrigin()?.host) {
+    res.status(403).json({ message: 'Alamat pemasangan tidak sesuai.' });
+    return;
+  }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && (protectedPath || sessionKey(req))) {
     if (!authAvailable()) {
       if (!protectedPath) return next();
@@ -155,7 +176,7 @@ export function revokePassword(userId: string, password: string): void {
   });
 }
 
-function mailSink(entry: { email: string; subject: string; url?: string; message: string }): void {
+export function mailSink(entry: { email: string; subject: string; url?: string; message: string }): void {
   fs.mkdirSync(LOCAL_DATA_DIR, { recursive: true, mode: 0o700 });
   fs.appendFileSync(path.join(LOCAL_DATA_DIR, 'auth-mail.jsonl'), `${JSON.stringify(entry)}\n`, { mode: 0o600 });
 }
@@ -192,10 +213,6 @@ function queueLink(email: string, purpose: MailPurpose): void {
   });
 }
 
-export function sendRecoveryNotice(email: string): void {
-  mailSink({ email, subject: 'Pemulihan akses admin FAZCH', message: 'Sesi dan faktor admin lama telah dicabut.' });
-}
-
 function getLink(raw: unknown, purpose: MailPurpose) {
   const result = tokenSchema.safeParse(raw);
   if (!authAvailable() || !result.success) return null;
@@ -217,7 +234,8 @@ function expiredAdmin(req: Request) {
   const session = state.auth?.sessions[key];
   const now = Date.now();
   if (session?.kind !== 'admin' || expiresAt(session) > now || expiresAt(session) + RECOVERY_WINDOW <= now) return null;
-  return state.users.some((user) => user.id === session.userId && user.role === 'admin') ? { key, session } : null;
+  return state.users.some((user) => user.id === session.userId && isOwner(state, user))
+    && !state.auth?.installation?.owner?.recovering ? { key, session } : null;
 }
 
 export function dashboardGuard(req: Request, res: Response, next: NextFunction): void {
@@ -244,7 +262,7 @@ export function dashboardGuard(req: Request, res: Response, next: NextFunction):
     const tab = adminTab(req.query.tab);
     authChange((auth) => { auth.sessions[expired.key].tab = tab; });
   }
-  if (active && active.user.role === 'user') {
+  if (active && !active.owner) {
     res.status(403).send('<!doctype html><html lang="id"><meta charset="utf-8"><title>Akses ditolak</title><p>Akses khusus admin FAZCH.</p><a href="/akun">Akun Saya</a>');
     return;
   }
@@ -275,7 +293,6 @@ export function installAuthRoutes(app: Express): void {
       password: z.string().min(1).max(72),
       remember: z.boolean().optional(),
       destination: z.string().max(1600).optional(),
-      enrollment: tokenSchema.optional(),
       localWishlist: z.array(z.string().max(160)).max(500).optional(),
       localCart: z.array(z.object({ variantId: z.string().max(160), qty: z.number().int().min(1).max(20) })).max(500).optional(),
     }).safeParse(req.body);
@@ -283,7 +300,8 @@ export function installAuthRoutes(app: Express): void {
     const input = parsed.data;
     const state = db.getState();
     const user = state.users.find((entry) => entry.email.toLowerCase() === input.email);
-    if (!verifyPassword(input.password, user?.passwordHash ?? DUMMY_PASSWORD) || !user) {
+    if (!verifyPassword(input.password, user?.passwordHash || DUMMY_PASSWORD) || !user
+      || (user.role !== 'user' && !isOwner(state, user))) {
       return void res.status(401).json({ message: 'Email atau kata sandi salah. Coba lagi.' });
     }
     if (user.emailVerifiedAt === undefined) {
@@ -293,18 +311,16 @@ export function installAuthRoutes(app: Express): void {
     const now = Date.now();
     const oldKey = sessionKey(req);
     const old = expiredAdmin(req);
-    const isAdmin = user.role === 'admin';
+    const isAdmin = isOwner(state, user);
+    if (isAdmin && state.auth?.installation?.owner?.recovering) {
+      return void res.status(403).json({ message: 'Pemulihan faktor sedang berlangsung. Gunakan tautan pemulihan yang dikirim ke email pemilik.' });
+    }
     const session: DeviceSession = {
       userId: user.id, kind: isAdmin ? 'pending' : input.remember ? 'persistent' : 'customer',
       createdAt: now, activeAt: now, provedAt: now,
     };
     authChange((auth) => {
       if (isAdmin && old?.session.userId === user.id) session.recoveryKey = old.key;
-      if (isAdmin && input.enrollment) {
-        const key = digestToken(input.enrollment);
-        const grant = auth.enrollment[key];
-        if (grant?.userId === user.id && grant.expiresAt > now) session.enrollmentKey = key;
-      }
       if (!isAdmin) {
         if (input.localWishlist) user.wishlistProductIds = mergeLocalAndServerWishlist(input.localWishlist, user.wishlistProductIds);
         if (input.localCart) user.cartItems = mergeLocalAndServerCart(input.localCart, user.cartItems);
@@ -318,7 +334,7 @@ export function installAuthRoutes(app: Express): void {
 
   app.get('/api/auth/session', (req, res) => {
     const active = activeSession(req);
-    if (active?.user.role === 'user') {
+    if (active && !active.owner) {
       const { user } = active;
       return void res.json({ status: 'customer', profile: toPublicProfile(user), cartItems: user.cartItems, wishlistProductIds: user.wishlistProductIds });
     }

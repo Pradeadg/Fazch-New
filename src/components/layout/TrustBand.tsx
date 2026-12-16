@@ -1,13 +1,13 @@
 import React from 'react';
 import { Clock, ShieldCheck, Truck } from 'lucide-react';
 
-export function FazchLogo({ className = '' }: { className?: string }) {
+export function FazchLogo({ className = '', name = 'FAZCH' }: { className?: string; name?: string }) {
   return (
     <span
       className={`inline-flex items-center font-display font-semibold tracking-[0.26em] text-[#1F1F1F] select-none ${className}`}
-      aria-label="FAZCH"
+      aria-label={name}
     >
-      FAZCH
+      {name}
     </span>
   );
 }
