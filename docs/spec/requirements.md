@@ -427,3 +427,9 @@ Menindaklanjuti audit UI/UX Fazch-New (Item 41) dengan tetap mempertahankan pale
    - **Pengaturan Toko** SHALL berisi empat subbagian existing: **Toko & Ongkir**, **Pengumuman & Bahan**, **Tanya Jawab**, dan **Akses Pemilik**.
    - **Hero & Banner** SHALL memindahkan navigasi antarsubhalaman slot (**Hero Utama**, **Banner Promo**, **Kartu Kategori**) ke sub-navbar kontekstual shell (dan drawer mobile), terpisah dari pilihan posisi tayang di dalam form editor; sedangkan filter, status, pilihan **Daftar/Kartu/Cari**, langkah editor, dan tombol aksi di seluruh Admin tetap lokal.
    - Sistem SHALL mempertahankan URL / deep link (`/admin?tab=...`, `&bagian=...`, `/admin?tab=settings#akses-pemilik`), navigasi keyboard (`ArrowUp`/`ArrowDown`/`Home`/`End`), target sentuh `≥ 44×44 px`, manajemen fokus, dan guard perubahan belum disimpan (`confirmDiscard`) ketika berpindah subbagian maupun halaman.
+### Koreksi defensif Item 46
+
+- R23.3 berlaku juga ketika penyimpanan delivery reset gagal. Respons publik untuk alamat valid tetap generik dan transaksi token serta outbox dibatalkan bersama.
+- R23.6 mensyaratkan persiapan terisolasi sebelum cutover. Cutover hanya boleh menutup akses legacy setelah verifikasi email, pembuktian faktor, pemetaan terhadap inventaris DB terkini, dan audit yang merujuk persetujuan. ID profil dan pesanan lama dipertahankan. Bukti hilang atau berubah harus membatalkan seluruh cutover.
+- R23.10 hanya memublikasikan nama toko dari binding hosted pada bootstrap. Konfigurasi privat pemasangan tetap privat.
+- Mutasi commerce hosted hanya boleh melaporkan sukses setelah commit atomik. Sampai adapter transaksi yang mengunci reservasi stok lintas instance tersedia, kandidat hosted menolak mutasi commerce dan aktivasi produksi tetap tertahan. Checkout lokal tetap mengikuti R23.1.

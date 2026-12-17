@@ -323,3 +323,8 @@ Item 46 mengotorisasi kesiapan hosted untuk 20.17–20.20 melalui kode, migrasi 
 2. **Storefront UI Polish (`1.6`, `2.8`, `3.8`)** — hubungkan Hero & Category Tile dinamis dari DB dan poles estetika monokrom editorial di seluruh halaman storefront.
 3. **Admin Panel Monokrom FLUX-inspired (`9.1–9.9`)** — bangun shell collapsible, `⌘K`, Overview Analytics, Orders + Invoice/WA, Customers, Product/Variant Editor + Live Preview, Categories, Banner Slot Manager, Blog Editor, dan Settings/Users.
 4. **Verifikasi (`10.1–10.5`)** — `tsc --noEmit`, build Vite, unit/API tests, dan inspeksi visual.
+### Koreksi defensif Item 46
+
+- [ ] Verifikasi persiapan dan cutover hosted sintetis dengan pemeriksaan ulang inventaris, audit, relasi akun/pesanan dan rollback drain sesuai T23.6.
+- [ ] Verifikasi penolakan write commerce kandidat dan regresi checkout lokal. Pembukaan produksi bergantung pada penyelesaian transaksi commerce lintas instance dan keputusan OA2.
+- [ ] Verifikasi bootstrap dua toko, status dan metadata gagal email, serta respons reset generik ketika insert outbox gagal. Penerimaan API hosted dan inbox nyata mengikuti staging yang diotorisasi.
