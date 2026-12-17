@@ -4,10 +4,11 @@ import type { Express, Request, Response, RequestHandler } from 'express';
 import { generateRegistrationOptions, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { Secret } from 'otpauth';
 import { z } from 'zod';
-import { activeSession, authAvailable, authChange, configuredOrigin, digestToken, emailSchema, mailSink, newToken, rateLimit, tokenSchema } from './auth.js';
+import { accountState, activeSession, authAvailable, authChange, configuredOrigin, digestToken, emailSchema, sendAuthMail, newToken, rateLimit, tokenSchema } from './auth.js';
 import { authenticator, verifyTotp } from './authFactors.js';
 import { DAY, MINUTE, revokeSessions, type AuthState, type Factors, type OwnerGrant, type OwnerInstallation } from './authState.js';
-import { db, hashPassword, verifyPassword, type DatabaseState, type StoredUser } from './store.js';
+import { hashPassword, verifyPassword, type DatabaseState, type StoredUser } from './store.js';
+import { hostedMode, hostedOperatorAuthorized, hostedTransaction } from './hostedAuth.js';
 
 class OwnerError extends Error {
   constructor(public status: number, message: string, public code?: string) { super(message); }
@@ -19,7 +20,7 @@ const LOCAL_EMAIL = emailSchema.refine((email) => email.endsWith('.test'));
 const REFERENCE = z.string().trim().regex(/^[a-zA-Z0-9_-]{3,80}$/);
 const SETUP = z.object({
   name: z.string().trim().min(2).max(100),
-  email: LOCAL_EMAIL,
+  email: emailSchema,
   legacy: z.object({ ids: z.array(z.string().min(1).max(160)).max(500), approval: REFERENCE }).optional(),
 });
 const RECOVERY = z.object({ evidence: REFERENCE, approvals: z.tuple([REFERENCE, REFERENCE]) });
@@ -42,7 +43,11 @@ function route(handler: (req: Request, res: Response) => unknown): RequestHandle
   };
 }
 
-function checkOperator(req: Request): void {
+function checkOperator(req: Request, recovery = false): void {
+  if (hostedMode()) {
+    if (hostedOperatorAuthorized(req, recovery)) return;
+    throw new OwnerError(403, 'Hanya operator pemasangan yang berwenang.');
+  }
   const file = process.env.FAZCH_OPERATOR_KEY_FILE;
   const supplied = req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
   if (file && supplied) {
@@ -73,6 +78,10 @@ function legacyIds(state: DatabaseState): string[] {
 }
 
 function validateLegacy(state: DatabaseState, legacy: OwnerInstallation['legacy']): void {
+  if (hostedMode()) {
+    if (legacy) throw new OwnerError(409, 'Pemetaan legacy hosted memerlukan prosedur cutover.');
+    return;
+  }
   const ids = legacyIds(state);
   if (JSON.stringify(ids) !== JSON.stringify([...(legacy?.ids ?? [])].sort())
     || ((state.adminCredentialHash || process.env.ADMIN_PASSWORD) && !legacy)) {
@@ -101,7 +110,7 @@ function deliverInvite(purpose: OwnerGrant['purpose'], email: string, token: str
   const message = purpose === 'recovery'
     ? 'Sesi dan faktor lama sudah dicabut. Buka tautan untuk mendaftarkan faktor pengganti.'
     : 'Buka tautan untuk memverifikasi email dan mendaftarkan faktor.';
-  mailSink({ email, subject, message, url: url.href });
+  sendAuthMail({ email, subject, message, url: url.href }, Date.now() + (purpose === 'transfer' ? DAY : 30 * MINUTE));
 }
 
 function usableGrant(auth: AuthState | undefined, key: string, purpose: OwnerGrant['purpose']): OwnerGrant {
@@ -206,7 +215,8 @@ function finishPreparation(auth: AuthState, state: DatabaseState, key: string, p
 export function installOwnerRoutes(app: Express): void {
   app.get('/api/operator/legacy', route((req, res) => {
     checkOperator(req);
-    const state = db.getState();
+    if (hostedMode()) throw new OwnerError(409, 'Inventaris hosted memerlukan prosedur cutover.');
+    const state = accountState();
     if (state.auth?.installation?.owner) throw new OwnerError(409, 'Setup pemilik sudah ditutup.');
     res.json({ ids: legacyIds(state), bootstrap: Boolean(state.adminCredentialHash || process.env.ADMIN_PASSWORD) });
   }));
@@ -214,12 +224,16 @@ export function installOwnerRoutes(app: Express): void {
   app.post('/api/operator/setup', route((req, res) => {
     checkOperator(req);
     const input = SETUP.safeParse(req.body);
-    if (!input.success) throw new OwnerError(400, 'Isi nama toko, email sintetis .test dan persetujuan mapping jika diperlukan.');
+    if (!input.success) throw new OwnerError(400, 'Isi nama toko, email dan persetujuan mapping jika diperlukan.');
     const { name, email, legacy } = input.data;
+    const binding = hostedTransaction()?.binding;
+    if (binding ? binding.store_name !== name || binding.setup_email !== email : !LOCAL_EMAIL.safeParse(email).success) {
+      throw new OwnerError(400, 'Nama toko atau email tidak sesuai dengan konfigurasi pemasangan.');
+    }
     const token = authChange((auth, state) => {
       if (auth.installation?.owner) throw new OwnerError(409, 'Setup pemilik sudah ditutup.');
       validateLegacy(state, legacy);
-      const installation = auth.installation ??= { id: crypto.randomUUID(), origin: configuredOrigin()!.origin, name, setupEmail: email };
+      const installation = auth.installation ??= { id: binding?.id ?? crypto.randomUUID(), origin: configuredOrigin()!.origin, name, setupEmail: email };
       Object.assign(installation, { name, setupEmail: email, legacy });
       return openGrant(auth, installation, 'setup', email);
     });
@@ -241,7 +255,7 @@ export function installOwnerRoutes(app: Express): void {
   }));
 
   app.post('/api/operator/recovery', route((req, res) => {
-    checkOperator(req);
+    checkOperator(req, true);
     const approval = RECOVERY.safeParse(req.body);
     if (!approval.success || new Set([approval.data.evidence, ...approval.data.approvals]).size !== 3) {
       throw new OwnerError(400, 'Catat satu bukti identitas dan dua persetujuan independen.');
@@ -265,15 +279,15 @@ export function installOwnerRoutes(app: Express): void {
 
   app.get('/api/admin/owner-transfer', route((req, res) => {
     ownerSession(req);
-    const grant = Object.values(db.getState().auth?.ownerGrants ?? {}).find((entry) => entry.purpose === 'transfer' && entry.expiresAt > Date.now());
+    const grant = Object.values(accountState().auth?.ownerGrants ?? {}).find((entry) => entry.purpose === 'transfer' && entry.expiresAt > Date.now());
     res.json({ pending: grant ? { email: grant.email, expiresAt: grant.expiresAt, ready: Boolean(grant.ready) } : null });
   }));
 
   app.post('/api/admin/owner-transfer', route((req, res) => {
     const active = ownerSession(req, true);
     if (!rateLimit(req, res, 'transfer-invite', 6)) return;
-    const target = LOCAL_EMAIL.safeParse(req.body?.email);
-    if (!target.success || target.data === active.user.email.toLowerCase()) throw new OwnerError(400, 'Masukkan email .test calon pemilik yang berbeda.');
+    const target = (hostedMode() ? emailSchema : LOCAL_EMAIL).safeParse(req.body?.email);
+    if (!target.success || target.data === active.user.email.toLowerCase()) throw new OwnerError(400, 'Masukkan email calon pemilik yang berbeda.');
     const token = authChange((auth) => openGrant(auth, auth.installation!, 'transfer', target.data));
     deliverInvite('transfer', target.data, token);
     res.status(202).json({ status: 'sent' });
@@ -291,7 +305,7 @@ export function installOwnerRoutes(app: Express): void {
 
   app.post('/api/admin/owner-transfer/complete', route((req, res) => {
     const active = ownerSession(req, true);
-    const target = LOCAL_EMAIL.safeParse(req.body?.email);
+    const target = (hostedMode() ? emailSchema : LOCAL_EMAIL).safeParse(req.body?.email);
     authChange((auth, state) => {
       const key = Object.keys(auth.ownerGrants ?? {}).find((id) => auth.ownerGrants![id].purpose === 'transfer');
       if (!key) throw new OwnerError(409, 'Tidak ada serah terima aktif.');
@@ -327,7 +341,7 @@ export function installOwnerRoutes(app: Express): void {
     app.post(base + '/inspect', route((req, res) => {
       const key = getKey(req, 'inspect', res);
       if (!key) return;
-      const state = db.getState();
+      const state = accountState();
       const grant = usableGrant(state.auth, key, purpose);
       if (grant.candidate) return invalid();
       res.json({
@@ -387,7 +401,7 @@ export function installOwnerRoutes(app: Express): void {
     app.post(base + '/passkey/options', route(async (req, res) => {
       const key = getKey(req, 'passkey-options', res);
       if (!key) return;
-      const auth = db.getState().auth;
+      const auth = accountState().auth;
       const grant = usableGrant(auth, key, purpose);
       if (!grant.candidate || grant.ready) return invalid();
       const options = await generateRegistrationOptions({

@@ -1667,7 +1667,10 @@ function diffById(prev, next, getId) {
   }
   return { upserts, deletedIds };
 }
-async function loadStateFromSupabase(client) {
+async function loadStateFromSupabase(client, options = {}) {
+  const { separateAuth = false, strict = false } = options;
+  const settingsQuery = client.from("site_settings").select("*");
+  const excluded = { data: [], error: null };
   const [
     categoriesRes,
     productsRes,
@@ -1702,17 +1705,37 @@ async function loadStateFromSupabase(client) {
     client.from("lookbooks").select("*").order("sort_order", { ascending: true }),
     client.from("posts").select("*").order("published_at", { ascending: false }),
     client.from("faqs").select("*").order("sort_order", { ascending: true }),
-    client.from("site_settings").select("*"),
+    separateAuth ? settingsQuery.neq("key", "admin_credential") : settingsQuery,
     client.from("orders").select("*").order("created_at", { ascending: false }),
     client.from("order_items").select("*"),
     client.from("order_events").select("*").order("created_at", { ascending: true }),
     client.from("payment_events").select("idempotency_key"),
-    client.from("profiles").select("*").order("created_at", { ascending: true }),
-    client.from("addresses").select("*"),
-    client.from("wishlists").select("*"),
+    separateAuth ? excluded : client.from("profiles").select("*").order("created_at", { ascending: true }),
+    separateAuth ? excluded : client.from("addresses").select("*"),
+    separateAuth ? excluded : client.from("wishlists").select("*"),
     client.from("analytics_events").select("*").order("created_at", { ascending: true }).limit(2e3),
     client.from("newsletter_subscribers").select("*").order("created_at", { ascending: true })
   ]);
+  if (strict && [
+    categoriesRes,
+    productsRes,
+    imagesRes,
+    variantsRes,
+    reviewsRes,
+    sizeChartsRes,
+    bannersRes,
+    bundlesRes,
+    lookbooksRes,
+    postsRes,
+    faqsRes,
+    settingsRes,
+    ordersRes,
+    orderItemsRes,
+    orderEventsRes,
+    paymentEventsRes,
+    analyticsRes,
+    newsletterRes
+  ].some(({ error }) => error)) return null;
   if (categoriesRes.error || productsRes.error || settingsRes.error) {
     const err = categoriesRes.error || productsRes.error || settingsRes.error;
     console.warn("[FAZCH][Supabase] Fallback to local store \u2014 query failed:", err?.message);
@@ -2860,7 +2883,7 @@ var FazchStore = class {
     try {
       const client = getSupabaseClient();
       if (!client) return;
-      const remote = await loadStateFromSupabase(client);
+      const remote = await loadStateFromSupabase(client, { separateAuth: Boolean(process.env.VERCEL) });
       this.lastRefreshAt = Date.now();
       if (remote) {
         this.state = hydrateDatabaseState(remote);
@@ -2869,6 +2892,23 @@ var FazchStore = class {
       }
     } catch (err) {
       console.warn("[FAZCH][Supabase] refresh failed, continuing with local/memory state:", err);
+    }
+  }
+  async refreshHostedAdmin() {
+    try {
+      const client = getSupabaseClient();
+      if (!client) return false;
+      const access = await client.rpc("fazch_hosted_store_access");
+      if (access.error || access.data !== true) return false;
+      const remote = await loadStateFromSupabase(client, { separateAuth: true, strict: true });
+      if (!remote) return false;
+      this.lastRefreshAt = Date.now();
+      this.state = hydrateDatabaseState(remote);
+      this.lastSyncedState = structuredClone(this.state);
+      this.sweepExpiredOrders();
+      return true;
+    } catch {
+      return false;
     }
   }
   loadInitialState() {
@@ -2883,7 +2923,7 @@ var FazchStore = class {
         if (candidate.filePath.startsWith(candidate.dir + path.sep) && fs.existsSync(candidate.filePath)) {
           const raw = fs.readFileSync(candidate.filePath, "utf8");
           const parsed = JSON.parse(raw);
-          return hydrateDatabaseState(parsed);
+          return hydrateDatabaseState(process.env.VERCEL ? { ...parsed, users: [], auth: void 0, adminCredentialHash: null } : parsed);
         }
       } catch (error) {
         if (OVERRIDE_DATA_DIR && candidate.filePath === STORE_PATH) throw error;
@@ -3174,13 +3214,13 @@ import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthe
 import { Secret, TOTP } from "otpauth";
 var FAILURE = "Verifikasi belum berhasil. Coba lagi atau gunakan metode yang sudah kamu daftarkan.";
 function factorsFor(userId) {
-  return db.getState().auth?.factors[userId] ?? { passkeys: [] };
+  return accountState().auth?.factors[userId] ?? { passkeys: [] };
 }
 function canEnroll(active, now = Date.now()) {
   return active.session.kind === "admin" && now - active.session.provedAt < 5 * MINUTE;
 }
 function authenticator(secret, label) {
-  return new TOTP({ issuer: db.getState().auth?.installation?.name || "FAZCH", label, secret: Secret.fromBase32(secret) });
+  return new TOTP({ issuer: accountState().auth?.installation?.name || "FAZCH", label, secret: Secret.fromBase32(secret) });
 }
 function verifyTotp(secret, code, lastStep, now) {
   if (typeof code !== "string" || !/^\d{6}$/.test(code)) return null;
@@ -3242,7 +3282,7 @@ function installFactorRoutes(app) {
     const credentials = factors.passkeys.map(({ id, transports }) => ({ id, transports }));
     try {
       const options = enroll ? await generateRegistrationOptions({
-        rpName: db.getState().auth?.installation?.name || "FAZCH",
+        rpName: accountState().auth?.installation?.name || "FAZCH",
         rpID: hostname,
         userName: active.user.email,
         userID: Buffer.from(active.user.id),
@@ -3282,7 +3322,7 @@ function installFactorRoutes(app) {
         const result2 = await verifyRegistrationResponse({ response, ...expected });
         if (!result2.verified || !sameChallenge(req, active, challenge) || !canEnroll(active)) return reject(res);
         const credential = result2.registrationInfo.credential;
-        if (Object.values(db.getState().auth?.factors ?? {}).some((factor) => factor.passkeys.some((key2) => key2.id === credential.id))) return reject(res);
+        if (Object.values(accountState().auth?.factors ?? {}).some((factor) => factor.passkeys.some((key2) => key2.id === credential.id))) return reject(res);
         const current = factorsFor(active.user.id);
         authChange((auth) => finishEnrollment(auth, active, {
           ...current,
@@ -3344,6 +3384,316 @@ function installFactorRoutes(app) {
   });
 }
 
+// src/server/hostedAuth.ts
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash as createHash2, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
+import pg from "pg";
+
+// src/server/hostedMail.ts
+import { createCipheriv, createDecipheriv, randomBytes as randomBytes2, randomUUID as randomUUID2 } from "node:crypto";
+function resendSender(from, apiKey, transport = fetch) {
+  return async (id, entry) => {
+    try {
+      const response = await transport("https://api.resend.com/emails", {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(4e3),
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": id },
+        body: JSON.stringify({
+          from,
+          to: [entry.email],
+          subject: entry.subject,
+          text: [entry.message, entry.url].filter(Boolean).join("\n\n")
+        })
+      });
+      await response.body?.cancel();
+      if (response.ok) return "sent";
+      return response.status >= 500 || [408, 409, 429].includes(response.status) ? "retry" : "rejected";
+    } catch {
+      return "retry";
+    }
+  };
+}
+function associatedData(installation, id) {
+  return Buffer.from(`${installation}/${id}`, "utf8");
+}
+function sealMail(key, installation, entry, expiresAt2) {
+  const id = randomUUID2();
+  const iv = randomBytes2(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv).setAAD(associatedData(installation, id));
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(entry), "utf8"), cipher.final()]);
+  return { id, expiresAt: expiresAt2, payload: Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64url") };
+}
+function openMail(key, installation, id, payload) {
+  const bytes = Buffer.from(payload, "base64url");
+  const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
+  decipher.setAAD(associatedData(installation, id));
+  decipher.setAuthTag(bytes.subarray(12, 28));
+  return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8"));
+}
+async function deliverNextMail(pool, installation, key, send) {
+  const lease = randomUUID2();
+  await pool.query(`delete from fazch_auth.outbox where installation_id = $1
+    and (expires_at <= now() or (attempts >= 6 and available_at <= now()))`, [installation]);
+  const { rows: [mail] } = await pool.query(`
+    update fazch_auth.outbox set lease = $2, available_at = now() + interval '1 minute', attempts = attempts + 1
+    where id = (
+      select id from fazch_auth.outbox
+      where installation_id = $1 and available_at <= now() and expires_at > now() and attempts < 6
+      order by available_at, id limit 1 for update skip locked
+    ) returning id, payload, attempts`, [installation, lease]);
+  if (!mail) return "empty";
+  let result;
+  try {
+    result = await send(mail.id, openMail(key, installation, mail.id, mail.payload));
+  } catch {
+    result = "retry";
+  }
+  if (result === "retry" && mail.attempts < 6) {
+    await pool.query(`update fazch_auth.outbox set lease = null, available_at = now() + $4 * interval '1 second'
+      where installation_id = $1 and id = $2 and lease = $3`, [installation, mail.id, lease, 15 * 2 ** mail.attempts]);
+    return "retry";
+  }
+  await pool.query("delete from fazch_auth.outbox where installation_id = $1 and id = $2 and lease = $3", [installation, mail.id, lease]);
+  return result === "sent" ? "sent" : "failed";
+}
+
+// src/server/hostedAuth.ts
+var RUNTIME_ROLE = "fazch_auth_runtime";
+var TOKEN = /^[A-Za-z0-9_-]{43}$/;
+var DIGEST = /^[a-f0-9]{64}$/;
+var UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+var hostedCookie = "__Host-fazch_session";
+var context = new AsyncLocalStorage();
+function hostedMode() {
+  return context.getStore() !== void 0 || Boolean(process.env.VERCEL);
+}
+function hostedOrigin() {
+  return context.getStore()?.config?.origin ?? null;
+}
+function hostedCommerceRequired() {
+  return context.getStore()?.config?.requireCommerce === true;
+}
+function hostedTransaction() {
+  const transaction = context.getStore()?.transaction;
+  return transaction?.active ? transaction : void 0;
+}
+function canonicalHttpsOrigin(raw, rpId) {
+  try {
+    const origin = new URL(raw ?? "");
+    if (raw !== origin.origin || origin.protocol !== "https:" || origin.port || rpId !== origin.hostname || !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(origin.hostname) || origin.hostname.endsWith(".localhost")) return null;
+    return origin;
+  } catch {
+    return null;
+  }
+}
+function configureHostedAuth(env = process.env) {
+  if (env.FAZCH_HOSTED_AUTH !== "1") return null;
+  const origin = canonicalHttpsOrigin(env.FAZCH_AUTH_ORIGIN, env.FAZCH_AUTH_RP_ID);
+  const installationId = env.FAZCH_AUTH_INSTALLATION_ID ?? "";
+  const operatorDigest = env.FAZCH_AUTH_OPERATOR_DIGEST ?? "";
+  const recoveryDigest = env.FAZCH_AUTH_RECOVERY_DIGEST || void 0;
+  const mailWorkerDigest = env.FAZCH_AUTH_MAIL_WORKER_DIGEST ?? "";
+  const encodedKey = env.FAZCH_AUTH_OUTBOX_KEY ?? "";
+  const apiKey = env.FAZCH_AUTH_RESEND_KEY;
+  const from = env.FAZCH_AUTH_MAIL_FROM;
+  if (!origin || !UUID.test(installationId) || !DIGEST.test(operatorDigest) || !DIGEST.test(mailWorkerDigest) || recoveryDigest && (!DIGEST.test(recoveryDigest) || recoveryDigest === operatorDigest || recoveryDigest === mailWorkerDigest) || operatorDigest === mailWorkerDigest || !TOKEN.test(encodedKey) || env.FAZCH_AUTH_MAIL_PROVIDER !== "resend" || !apiKey || !/^re_[A-Za-z0-9_-]+$/.test(apiKey) || !from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from) || !env.SUPABASE_SERVICE_ROLE_KEY?.trim()) return null;
+  try {
+    const api = new URL(env.SUPABASE_URL ?? "");
+    const project = api.hostname.match(/^([a-z0-9]+)\.supabase\.co$/)?.[1];
+    const db2 = new URL(env.FAZCH_AUTH_DATABASE_URL ?? "");
+    if (!project || api.origin !== env.SUPABASE_URL || api.protocol !== "https:" || !db2.password || db2.search || db2.hash || db2.protocol !== "postgresql:" || db2.pathname !== "/postgres") return null;
+    const direct = db2.hostname === `db.${project}.supabase.co` && db2.port === "5432" && db2.username === RUNTIME_ROLE;
+    const pooled = db2.hostname.endsWith(".pooler.supabase.com") && db2.port === "6543" && db2.username === `${RUNTIME_ROLE}.${project}`;
+    if (!direct && !pooled) return null;
+    const pool = new pg.Pool({
+      connectionString: db2.href,
+      ssl: { rejectUnauthorized: true, ca: env.FAZCH_AUTH_DATABASE_CA || void 0 },
+      max: 2,
+      idleTimeoutMillis: 1e4,
+      connectionTimeoutMillis: 3e3,
+      allowExitOnIdle: true
+    });
+    pool.on("error", () => console.error("[FAZCH][Auth] Idle database connection failed"));
+    return {
+      origin,
+      installationId,
+      operatorDigest,
+      recoveryDigest,
+      mailWorkerDigest,
+      mailKey: Buffer.from(encodedKey, "base64url"),
+      send: resendSender(from, apiKey),
+      pool,
+      requireCommerce: true
+    };
+  } catch {
+    return null;
+  }
+}
+function bearerMatches(req, digest) {
+  const token = req.headers.authorization?.split(" ");
+  return Boolean(digest && token?.length === 2 && token[0] === "Bearer" && TOKEN.test(token[1]) && timingSafeEqual(Buffer.from(digest, "hex"), createHash2("sha256").update(token[1]).digest()));
+}
+function hostedOperatorAuthorized(req, recovery = false) {
+  const config = context.getStore()?.config;
+  return bearerMatches(req, recovery ? config?.recoveryDigest : config?.operatorDigest);
+}
+function enqueueHostedMail(entry, expiresAt2) {
+  const scope = context.getStore();
+  const transaction = hostedTransaction();
+  if (!scope?.config || !transaction) throw new Error("Hosted auth transaction unavailable");
+  transaction.outbox.push(sealMail(scope.config.mailKey, transaction.binding.id, entry, expiresAt2));
+}
+function hostedRateLimit(req, action, limit) {
+  const transaction = hostedTransaction();
+  if (!transaction) return false;
+  const limits = transaction.document.limits ??= {};
+  const now = Date.now();
+  const forwarded = req.headers["x-vercel-forwarded-for"];
+  const ip = typeof forwarded === "string" && isIP(forwarded) ? forwarded : req.socket.remoteAddress ?? "unknown";
+  const key = createHash2("sha256").update(`${action}:${ip}`).digest("hex");
+  for (const [entry, value] of Object.entries(limits)) if (value.until <= now) delete limits[entry];
+  if (!limits[key] && Object.keys(limits).length >= 5e3) return false;
+  const bucket = limits[key] ??= { count: 0, until: now + MINUTE };
+  if (bucket.count >= limit) return false;
+  bucket.count += 1;
+  return true;
+}
+var guardedPage = /^\/admin(?:\/|$)/i;
+var guardedApi = /^\/api\/(?:auth|admin|operator)(?:\/|$)/i;
+var optionalApi = /^\/api\/(?:orders(?:\/|$)|products\/[^/]+\/reviews(?:\/|$))/i;
+function unavailable(req, res) {
+  res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
+  if (guardedPage.test(req.path)) {
+    res.redirect(302, "/masuk");
+    return;
+  }
+  res.status(503).json({ code: "AUTH_UNAVAILABLE", message: "Layanan akun sedang tidak tersedia." });
+}
+function validTransport(req, config) {
+  return req.headers.host === config.origin.host && req.headers["x-forwarded-proto"] === "https";
+}
+var ACTIVE_BINDING = `i.id = $1 and i.origin = $2 and i.legacy_closed_at is not null
+  and current_user = 'fazch_auth_runtime' and session_user = 'fazch_auth_runtime'
+  and exists (select 1 from pg_catalog.pg_proc p
+    where p.oid = pg_catalog.to_regprocedure('public.is_admin()')
+      and not p.prosecdef and trim(p.prosrc) = 'select false')`;
+function hostedAuthMiddleware(config) {
+  return (req, res, next) => {
+    const guarded = guardedPage.test(req.path) || guardedApi.test(req.path);
+    const withCookie = optionalApi.test(req.path) && req.headers.cookie?.includes(`${hostedCookie}=`);
+    const scope = { config };
+    context.run(scope, () => {
+      if (!config || !guarded && !withCookie) return next();
+      res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
+      if (!validTransport(req, config) || !["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.origin !== config.origin.origin) {
+        res.status(403).json({ code: "INVALID_ORIGIN", message: "Permintaan tidak diizinkan." });
+        return;
+      }
+      const binding = [config.installationId, config.origin.origin];
+      if (/^\/api\/operator\/mail\/drain\/?$/i.test(req.path) && req.method === "POST") {
+        if (!bearerMatches(req, config.mailWorkerDigest)) return void res.sendStatus(403);
+        void config.pool.query(`select 1 from fazch_auth.installation i where ${ACTIVE_BINDING}`, binding).then(async ({ rowCount }) => {
+          if (!rowCount) return unavailable(req, res);
+          const result = await deliverNextMail(config.pool, config.installationId, config.mailKey, config.send);
+          res.json({ status: result });
+        }).catch(() => unavailable(req, res));
+        return;
+      }
+      void begin();
+      async function begin() {
+        let client;
+        try {
+          client = await config.pool.connect();
+          await client.query("begin");
+          await client.query("set local statement_timeout = '5s'; set local idle_in_transaction_session_timeout = '20s'");
+          const { rows: [row] } = await client.query(`
+            select i.id, i.origin, i.store_name, i.setup_email, s.document
+            from fazch_auth.state s join fazch_auth.installation i on s.installation_id = i.id
+            where ${ACTIVE_BINDING} for update of s`, binding);
+          const installation = row?.document.auth.installation;
+          if (!row || res.destroyed || installation && (installation.origin !== row.origin || installation.id !== row.id)) {
+            throw new Error("Installation unavailable");
+          }
+          const transaction = { binding: row, document: row.document, outbox: [], active: true };
+          scope.transaction = transaction;
+          runWithCommit(req, res, client, transaction);
+        } catch {
+          if (client) {
+            await client.query("rollback").catch(() => void 0);
+            client.release(true);
+          }
+          if (res.destroyed) return;
+          if (!guarded) return next();
+          return unavailable(req, res);
+        }
+        next();
+      }
+    });
+  };
+}
+function runWithCommit(req, res, client, transaction) {
+  const initial = JSON.stringify(transaction.document);
+  const end = res.end;
+  const write = res.write;
+  const writeHead = res.writeHead;
+  const flushHeaders = res.flushHeaders;
+  let ending = false;
+  const unexpectedStream = () => {
+    throw new Error("Protected response must be buffered");
+  };
+  res.write = unexpectedStream;
+  res.writeHead = unexpectedStream;
+  res.flushHeaders = unexpectedStream;
+  res.once("close", () => {
+    if (ending) return;
+    ending = true;
+    transaction.active = false;
+    void client.query("rollback").then(() => client.release(), () => client.release(true));
+  });
+  res.end = ((...args) => {
+    if (ending) return res;
+    ending = true;
+    transaction.active = false;
+    void finish(args);
+    return res;
+  });
+  async function finish(args) {
+    try {
+      if (res.statusCode >= 500) throw new Error("Handler rolled back");
+      const updated = JSON.stringify(transaction.document);
+      if (updated !== initial) {
+        const result = await client.query("update fazch_auth.state set document = $2 where installation_id = $1", [transaction.binding.id, updated]);
+        if (result.rowCount !== 1) throw new Error("Installation no longer writable");
+      }
+      for (const item of transaction.outbox) {
+        await client.query(
+          "insert into fazch_auth.outbox (id, installation_id, payload, expires_at) values ($1, $2, $3, $4)",
+          [item.id, transaction.binding.id, item.payload, new Date(item.expiresAt)]
+        );
+      }
+      await client.query("commit");
+      client.release();
+    } catch {
+      await client.query("rollback").catch(() => void 0);
+      client.release(true);
+      restore();
+      for (const header of ["Set-Cookie", "Content-Length", "Content-Type", "Location", "ETag"]) res.removeHeader(header);
+      if (!res.destroyed) unavailable(req, res);
+      return;
+    }
+    restore();
+    if (!res.destroyed) Reflect.apply(end, res, args);
+  }
+  function restore() {
+    res.end = end;
+    res.write = write;
+    res.writeHead = writeHead;
+    res.flushHeaders = flushHeaders;
+  }
+}
+
 // src/server/auth.ts
 var COOKIE = "fazch_session";
 var tokenSchema = z2.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -3353,6 +3703,7 @@ var DUMMY_PASSWORD = hashPassword(crypto3.randomUUID());
 var newToken = () => crypto3.randomBytes(32).toString("base64url");
 var digestToken = (token) => crypto3.createHash("sha256").update(token).digest("hex");
 function cookieName() {
+  if (hostedMode()) return hostedCookie;
   const origin = configuredOrigin();
   return origin ? `${COOKIE}_${digestToken(origin.origin).slice(0, 16)}` : COOKIE;
 }
@@ -3361,6 +3712,7 @@ function sessionKey(req) {
   return parsed.success ? digestToken(parsed.data) : void 0;
 }
 function configuredOrigin() {
+  if (hostedMode()) return hostedOrigin();
   try {
     const configured = new URL(process.env.FAZCH_AUTH_ORIGIN || "");
     const local = ["localhost", "127.0.0.1"].includes(configured.hostname);
@@ -3372,6 +3724,7 @@ function configuredOrigin() {
   }
 }
 function authAvailable() {
+  if (hostedMode()) return Boolean(hostedTransaction());
   const origin = configuredOrigin();
   if (process.env.VERCEL || db.isUsingSupabase() || !origin || !process.env.FAZCH_DATA_DIR || LOCAL_DATA_DIR === path2.resolve("data")) return false;
   const installation = db.getState().auth?.installation;
@@ -3392,23 +3745,50 @@ function noStore(res) {
   res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
 }
 function authChange(fn) {
+  if (hostedMode()) {
+    const transaction = hostedTransaction();
+    if (!transaction) throw new Error("Hosted auth transaction unavailable");
+    const previous = structuredClone(transaction.document);
+    const outboxLength = transaction.outbox.length;
+    const state = accountState();
+    try {
+      const result = fn(state.auth, state);
+      transaction.document.auth = state.auth;
+      transaction.document.users = state.users;
+      return result;
+    } catch (error) {
+      transaction.document = previous;
+      transaction.outbox.length = outboxLength;
+      throw error;
+    }
+  }
   return db.commitLocalAuth((state) => fn(state.auth ??= emptyAuthState(), state));
+}
+function accountState() {
+  const state = db.getState();
+  if (!hostedMode()) return state;
+  const document = hostedTransaction()?.document;
+  return { ...state, users: document?.users ?? [], auth: document?.auth, adminCredentialHash: null };
 }
 function isOwner(state, user) {
   const assignment = state.auth?.installation?.owner;
   return assignment?.userId === user.id && assignment.email === user.email.toLowerCase() && user.emailVerifiedAt !== void 0;
 }
+function customerProfile(user) {
+  return { ...toPublicProfile(user), role: "user" };
+}
 function activeSession(req, at = Date.now()) {
   if (!authAvailable() || req.headers.host !== configuredOrigin()?.host) return null;
   const key = sessionKey(req);
-  const state = db.getState();
+  const state = accountState();
   const session = key && state.auth?.sessions[key];
   if (!key || !session || expiresAt(session) <= at) return null;
   const user = state.users.find((entry) => entry.id === session.userId);
   if (!user || user.emailVerifiedAt === void 0) return null;
   const owner = isOwner(state, user);
   const admin = session.kind === "admin" || session.kind === "pending";
-  if (admin !== owner || owner && state.auth?.installation?.owner?.recovering || !owner && user.role !== "user") return null;
+  const factors = state.auth?.factors[user.id];
+  if (admin !== owner || owner && (state.auth?.installation?.owner?.recovering || hostedMode() && !factors?.totp && !factors?.passkeys.length) || !hostedMode() && !owner && user.role !== "user") return null;
   return { key, session, user, owner };
 }
 function rememberActivity(key, session) {
@@ -3433,13 +3813,23 @@ function requireAuth(req, res, next) {
 }
 function requireAdmin(req, res, next) {
   const active = activeSession(req);
-  if (active?.session.kind !== "admin") {
-    res.status(403).json({ code: "FORBIDDEN", message: "Akses khusus admin FAZCH." });
+  if (active?.session.kind === "admin" && hostedCommerceRequired()) {
+    void db.refreshHostedAdmin().then((ready) => {
+      if (ready) authorize(activeSession(req));
+      else res.status(503).json({ message: "Data toko sedang tidak tersedia." });
+    }).catch(next);
     return;
   }
-  req.session = { sub: active.user.id, role: "admin" };
-  rememberActivity(active.key, active.session);
-  next();
+  authorize(active);
+  function authorize(session) {
+    if (session?.session.kind !== "admin") {
+      res.status(403).json({ code: "FORBIDDEN", message: "Akses khusus admin FAZCH." });
+      return;
+    }
+    req.session = { sub: session.user.id, role: "admin" };
+    rememberActivity(session.key, session.session);
+    next();
+  }
 }
 function authBoundary(req, res, next) {
   const protectedPath = /^\/api\/(auth|admin|operator)(\/|$)/i.test(req.path);
@@ -3486,7 +3876,8 @@ function revokePassword(userId, password) {
     }
   });
 }
-function mailSink(entry) {
+function sendAuthMail(entry, expiresAt2) {
+  if (hostedMode()) return enqueueHostedMail(entry, expiresAt2);
   fs2.mkdirSync(LOCAL_DATA_DIR, { recursive: true, mode: 448 });
   fs2.appendFileSync(path2.join(LOCAL_DATA_DIR, "auth-mail.jsonl"), `${JSON.stringify(entry)}
 `, { mode: 384 });
@@ -3494,28 +3885,33 @@ function mailSink(entry) {
 function queueLink(email, purpose) {
   if (!authAvailable()) return;
   const origin = configuredOrigin();
+  const queue = () => {
+    const token = newToken();
+    const destination = new URL(purpose === "reset" ? "/atur-ulang-sandi" : "/verifikasi-email", origin);
+    destination.hash = token;
+    const now = Date.now();
+    const expiresAt2 = now + (purpose === "verify" ? DAY : 30 * MINUTE);
+    const user = accountState().users.find((entry) => entry.email.toLowerCase() === email);
+    if (!user || purpose === "verify" && user.emailVerifiedAt !== void 0) return;
+    authChange((auth) => {
+      for (const [key, link] of Object.entries(auth.links)) {
+        if (link.expiresAt <= now || purpose === "verify" && link.userId === user.id && link.purpose === purpose) {
+          delete auth.links[key];
+        }
+      }
+      auth.links[digestToken(token)] = { userId: user.id, purpose, expiresAt: expiresAt2 };
+    });
+    sendAuthMail({
+      email,
+      url: destination.href,
+      subject: purpose === "reset" ? "Atur ulang kata sandi FAZCH" : "Verifikasi email FAZCH",
+      message: purpose === "reset" ? "Tautan berlaku 30 menit. Abaikan email ini jika kamu tidak meminta pengaturan ulang." : "Buka tautan untuk mengaktifkan akun. Tautan berlaku 24 jam."
+    }, expiresAt2);
+  };
+  if (hostedMode()) return queue();
   setImmediate(() => {
     try {
-      const token = newToken();
-      const destination = new URL(purpose === "reset" ? "/atur-ulang-sandi" : "/verifikasi-email", origin);
-      destination.hash = token;
-      const now = Date.now();
-      const user = db.getState().users.find((entry) => entry.email.toLowerCase() === email);
-      if (!user || purpose === "verify" && user.emailVerifiedAt !== void 0) return;
-      authChange((auth) => {
-        for (const [key, link] of Object.entries(auth.links)) {
-          if (link.expiresAt <= now || purpose === "verify" && link.userId === user.id && link.purpose === purpose) {
-            delete auth.links[key];
-          }
-        }
-        auth.links[digestToken(token)] = { userId: user.id, purpose, expiresAt: now + (purpose === "verify" ? DAY : 30 * MINUTE) };
-      });
-      mailSink({
-        email,
-        url: destination.href,
-        subject: purpose === "reset" ? "Atur ulang kata sandi FAZCH" : "Verifikasi email FAZCH",
-        message: purpose === "reset" ? "Tautan berlaku 30 menit. Abaikan email ini jika kamu tidak meminta pengaturan ulang." : "Buka tautan untuk mengaktifkan akun. Tautan berlaku 24 jam."
-      });
+      queue();
     } catch {
       console.error("[FAZCH][Auth] Local mail sink write failed");
     }
@@ -3525,18 +3921,18 @@ function getLink(raw, purpose) {
   const result = tokenSchema.safeParse(raw);
   if (!authAvailable() || !result.success) return null;
   const key = digestToken(result.data);
-  const link = db.getState().auth?.links[key];
+  const link = accountState().auth?.links[key];
   return link && link.purpose === purpose && link.expiresAt > Date.now() ? { key, link } : null;
 }
 function rateLimit(req, res, action, limit = 12) {
-  if (db.checkRateLimit(`account:${action}:${req.ip}`, limit, MINUTE)) return true;
+  if (hostedMode() ? hostedRateLimit(req, action, limit) : db.checkRateLimit(`account:${action}:${req.ip}`, limit, MINUTE)) return true;
   res.status(429).json({ code: "RATE_LIMITED", message: "Terlalu banyak percobaan. Coba lagi nanti." });
   return false;
 }
 function expiredAdmin(req) {
   const key = sessionKey(req);
   if (!authAvailable() || !key) return null;
-  const state = db.getState();
+  const state = accountState();
   const session = state.auth?.sessions[key];
   const now = Date.now();
   if (session?.kind !== "admin" || expiresAt(session) > now || expiresAt(session) + RECOVERY_WINDOW <= now) return null;
@@ -3582,7 +3978,7 @@ function installAuthRoutes(app) {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ message: parsed.error.issues[0].message });
     const { password, ...profile } = parsed.data;
-    if (db.getState().users.some((user) => user.email.toLowerCase() === profile.email)) {
+    if (accountState().users.some((user) => user.email.toLowerCase() === profile.email)) {
       return void res.status(409).json({ code: "EMAIL_EXISTS", message: "Email sudah terdaftar. Silakan masuk dengan kata sandi kamu." });
     }
     authChange((_auth, state) => state.users.push({
@@ -3611,9 +4007,9 @@ function installAuthRoutes(app) {
     }).safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ message: parsed.error.issues[0].message });
     const input = parsed.data;
-    const state = db.getState();
+    const state = accountState();
     const user = state.users.find((entry) => entry.email.toLowerCase() === input.email);
-    if (!verifyPassword(input.password, user?.passwordHash || DUMMY_PASSWORD) || !user || user.role !== "user" && !isOwner(state, user)) {
+    if (!verifyPassword(input.password, user?.passwordHash || DUMMY_PASSWORD) || !user || !hostedMode() && user.role !== "user" && !isOwner(state, user)) {
       return void res.status(401).json({ message: "Email atau kata sandi salah. Coba lagi." });
     }
     if (user.emailVerifiedAt === void 0) {
@@ -3637,7 +4033,7 @@ function installAuthRoutes(app) {
     authChange((auth, currentState) => {
       if (isAdmin && old?.session.userId === user.id) session.recoveryKey = old.key;
       if (!isAdmin) {
-        mergeReviewVotes(currentState, guestReviewVoter(req, configuredOrigin()), user.id);
+        if (!hostedMode()) mergeReviewVotes(currentState, guestReviewVoter(req, configuredOrigin()), user.id);
         const validPending = input.pendingWishlistProductId && currentState.products.some((p) => p.id === input.pendingWishlistProductId && p.isActive) ? [input.pendingWishlistProductId] : [];
         const validLocal = (input.localWishlist ?? []).filter(
           (id) => currentState.products.some((p) => p.id === id && p.isActive)
@@ -3651,13 +4047,13 @@ function installAuthRoutes(app) {
     });
     sendIssuedCookie(res);
     if (isAdmin) return void res.json({ status: "factor" });
-    res.json({ status: "customer", destination: storefrontDestination(input.destination), profile: toPublicProfile(user), cartItems: user.cartItems, wishlistProductIds: user.wishlistProductIds });
+    res.json({ status: "customer", destination: storefrontDestination(input.destination), profile: customerProfile(user), cartItems: user.cartItems, wishlistProductIds: user.wishlistProductIds });
   });
   app.get("/api/auth/session", (req, res) => {
     const active = activeSession(req);
     if (active && !active.owner) {
       const { user } = active;
-      return void res.json({ status: "customer", profile: toPublicProfile(user), cartItems: user.cartItems, wishlistProductIds: user.wishlistProductIds });
+      return void res.json({ status: "customer", profile: customerProfile(user), cartItems: user.cartItems, wishlistProductIds: user.wishlistProductIds });
     }
     res.json({ status: "guest" });
   });
@@ -3737,7 +4133,7 @@ var LOCAL_EMAIL = emailSchema.refine((email) => email.endsWith(".test"));
 var REFERENCE = z3.string().trim().regex(/^[a-zA-Z0-9_-]{3,80}$/);
 var SETUP = z3.object({
   name: z3.string().trim().min(2).max(100),
-  email: LOCAL_EMAIL,
+  email: emailSchema,
   legacy: z3.object({ ids: z3.array(z3.string().min(1).max(160)).max(500), approval: REFERENCE }).optional()
 });
 var RECOVERY = z3.object({ evidence: REFERENCE, approvals: z3.tuple([REFERENCE, REFERENCE]) });
@@ -3759,7 +4155,11 @@ function route(handler2) {
     }
   };
 }
-function checkOperator(req) {
+function checkOperator(req, recovery = false) {
+  if (hostedMode()) {
+    if (hostedOperatorAuthorized(req, recovery)) return;
+    throw new OwnerError(403, "Hanya operator pemasangan yang berwenang.");
+  }
   const file = process.env.FAZCH_OPERATOR_KEY_FILE;
   const supplied = req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
   if (file && supplied) {
@@ -3786,6 +4186,10 @@ function legacyIds(state) {
   ])].sort();
 }
 function validateLegacy(state, legacy) {
+  if (hostedMode()) {
+    if (legacy) throw new OwnerError(409, "Pemetaan legacy hosted memerlukan prosedur cutover.");
+    return;
+  }
   const ids = legacyIds(state);
   if (JSON.stringify(ids) !== JSON.stringify([...legacy?.ids ?? []].sort()) || (state.adminCredentialHash || process.env.ADMIN_PASSWORD) && !legacy) {
     throw new OwnerError(409, "Inventaris legacy berubah atau belum disetujui. Periksa pemetaan sebelum melanjutkan.");
@@ -3812,7 +4216,7 @@ function deliverInvite(purpose, email, token) {
   url.hash = token;
   const subject = { setup: "Aktivasi Pemilik Toko", transfer: "Undangan serah terima Pemilik Toko", recovery: "Pemulihan faktor Pemilik Toko" }[purpose];
   const message = purpose === "recovery" ? "Sesi dan faktor lama sudah dicabut. Buka tautan untuk mendaftarkan faktor pengganti." : "Buka tautan untuk memverifikasi email dan mendaftarkan faktor.";
-  mailSink({ email, subject, message, url: url.href });
+  sendAuthMail({ email, subject, message, url: url.href }, Date.now() + (purpose === "transfer" ? DAY : 30 * MINUTE));
 }
 function usableGrant(auth, key, purpose) {
   const grant = auth?.ownerGrants?.[key];
@@ -3917,19 +4321,24 @@ function finishPreparation(auth, state, key, purpose, factors) {
 function installOwnerRoutes(app) {
   app.get("/api/operator/legacy", route((req, res) => {
     checkOperator(req);
-    const state = db.getState();
+    if (hostedMode()) throw new OwnerError(409, "Inventaris hosted memerlukan prosedur cutover.");
+    const state = accountState();
     if (state.auth?.installation?.owner) throw new OwnerError(409, "Setup pemilik sudah ditutup.");
     res.json({ ids: legacyIds(state), bootstrap: Boolean(state.adminCredentialHash || process.env.ADMIN_PASSWORD) });
   }));
   app.post("/api/operator/setup", route((req, res) => {
     checkOperator(req);
     const input = SETUP.safeParse(req.body);
-    if (!input.success) throw new OwnerError(400, "Isi nama toko, email sintetis .test dan persetujuan mapping jika diperlukan.");
+    if (!input.success) throw new OwnerError(400, "Isi nama toko, email dan persetujuan mapping jika diperlukan.");
     const { name, email, legacy } = input.data;
+    const binding = hostedTransaction()?.binding;
+    if (binding ? binding.store_name !== name || binding.setup_email !== email : !LOCAL_EMAIL.safeParse(email).success) {
+      throw new OwnerError(400, "Nama toko atau email tidak sesuai dengan konfigurasi pemasangan.");
+    }
     const token = authChange((auth, state) => {
       if (auth.installation?.owner) throw new OwnerError(409, "Setup pemilik sudah ditutup.");
       validateLegacy(state, legacy);
-      const installation = auth.installation ??= { id: crypto4.randomUUID(), origin: configuredOrigin().origin, name, setupEmail: email };
+      const installation = auth.installation ??= { id: binding?.id ?? crypto4.randomUUID(), origin: configuredOrigin().origin, name, setupEmail: email };
       Object.assign(installation, { name, setupEmail: email, legacy });
       return openGrant(auth, installation, "setup", email);
     });
@@ -3949,7 +4358,7 @@ function installOwnerRoutes(app) {
     res.status(202).json({ status: "sent" });
   }));
   app.post("/api/operator/recovery", route((req, res) => {
-    checkOperator(req);
+    checkOperator(req, true);
     const approval = RECOVERY.safeParse(req.body);
     if (!approval.success || (/* @__PURE__ */ new Set([approval.data.evidence, ...approval.data.approvals])).size !== 3) {
       throw new OwnerError(400, "Catat satu bukti identitas dan dua persetujuan independen.");
@@ -3975,14 +4384,14 @@ function installOwnerRoutes(app) {
   }));
   app.get("/api/admin/owner-transfer", route((req, res) => {
     ownerSession(req);
-    const grant = Object.values(db.getState().auth?.ownerGrants ?? {}).find((entry) => entry.purpose === "transfer" && entry.expiresAt > Date.now());
+    const grant = Object.values(accountState().auth?.ownerGrants ?? {}).find((entry) => entry.purpose === "transfer" && entry.expiresAt > Date.now());
     res.json({ pending: grant ? { email: grant.email, expiresAt: grant.expiresAt, ready: Boolean(grant.ready) } : null });
   }));
   app.post("/api/admin/owner-transfer", route((req, res) => {
     const active = ownerSession(req, true);
     if (!rateLimit(req, res, "transfer-invite", 6)) return;
-    const target = LOCAL_EMAIL.safeParse(req.body?.email);
-    if (!target.success || target.data === active.user.email.toLowerCase()) throw new OwnerError(400, "Masukkan email .test calon pemilik yang berbeda.");
+    const target = (hostedMode() ? emailSchema : LOCAL_EMAIL).safeParse(req.body?.email);
+    if (!target.success || target.data === active.user.email.toLowerCase()) throw new OwnerError(400, "Masukkan email calon pemilik yang berbeda.");
     const token = authChange((auth) => openGrant(auth, auth.installation, "transfer", target.data));
     deliverInvite("transfer", target.data, token);
     res.status(202).json({ status: "sent" });
@@ -3998,7 +4407,7 @@ function installOwnerRoutes(app) {
   }));
   app.post("/api/admin/owner-transfer/complete", route((req, res) => {
     const active = ownerSession(req, true);
-    const target = LOCAL_EMAIL.safeParse(req.body?.email);
+    const target = (hostedMode() ? emailSchema : LOCAL_EMAIL).safeParse(req.body?.email);
     authChange((auth, state) => {
       const key = Object.keys(auth.ownerGrants ?? {}).find((id) => auth.ownerGrants[id].purpose === "transfer");
       if (!key) throw new OwnerError(409, "Tidak ada serah terima aktif.");
@@ -4036,7 +4445,7 @@ function installOwnerRoutes(app) {
     app.post(base + "/inspect", route((req, res) => {
       const key = getKey(req, "inspect", res);
       if (!key) return;
-      const state = db.getState();
+      const state = accountState();
       const grant = usableGrant(state.auth, key, purpose);
       if (grant.candidate) return invalid();
       res.json({
@@ -4099,7 +4508,7 @@ function installOwnerRoutes(app) {
     app.post(base + "/passkey/options", route(async (req, res) => {
       const key = getKey(req, "passkey-options", res);
       if (!key) return;
-      const auth = db.getState().auth;
+      const auth = accountState().auth;
       const grant = usableGrant(auth, key, purpose);
       if (!grant.candidate || grant.ready) return invalid();
       const options = await generateRegistrationOptions2({
@@ -4145,7 +4554,7 @@ function installOwnerRoutes(app) {
 }
 
 // src/server/reviews.ts
-import { randomUUID as randomUUID2 } from "node:crypto";
+import { randomUUID as randomUUID3 } from "node:crypto";
 import fs4 from "node:fs";
 import path3 from "node:path";
 import { z as z4 } from "zod";
@@ -4230,7 +4639,7 @@ function installReviewRoutes(app) {
       ...[...previews.values()].map((preview) => preview.name)
     ]);
     const name = user?.fullName ?? availableAlias(taken);
-    const token = randomUUID2();
+    const token = randomUUID3();
     previews.set(token, { productId: product.id, voter, name, expires: now + 30 * 6e4 });
     res.json({ token, name });
   });
@@ -4262,14 +4671,14 @@ function installReviewRoutes(app) {
     try {
       if (normalized.length) fs4.mkdirSync(mediaDir, { recursive: true, mode: 448 });
       for (const bytes of normalized) {
-        const id = randomUUID2();
+        const id = randomUUID3();
         fs4.writeFileSync(path3.join(mediaDir, id), bytes, { flag: "wx", mode: 384 });
         photos.push({ id, status: "pending" });
       }
       db.commitLocalReviews((state) => {
         const proof = purchaseProof(state, user?.id, product.id);
         const review = {
-          id: randomUUID2(),
+          id: randomUUID3(),
           productId: product.id,
           authorName: preview.name,
           rating,
@@ -4335,10 +4744,17 @@ function installReviewRoutes(app) {
       }))
     )) });
   });
-  app.get("/api/admin/review-photos/:id", requireAdmin, (req, res) => {
+  app.get("/api/admin/review-photos/:id", requireAdmin, async (req, res, next) => {
     const result = findPhoto(req.params.id);
     if (!result || result.photo.status === "rejected") return void res.sendStatus(404);
-    res.type("image/webp").sendFile(path3.join(mediaDir, result.photo.id), { cacheControl: false });
+    const filename = path3.join(mediaDir, result.photo.id);
+    if (!hostedMode()) return void res.type("image/webp").sendFile(filename, { cacheControl: false });
+    try {
+      res.type("image/webp").send(await fs4.promises.readFile(filename));
+    } catch (error) {
+      if (error.code === "ENOENT") return void res.sendStatus(404);
+      next(error);
+    }
   });
   app.patch("/api/admin/review-photos/:id", requireAdmin, (req, res) => {
     if (!writable(req, res)) return;
@@ -4462,10 +4878,10 @@ function validateCartItemsServerSide(rawItems) {
 }
 async function createApp(options = {}) {
   const { attachFrontend = true } = options;
+  const hosted = process.env.VERCEL || options.hostedAuth !== void 0;
   await db.init();
   const app = express();
-  app.use(authBoundary);
-  app.get(/^\/admin(?:\/.*)?$/i, dashboardGuard);
+  if (!hosted) app.use(authBoundary);
   app.get(["/masuk", "/atur-ulang-sandi", "/verifikasi-email", "/setup-pemilik", "/calon-pemilik", "/pemulihan-pemilik"], (_req, res, next) => {
     noStore(res);
     next();
@@ -4493,6 +4909,11 @@ async function createApp(options = {}) {
       next(err);
     }
   });
+  if (hosted) {
+    app.use(hostedAuthMiddleware(options.hostedAuth === void 0 ? configureHostedAuth() : options.hostedAuth));
+    app.use(authBoundary);
+  }
+  app.get(/^\/admin(?:\/.*)?$/i, dashboardGuard);
   if (!process.env.VERCEL) {
     try {
       if (!fs5.existsSync(UPLOADS_DIR)) {
@@ -5020,13 +5441,13 @@ async function createApp(options = {}) {
   installAuthRoutes(app);
   installOwnerRoutes(app);
   app.get("/api/auth/me", requireAuth, (req, res) => {
-    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    const user = accountState().users.find((u) => u.id === req.session.sub);
     if (!user) {
       res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
       return;
     }
     res.json({
-      profile: toPublicProfile(user),
+      profile: customerProfile(user),
       wishlistProductIds: user.wishlistProductIds,
       cartItems: user.cartItems
     });
@@ -5041,15 +5462,15 @@ async function createApp(options = {}) {
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    const user = accountState().users.find((u) => u.id === req.session.sub);
     if (!user) {
       res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
       return;
     }
     user.fullName = parsed.data.fullName;
     user.phone = parsed.data.phone;
-    await db.persist();
-    res.json({ profile: toPublicProfile(user) });
+    if (!hostedMode()) await db.persist();
+    res.json({ profile: customerProfile(user) });
   });
   app.post("/api/auth/avatar", requireAuth, async (req, res) => {
     const schema = z5.object({
@@ -5062,7 +5483,7 @@ async function createApp(options = {}) {
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    const user = accountState().users.find((u) => u.id === req.session.sub);
     if (!user) {
       res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
       return;
@@ -5131,8 +5552,8 @@ async function createApp(options = {}) {
         }
         user.avatarUrl = `/uploads/avatars/${fileName}`;
       }
-      await db.persist();
-      res.status(201).json({ profile: toPublicProfile(user) });
+      if (!hostedMode()) await db.persist();
+      res.status(201).json({ profile: customerProfile(user) });
     } catch (err) {
       res.status(500).json({
         code: "AVATAR_UPLOAD_FAILED",
@@ -5141,7 +5562,7 @@ async function createApp(options = {}) {
     }
   });
   app.delete("/api/auth/avatar", requireAuth, async (req, res) => {
-    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    const user = accountState().users.find((u) => u.id === req.session.sub);
     if (!user) {
       res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
       return;
@@ -5157,8 +5578,8 @@ async function createApp(options = {}) {
       }
     }
     user.avatarUrl = null;
-    await db.persist();
-    res.json({ profile: toPublicProfile(user) });
+    if (!hostedMode()) await db.persist();
+    res.json({ profile: customerProfile(user) });
   });
   app.post("/api/auth/password", requireAuth, async (req, res) => {
     const parsed = changePasswordSchema.safeParse(req.body);
@@ -5166,7 +5587,7 @@ async function createApp(options = {}) {
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    const user = accountState().users.find((u) => u.id === req.session.sub);
     if (!user || !verifyPassword(parsed.data.currentPassword, user.passwordHash)) {
       res.status(400).json({
         code: "INVALID_PASSWORD",
@@ -5196,7 +5617,7 @@ async function createApp(options = {}) {
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    const user = accountState().users.find((u) => u.id === req.session.sub);
     if (!user) {
       res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
       return;
@@ -5209,11 +5630,11 @@ async function createApp(options = {}) {
       ...parsed.data,
       isDefault: parsed.data.isDefault || user.addresses.length === 0
     });
-    await db.persist();
-    res.status(201).json({ profile: toPublicProfile(user) });
+    if (!hostedMode()) await db.persist();
+    res.status(201).json({ profile: customerProfile(user) });
   });
   app.delete("/api/auth/addresses/:id", requireAuth, async (req, res) => {
-    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    const user = accountState().users.find((u) => u.id === req.session.sub);
     if (!user) {
       res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
       return;
@@ -5222,8 +5643,8 @@ async function createApp(options = {}) {
     if (user.addresses.length > 0 && !user.addresses.some((a) => a.isDefault)) {
       user.addresses[0].isDefault = true;
     }
-    await db.persist();
-    res.json({ profile: toPublicProfile(user) });
+    if (!hostedMode()) await db.persist();
+    res.json({ profile: customerProfile(user) });
   });
   app.post("/api/auth/sync", requireAuth, async (req, res) => {
     const schema = z5.object({
@@ -5235,7 +5656,7 @@ async function createApp(options = {}) {
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    const user = accountState().users.find((u) => u.id === req.session.sub);
     if (!user) {
       res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
       return;
@@ -5247,13 +5668,13 @@ async function createApp(options = {}) {
     res.json({ ok: true });
   });
   app.get("/api/auth/orders", requireAuth, (req, res) => {
-    const user = db.getState().users.find((u) => u.id === req.session.sub);
+    const user = accountState().users.find((u) => u.id === req.session.sub);
     if (!user) {
       res.status(404).json({ code: "NOT_FOUND", message: "Akun tidak ditemukan." });
       return;
     }
     const orders = db.getState().orders.filter(
-      (o) => o.userId === user.id || normalizeWhatsapp(o.customerPhone) === normalizeWhatsapp(user.phone)
+      (o) => o.userId === user.id || !hostedMode() && normalizeWhatsapp(o.customerPhone) === normalizeWhatsapp(user.phone)
     );
     res.json({ orders });
   });
@@ -5261,7 +5682,7 @@ async function createApp(options = {}) {
     res.status(410).json({ message: "Gunakan Masuk untuk mengakses akun admin." });
   });
   app.get("/api/admin/overview", requireAdmin, (req, res) => {
-    const state = db.getState();
+    const state = accountState();
     const rawPeriod = String(req.query.period || "30d");
     const period = rawPeriod === "7d" || rawPeriod === "30d" || rawPeriod === "90d" ? rawPeriod : "30d";
     res.json({
@@ -5275,15 +5696,16 @@ async function createApp(options = {}) {
       faqs: state.faqs.slice().sort((a, b) => a.sortOrder - b.sortOrder),
       settings: { ...state.settings, storeName: state.auth?.installation?.name },
       funnel: db.computeFunnelMetrics(period),
-      customers: db.getCustomerSummaries(),
-      users: db.getAdminUsers()
+      customers: aggregateCustomers(state.orders, state.users),
+      users: adminUsers()
     });
   });
   app.get("/api/admin/customers", requireAdmin, (_req, res) => {
-    res.json({ customers: db.getCustomerSummaries() });
+    const { orders, users } = accountState();
+    res.json({ customers: aggregateCustomers(orders, users) });
   });
   app.get("/api/admin/users", requireAdmin, (_req, res) => {
-    res.json({ users: db.getAdminUsers() });
+    res.json({ users: adminUsers() });
   });
   app.patch("/api/admin/users/:id/role", requireAdmin, (_req, res) => {
     res.status(410).json({ message: "Gunakan Serah terima kepemilikan di Pengaturan." });
@@ -6170,6 +6592,16 @@ async function createApp(options = {}) {
     await db.persist();
     res.json({ settings: db.getState().settings });
   });
+  if (hosted) {
+    app.get("/admin", async (_req, res, next) => {
+      try {
+        const html = await fs5.promises.readFile(options.hostedIndex ?? path4.resolve("dist/index.html"));
+        res.type("html").send(html);
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
   if (attachFrontend && !process.env.VERCEL) {
     const isProd = process.env.NODE_ENV === "production";
     if (!isProd) {
@@ -6201,10 +6633,26 @@ async function createApp(options = {}) {
       res.status(413).json({ message: "Ukuran unggahan melebihi batas." });
       return;
     }
-    console.error(`[FAZCH][API Error] ${req.method} ${req.path}:`, err);
+    if (hostedMode() && /^\/(?:admin|api\/(?:auth|admin|operator))(?:\/|$)/i.test(req.path)) {
+      console.error("[FAZCH][Auth] Protected request failed");
+    } else {
+      console.error(`[FAZCH][API Error] ${req.method} ${req.path}:`, err);
+    }
     res.status(500).json({ code: "INTERNAL_ERROR", message: "Terjadi kesalahan internal server." });
   });
   return app;
+}
+function adminUsers() {
+  if (!hostedMode()) return db.getAdminUsers();
+  const state = accountState();
+  return state.users.map((user) => ({
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    phone: user.phone,
+    createdAt: user.createdAt,
+    role: isOwner(state, user) ? "admin" : "user"
+  }));
 }
 var entryFile = process.argv[1] ? path4.resolve(process.argv[1]) : "";
 var currentFile = fileURLToPath(import.meta.url);
@@ -6244,7 +6692,7 @@ if (!process.env.VERCEL && entryFile === currentFile) {
 var appPromise = null;
 function getApp() {
   if (!appPromise) {
-    appPromise = createApp({ attachFrontend: false }).catch((err) => {
+    appPromise = createApp({ attachFrontend: false, hostedAuth: configureHostedAuth() }).catch((err) => {
       appPromise = null;
       throw err;
     });

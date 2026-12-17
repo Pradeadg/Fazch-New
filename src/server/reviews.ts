@@ -9,6 +9,7 @@ import type { Review, ReviewTopic } from '../types/fazch.js';
 import { configuredOrigin, noStore, optionalAuth, requireAdmin, type AuthRequest } from './auth.js';
 import { accountVoter, availableAlias, guestReviewVoter, photoUrl, publicReviews, purchaseProof, type PhotoStatus, type StoredReviewPhoto } from './reviewData.js';
 import { db, LOCAL_DATA_DIR } from './store.js';
+import { hostedMode } from './hostedAuth.js';
 
 const mediaDir = path.join(LOCAL_DATA_DIR, 'private-review-media');
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -204,10 +205,17 @@ export function installReviewRoutes(app: Express): void {
     )) });
   });
 
-  app.get('/api/admin/review-photos/:id', requireAdmin, (req, res) => {
+  app.get('/api/admin/review-photos/:id', requireAdmin, async (req, res, next) => {
     const result = findPhoto(req.params.id);
     if (!result || result.photo.status === 'rejected') return void res.sendStatus(404);
-    res.type('image/webp').sendFile(path.join(mediaDir, result.photo.id), { cacheControl: false });
+    const filename = path.join(mediaDir, result.photo.id);
+    if (!hostedMode()) return void res.type('image/webp').sendFile(filename, { cacheControl: false });
+    try {
+      res.type('image/webp').send(await fs.promises.readFile(filename));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return void res.sendStatus(404);
+      next(error);
+    }
   });
 
   app.patch('/api/admin/review-photos/:id', requireAdmin, (req: AuthRequest, res) => {

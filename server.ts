@@ -29,7 +29,6 @@ import {
   db,
   nextOrderNumber,
   stockPhaseOf,
-  toPublicProfile,
   UPLOADS_DIR,
   verifyMidtransSignature,
   verifyPassword,
@@ -42,9 +41,11 @@ import {
 import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, ValidatedCartItem } from './src/types/fazch.js';
 
 import {
-  authBoundary, authChange, configuredOrigin, dashboardGuard, installAuthRoutes, noStore,
+  accountState, authBoundary, authChange, configuredOrigin, customerProfile, dashboardGuard, installAuthRoutes, isOwner, noStore,
   optionalAuth, requireAdmin, requireAuth, revokePassword, type AuthRequest as AuthedRequest,
 } from './src/server/auth.js';
+import { configureHostedAuth, hostedAuthMiddleware, hostedMode, type HostedAuthConfig } from './src/server/hostedAuth.js';
+import { aggregateCustomers } from './src/utils/adminMetrics.js';
 import { MINUTE } from './src/server/authState.js';
 import { installOwnerRoutes } from './src/server/owner.js';
 import { installReviewRoutes } from './src/server/reviews.js';
@@ -160,13 +161,13 @@ function validateCartItemsServerSide(rawItems: Array<{ variantId: string; qty: n
   return { items, hasIssues, totalWeightGrams };
 }
 
-export async function createApp(options: { attachFrontend?: boolean } = {}): Promise<express.Express> {
+export async function createApp(options: { attachFrontend?: boolean; hostedAuth?: HostedAuthConfig | null; hostedIndex?: string } = {}): Promise<express.Express> {
   const { attachFrontend = true } = options;
+  const hosted = process.env.VERCEL || options.hostedAuth !== undefined;
   await db.init();
 
   const app = express();
-  app.use(authBoundary);
-  app.get(/^\/admin(?:\/.*)?$/i, dashboardGuard);
+  if (!hosted) app.use(authBoundary);
   app.get(['/masuk', '/atur-ulang-sandi', '/verifikasi-email', '/setup-pemilik', '/calon-pemilik', '/pemulihan-pemilik'], (_req, res, next) => {
     noStore(res);
     next();
@@ -197,6 +198,12 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       next(err);
     }
   });
+
+  if (hosted) {
+    app.use(hostedAuthMiddleware(options.hostedAuth === undefined ? configureHostedAuth() : options.hostedAuth));
+    app.use(authBoundary);
+  }
+  app.get(/^\/admin(?:\/.*)?$/i, dashboardGuard);
 
   if (!process.env.VERCEL) {
     try {
@@ -803,13 +810,13 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   installOwnerRoutes(app);
 
   app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
-    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    const user = accountState().users.find((u) => u.id === req.session!.sub);
     if (!user) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
       return;
     }
     res.json({
-      profile: toPublicProfile(user),
+      profile: customerProfile(user),
       wishlistProductIds: user.wishlistProductIds,
       cartItems: user.cartItems,
     });
@@ -829,15 +836,15 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    const user = accountState().users.find((u) => u.id === req.session!.sub);
     if (!user) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
       return;
     }
     user.fullName = parsed.data.fullName;
     user.phone = parsed.data.phone;
-    await db.persist();
-    res.json({ profile: toPublicProfile(user) });
+    if (!hostedMode()) await db.persist();
+    res.json({ profile: customerProfile(user) });
   });
 
   app.post('/api/auth/avatar', requireAuth, async (req: AuthedRequest, res) => {
@@ -852,7 +859,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       return;
     }
 
-    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    const user = accountState().users.find((u) => u.id === req.session!.sub);
     if (!user) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
       return;
@@ -925,8 +932,8 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
         user.avatarUrl = `/uploads/avatars/${fileName}`;
       }
 
-      await db.persist();
-      res.status(201).json({ profile: toPublicProfile(user) });
+      if (!hostedMode()) await db.persist();
+      res.status(201).json({ profile: customerProfile(user) });
     } catch (err) {
       res.status(500).json({
         code: 'AVATAR_UPLOAD_FAILED',
@@ -936,7 +943,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   });
 
   app.delete('/api/auth/avatar', requireAuth, async (req: AuthedRequest, res) => {
-    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    const user = accountState().users.find((u) => u.id === req.session!.sub);
     if (!user) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
       return;
@@ -952,8 +959,8 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       }
     }
     user.avatarUrl = null;
-    await db.persist();
-    res.json({ profile: toPublicProfile(user) });
+    if (!hostedMode()) await db.persist();
+    res.json({ profile: customerProfile(user) });
   });
 
   app.post('/api/auth/password', requireAuth, async (req: AuthedRequest, res) => {
@@ -962,7 +969,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    const user = accountState().users.find((u) => u.id === req.session!.sub);
     if (!user || !verifyPassword(parsed.data.currentPassword, user.passwordHash)) {
       res.status(400).json({
         code: 'INVALID_PASSWORD',
@@ -993,7 +1000,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    const user = accountState().users.find((u) => u.id === req.session!.sub);
     if (!user) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
       return;
@@ -1006,12 +1013,12 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       ...parsed.data,
       isDefault: parsed.data.isDefault || user.addresses.length === 0,
     });
-    await db.persist();
-    res.status(201).json({ profile: toPublicProfile(user) });
+    if (!hostedMode()) await db.persist();
+    res.status(201).json({ profile: customerProfile(user) });
   });
 
   app.delete('/api/auth/addresses/:id', requireAuth, async (req: AuthedRequest, res) => {
-    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    const user = accountState().users.find((u) => u.id === req.session!.sub);
     if (!user) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
       return;
@@ -1020,8 +1027,8 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     if (user.addresses.length > 0 && !user.addresses.some((a) => a.isDefault)) {
       user.addresses[0].isDefault = true;
     }
-    await db.persist();
-    res.json({ profile: toPublicProfile(user) });
+    if (!hostedMode()) await db.persist();
+    res.json({ profile: customerProfile(user) });
   });
 
   app.post('/api/auth/sync', requireAuth, async (req: AuthedRequest, res) => {
@@ -1034,7 +1041,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       res.status(400).json(formatZodError(parsed.error));
       return;
     }
-    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    const user = accountState().users.find((u) => u.id === req.session!.sub);
     if (!user) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
       return;
@@ -1047,7 +1054,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   });
 
   app.get('/api/auth/orders', requireAuth, (req: AuthedRequest, res) => {
-    const user = db.getState().users.find((u) => u.id === req.session!.sub);
+    const user = accountState().users.find((u) => u.id === req.session!.sub);
     if (!user) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Akun tidak ditemukan.' });
       return;
@@ -1055,7 +1062,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     const orders = db
       .getState()
       .orders.filter(
-        (o) => o.userId === user.id || normalizeWhatsapp(o.customerPhone) === normalizeWhatsapp(user.phone)
+        (o) => o.userId === user.id || (!hostedMode() && normalizeWhatsapp(o.customerPhone) === normalizeWhatsapp(user.phone))
       );
     res.json({ orders });
   });
@@ -1065,7 +1072,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   });
 
   app.get('/api/admin/overview', requireAdmin, (req, res) => {
-    const state = db.getState();
+    const state = accountState();
     const rawPeriod = String(req.query.period || '30d');
     const period: AnalyticsPeriod =
       rawPeriod === '7d' || rawPeriod === '30d' || rawPeriod === '90d' ? rawPeriod : '30d';
@@ -1080,17 +1087,18 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       faqs: state.faqs.slice().sort((a, b) => a.sortOrder - b.sortOrder),
       settings: { ...state.settings, storeName: state.auth?.installation?.name },
       funnel: db.computeFunnelMetrics(period),
-      customers: db.getCustomerSummaries(),
-      users: db.getAdminUsers(),
+      customers: aggregateCustomers(state.orders, state.users),
+      users: adminUsers(),
     });
   });
 
   app.get('/api/admin/customers', requireAdmin, (_req, res) => {
-    res.json({ customers: db.getCustomerSummaries() });
+    const { orders, users } = accountState();
+    res.json({ customers: aggregateCustomers(orders, users) });
   });
 
   app.get('/api/admin/users', requireAdmin, (_req, res) => {
-    res.json({ users: db.getAdminUsers() });
+    res.json({ users: adminUsers() });
   });
 
   app.patch('/api/admin/users/:id/role', requireAdmin, (_req, res) => {
@@ -2075,6 +2083,16 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   });
 
   // --- Vite Dev Middleware / Production Static Hosting ---
+  if (hosted) {
+    app.get('/admin', async (_req, res, next) => {
+      try {
+        const html = await fs.promises.readFile(options.hostedIndex ?? path.resolve('dist/index.html'));
+        res.type('html').send(html);
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
   if (attachFrontend && !process.env.VERCEL) {
     const isProd = process.env.NODE_ENV === 'production';
     if (!isProd) {
@@ -2107,11 +2125,24 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       res.status(413).json({ message: 'Ukuran unggahan melebihi batas.' });
       return;
     }
-    console.error(`[FAZCH][API Error] ${req.method} ${req.path}:`, err);
+    if (hostedMode() && /^\/(?:admin|api\/(?:auth|admin|operator))(?:\/|$)/i.test(req.path)) {
+      console.error('[FAZCH][Auth] Protected request failed');
+    } else {
+      console.error(`[FAZCH][API Error] ${req.method} ${req.path}:`, err);
+    }
     res.status(500).json({ code: 'INTERNAL_ERROR', message: 'Terjadi kesalahan internal server.' });
   });
 
   return app;
+}
+
+function adminUsers() {
+  if (!hostedMode()) return db.getAdminUsers();
+  const state = accountState();
+  return state.users.map((user) => ({
+    id: user.id, email: user.email, fullName: user.fullName, phone: user.phone, createdAt: user.createdAt,
+    role: isOwner(state, user) ? 'admin' : 'user',
+  }));
 }
 
 export default createApp;

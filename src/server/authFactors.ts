@@ -1,16 +1,16 @@
 import type { Express, Request, Response } from 'express';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { Secret, TOTP } from 'otpauth';
-import { activeSession, authChange, configuredOrigin, issueSession, rateLimit, sendIssuedCookie } from './auth.js';
+import { accountState, activeSession, authChange, configuredOrigin, issueSession, rateLimit, sendIssuedCookie } from './auth.js';
 import { expiresAt, MINUTE, RECOVERY_WINDOW, revokeSessions, type AuthState, type DeviceSession, type Factors } from './authState.js';
 import { adminTab } from '../utils/authNavigation.js';
-import { db, verifyPassword } from './store.js';
+import { verifyPassword } from './store.js';
 
 type Active = NonNullable<ReturnType<typeof activeSession>>;
 const FAILURE = 'Verifikasi belum berhasil. Coba lagi atau gunakan metode yang sudah kamu daftarkan.';
 
 function factorsFor(userId: string): Factors {
-  return db.getState().auth?.factors[userId] ?? { passkeys: [] };
+  return accountState().auth?.factors[userId] ?? { passkeys: [] };
 }
 
 function canEnroll(active: Active, now = Date.now()): boolean {
@@ -18,7 +18,7 @@ function canEnroll(active: Active, now = Date.now()): boolean {
 }
 
 export function authenticator(secret: string, label: string): TOTP {
-  return new TOTP({ issuer: db.getState().auth?.installation?.name || 'FAZCH', label, secret: Secret.fromBase32(secret) });
+  return new TOTP({ issuer: accountState().auth?.installation?.name || 'FAZCH', label, secret: Secret.fromBase32(secret) });
 }
 
 export function verifyTotp(secret: string, code: unknown, lastStep: number, now: number): number | null {
@@ -88,7 +88,7 @@ export function installFactorRoutes(app: Express): void {
     try {
       const options = enroll
         ? await generateRegistrationOptions({
-            rpName: db.getState().auth?.installation?.name || 'FAZCH', rpID: hostname, userName: active.user.email,
+            rpName: accountState().auth?.installation?.name || 'FAZCH', rpID: hostname, userName: active.user.email,
             userID: Buffer.from(active.user.id), excludeCredentials: credentials,
             authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
           })
@@ -123,7 +123,7 @@ export function installFactorRoutes(app: Express): void {
         const result = await verifyRegistrationResponse({ response, ...expected });
         if (!result.verified || !sameChallenge(req, active, challenge) || !canEnroll(active)) return reject(res);
         const credential = result.registrationInfo.credential;
-        if (Object.values(db.getState().auth?.factors ?? {}).some((factor) => factor.passkeys.some((key) => key.id === credential.id))) return reject(res);
+        if (Object.values(accountState().auth?.factors ?? {}).some((factor) => factor.passkeys.some((key) => key.id === credential.id))) return reject(res);
         const current = factorsFor(active.user.id);
         authChange((auth) => finishEnrollment(auth, active, {
           ...current, passkeys: [...current.passkeys, { ...credential, publicKey: Buffer.from(credential.publicKey).toString('base64url') }],

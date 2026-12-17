@@ -370,7 +370,7 @@ class FazchStore {
     try {
       const client = getSupabaseClient();
       if (!client) return;
-      const remote = await loadStateFromSupabase(client);
+      const remote = await loadStateFromSupabase(client, { separateAuth: Boolean(process.env.VERCEL) });
       this.lastRefreshAt = Date.now();
       if (remote) {
         this.state = hydrateDatabaseState(remote);
@@ -379,6 +379,24 @@ class FazchStore {
       }
     } catch (err) {
       console.warn('[FAZCH][Supabase] refresh failed, continuing with local/memory state:', err);
+    }
+  }
+
+  public async refreshHostedAdmin(): Promise<boolean> {
+    try {
+      const client = getSupabaseClient();
+      if (!client) return false;
+      const access = await client.rpc('fazch_hosted_store_access');
+      if (access.error || access.data !== true) return false;
+      const remote = await loadStateFromSupabase(client, { separateAuth: true, strict: true });
+      if (!remote) return false;
+      this.lastRefreshAt = Date.now();
+      this.state = hydrateDatabaseState(remote);
+      this.lastSyncedState = structuredClone(this.state);
+      this.sweepExpiredOrders();
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -394,7 +412,9 @@ class FazchStore {
         if (candidate.filePath.startsWith(candidate.dir + path.sep) && fs.existsSync(candidate.filePath)) {
           const raw = fs.readFileSync(candidate.filePath, 'utf8');
           const parsed = JSON.parse(raw) as Partial<DatabaseState>;
-          return hydrateDatabaseState(parsed);
+          return hydrateDatabaseState(process.env.VERCEL
+            ? { ...parsed, users: [], auth: undefined, adminCredentialHash: null }
+            : parsed);
         }
       } catch (error) {
         if (OVERRIDE_DATA_DIR && candidate.filePath === STORE_PATH) throw error;
