@@ -165,7 +165,7 @@ export async function createApp(options: { attachFrontend?: boolean; hostedAuth?
   const { attachFrontend = true } = options;
   const hosted = process.env.VERCEL || options.hostedAuth !== undefined;
   const hostedCommerce = Boolean(process.env.VERCEL) || options.hostedAuth?.requireCommerce === true;
-  await db.init();
+  await db.init(hostedCommerce);
 
   const app = express();
   if (!hosted) app.use(authBoundary);

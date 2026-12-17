@@ -3265,15 +3265,15 @@ var FazchStore = class {
     this.persistQueue = Promise.resolve();
     this.rateLimits = /* @__PURE__ */ new Map();
     this.state = this.loadInitialState();
-    this.sweepExpiredOrders(false);
   }
   isUsingSupabase() {
     return Boolean(getSupabaseClient());
   }
-  async init() {
+  async init(readOnly = hostedCommerceRequired()) {
     if (!this.initPromise) {
-      this.initPromise = this.refresh(true).then(() => {
-        if (process.env.VERCEL || this.isUsingSupabase()) return;
+      if (!readOnly) this.sweepExpiredOrders(false);
+      this.initPromise = this.refresh(true, readOnly).then(() => {
+        if (readOnly || this.isUsingSupabase()) return;
         const before = Object.keys(this.state.reviewData ?? {}).length;
         migrateReviews(this.state);
         if (Object.keys(this.state.reviewData ?? {}).length !== before && OVERRIDE_DATA_DIR && fs.existsSync(STORE_PATH)) {
@@ -3287,12 +3287,12 @@ var FazchStore = class {
     }
     return this.initPromise;
   }
-  async refresh(force = false, readOnly = Boolean(process.env.VERCEL)) {
+  async refresh(force = false, readOnly = hostedCommerceRequired()) {
     if (!force && Date.now() - this.lastRefreshAt < 2e3) return;
     try {
       const client = getSupabaseClient();
       if (!client) return;
-      const remote = await loadStateFromSupabase(client, { separateAuth: readOnly });
+      const remote = await loadStateFromSupabase(client, { separateAuth: readOnly, strict: readOnly });
       this.lastRefreshAt = Date.now();
       if (remote) {
         this.state = hydrateDatabaseState(remote);
@@ -3401,7 +3401,7 @@ var FazchStore = class {
     }
   }
   getState() {
-    this.sweepExpiredOrders();
+    if (!hostedCommerceRequired()) this.sweepExpiredOrders();
     return this.state;
   }
   checkRateLimit(bucketKey, limit, windowMs) {
@@ -4993,7 +4993,7 @@ async function createApp(options = {}) {
   const { attachFrontend = true } = options;
   const hosted = process.env.VERCEL || options.hostedAuth !== void 0;
   const hostedCommerce = Boolean(process.env.VERCEL) || options.hostedAuth?.requireCommerce === true;
-  await db.init();
+  await db.init(hostedCommerce);
   const app = express();
   if (!hosted) app.use(authBoundary);
   app.get(["/masuk", "/atur-ulang-sandi", "/verifikasi-email", "/setup-pemilik", "/calon-pemilik", "/pemulihan-pemilik"], (_req, res, next) => {

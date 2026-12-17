@@ -17,6 +17,7 @@
     "test": "tsx --test src/utils/format.test.ts src/utils/adminMetrics.test.ts src/server/supabase.test.ts src/server/orders.integration.test.ts src/server/admin.integration.test.ts src/server/auth.integration.test.ts src/server/owner.integration.test.ts src/server/reviews.integration.test.ts src/server/hostedAuth.test.ts",
     "test:checkout": "tsx --test tests/checkout.browser.test.ts",
     "test:auth": "tsx --test tests/auth.browser.test.ts",
+    "test:hosted-commerce": "node --test tests/hosted-commerce.test.mjs",
     "test:mobile-layout": "tsx --test tests/mobile-layout.browser.test.ts",
     "test:audit41": "tsx --test tests/audit-item41.browser.test.ts"
   },

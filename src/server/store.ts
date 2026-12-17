@@ -340,17 +340,17 @@ class FazchStore {
 
   constructor() {
     this.state = this.loadInitialState();
-    this.sweepExpiredOrders(false);
   }
 
   public isUsingSupabase(): boolean {
     return Boolean(getSupabaseClient());
   }
 
-  public async init(): Promise<void> {
+  public async init(readOnly = hostedCommerceRequired()): Promise<void> {
     if (!this.initPromise) {
-      this.initPromise = this.refresh(true).then(() => {
-        if (process.env.VERCEL || this.isUsingSupabase()) return;
+      if (!readOnly) this.sweepExpiredOrders(false);
+      this.initPromise = this.refresh(true, readOnly).then(() => {
+        if (readOnly || this.isUsingSupabase()) return;
         const before = Object.keys(this.state.reviewData ?? {}).length;
         migrateReviews(this.state);
         if (Object.keys(this.state.reviewData ?? {}).length !== before && OVERRIDE_DATA_DIR && fs.existsSync(STORE_PATH)) {
@@ -365,13 +365,13 @@ class FazchStore {
     return this.initPromise;
   }
 
-  public async refresh(force = false, readOnly = Boolean(process.env.VERCEL)): Promise<void> {
+  public async refresh(force = false, readOnly = hostedCommerceRequired()): Promise<void> {
     if (!force && Date.now() - this.lastRefreshAt < 2000) return;
 
     try {
       const client = getSupabaseClient();
       if (!client) return;
-      const remote = await loadStateFromSupabase(client, { separateAuth: readOnly });
+      const remote = await loadStateFromSupabase(client, { separateAuth: readOnly, strict: readOnly });
       this.lastRefreshAt = Date.now();
       if (remote) {
         this.state = hydrateDatabaseState(remote);
@@ -496,7 +496,7 @@ class FazchStore {
   }
 
   public getState(): DatabaseState {
-    this.sweepExpiredOrders();
+    if (!hostedCommerceRequired()) this.sweepExpiredOrders();
     return this.state;
   }
 
