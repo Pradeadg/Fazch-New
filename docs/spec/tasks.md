@@ -247,7 +247,7 @@ Batch 1 disetujui untuk implementasi dan pengujian lokal pada `842df77a7383e7d58
 
 #### Model Pemilik Toko — spec untuk review
 
-Pekerjaan pada tahap ini berhenti pada review dokumen 20.16. Implementasi, pengujian target dan cutover menunggu otorisasi sesuai tahapnya.
+Item 46 mengotorisasi kesiapan hosted untuk 20.17–20.20 melalui kode, migrasi dan fixture yang dapat ditinjau. Penerimaan produksi, keputusan OA2 dan cutover tetap mengikuti persetujuan pemilik per tahap.
 
 - [ ] 20.16 **Review spec oleh pemilik.** Tinjau setup terproteksi, serah terima, recovery, mapping legacy dan keputusan OA2 memakai design §15.2.3 serta T23.1–T23.13.
 - [ ] 20.17 **Pemasangan, setup dan guard.** Terapkan isolasi per pemasangan, konfigurasi oleh operator, verifikasi email dan faktor sebelum aktivasi, penutupan klaim pertama, dan otorisasi berdasarkan akun pemilik aktif. Pertahankan Masuk, sesi pelanggan, checkout tamu dan navigasi Dashboard ↔ toko. Dep. 20.16. — _Req: R23.1–R23.5, R23.7–R23.11; T23.1–T23.5, T23.7–T23.11_
