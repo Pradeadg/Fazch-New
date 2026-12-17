@@ -2550,14 +2550,423 @@ async function deleteAvatarFromSupabaseStorage(client, avatarUrl) {
   logSupabaseError("avatars.remove", error);
 }
 
+// src/server/hostedAuth.ts
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
+import pg from "pg";
+
+// src/server/authState.ts
+var MINUTE = 6e4;
+var DAY = 24 * 60 * MINUTE;
+var RECOVERY_WINDOW = 15 * MINUTE;
+var SESSION_LIMITS = {
+  customer: { idle: 30 * MINUTE, absolute: 12 * 60 * MINUTE },
+  persistent: { idle: 7 * DAY, absolute: 30 * DAY },
+  pending: { idle: 5 * MINUTE, absolute: 5 * MINUTE },
+  admin: { idle: 15 * MINUTE, absolute: 8 * 60 * MINUTE }
+};
+function expiresAt(session) {
+  const limits = SESSION_LIMITS[session.kind];
+  return Math.min(session.createdAt + limits.absolute, session.activeAt + limits.idle);
+}
+function emptyAuthState() {
+  return { sessions: {}, links: {}, factors: {}, ownerGrants: {}, audit: [] };
+}
+function revokeSessions(state, userId) {
+  for (const [key, session] of Object.entries(state.sessions)) {
+    if (session.userId === userId) delete state.sessions[key];
+  }
+}
+
+// src/server/hostedMail.ts
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
+function resendSender(from, apiKey, transport = fetch) {
+  return async (id, entry) => {
+    try {
+      const response = await transport("https://api.resend.com/emails", {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(4e3),
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": id },
+        body: JSON.stringify({
+          from,
+          to: [entry.email],
+          subject: entry.subject,
+          text: [entry.message, entry.url].filter(Boolean).join("\n\n")
+        })
+      });
+      await response.body?.cancel();
+      if (response.ok) return "sent";
+      return response.status >= 500 || [408, 409, 429].includes(response.status) ? "retry" : "rejected";
+    } catch {
+      return "retry";
+    }
+  };
+}
+function associatedData(installation, id) {
+  return Buffer.from(`${installation}/${id}`, "utf8");
+}
+function sealMail(key, installation, entry, expiresAt2) {
+  const id = randomUUID();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv).setAAD(associatedData(installation, id));
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(entry), "utf8"), cipher.final()]);
+  return { id, expiresAt: expiresAt2, payload: Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64url") };
+}
+function openMail(key, installation, id, payload) {
+  const bytes = Buffer.from(payload, "base64url");
+  const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
+  decipher.setAAD(associatedData(installation, id));
+  decipher.setAuthTag(bytes.subarray(12, 28));
+  return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8"));
+}
+async function deliverNextMail(pool, installation, key, send) {
+  const lease = randomUUID();
+  const expired = await pool.query(`
+    with discarded as (
+      delete from fazch_auth.outbox where installation_id = $1
+        and (lease is null or available_at <= now())
+        and (expires_at <= now() or attempts >= 6)
+      returning case when expires_at <= now() then 'expired' else 'attempts_exhausted' end as reason
+    )
+    insert into fazch_auth.mail_failure (installation_id, day, reason, total)
+    select $1, (now() at time zone 'UTC')::date, reason, count(*) from discarded group by reason
+    on conflict (installation_id, day, reason) do update
+      set total = fazch_auth.mail_failure.total + excluded.total`, [installation]);
+  const { rows: [mail] } = await pool.query(`
+    update fazch_auth.outbox set lease = $2, available_at = now() + interval '1 minute', attempts = attempts + 1
+    where id = (
+      select id from fazch_auth.outbox
+      where installation_id = $1 and available_at <= now() and expires_at > now() and attempts < 6
+      order by available_at, id limit 1 for update skip locked
+    ) returning id, payload, attempts`, [installation, lease]);
+  if (!mail) return expired.rowCount ? "failed" : "empty";
+  let entry;
+  try {
+    entry = openMail(key, installation, mail.id, mail.payload);
+  } catch {
+    await discardFailure("invalid_payload");
+    return "failed";
+  }
+  let result;
+  try {
+    result = await send(mail.id, entry);
+  } catch {
+    result = "retry";
+  }
+  if (result === "retry" && mail.attempts < 6) {
+    await pool.query(`update fazch_auth.outbox set lease = null, available_at = now() + $4 * interval '1 second'
+      where installation_id = $1 and id = $2 and lease = $3`, [installation, mail.id, lease, 15 * 2 ** mail.attempts]);
+    return "retry";
+  }
+  if (result === "sent") {
+    await pool.query("delete from fazch_auth.outbox where installation_id = $1 and id = $2 and lease = $3", [installation, mail.id, lease]);
+    return "sent";
+  }
+  await discardFailure(result === "retry" ? "attempts_exhausted" : "rejected");
+  return "failed";
+  async function discardFailure(reason) {
+    await pool.query(`
+      with discarded as (
+        delete from fazch_auth.outbox where installation_id = $1 and id = $2 and lease = $3
+        returning installation_id
+      )
+      insert into fazch_auth.mail_failure (installation_id, day, reason, total)
+      select installation_id, (now() at time zone 'UTC')::date, $4, 1 from discarded
+      on conflict (installation_id, day, reason) do update
+        set total = fazch_auth.mail_failure.total + excluded.total`, [installation, mail.id, lease, reason]);
+  }
+}
+
+// src/server/hostedAuth.ts
+var RUNTIME_ROLE = "fazch_auth_runtime";
+var TOKEN = /^[A-Za-z0-9_-]{43}$/;
+var DIGEST = /^[a-f0-9]{64}$/;
+var UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+var hostedCookie = "__Host-fazch_session";
+var context = new AsyncLocalStorage();
+function hostedMode() {
+  return context.getStore() !== void 0 || Boolean(process.env.VERCEL);
+}
+function hostedOrigin() {
+  return context.getStore()?.config?.origin ?? null;
+}
+function hostedCommerceRequired() {
+  return Boolean(process.env.VERCEL) || context.getStore()?.config?.requireCommerce === true;
+}
+function hostedTransaction() {
+  const transaction = context.getStore()?.transaction;
+  return transaction?.active ? transaction : void 0;
+}
+function canonicalHttpsOrigin(raw, rpId) {
+  try {
+    const origin = new URL(raw ?? "");
+    if (raw !== origin.origin || origin.protocol !== "https:" || origin.port || rpId !== origin.hostname || !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(origin.hostname) || origin.hostname.endsWith(".localhost")) return null;
+    return origin;
+  } catch {
+    return null;
+  }
+}
+function configureHostedAuth(env = process.env) {
+  if (env.FAZCH_HOSTED_AUTH !== "1" || env.VERCEL_ENV === "production" || env.VERCEL && env.VERCEL_ENV !== "preview") return null;
+  const origin = canonicalHttpsOrigin(env.FAZCH_AUTH_ORIGIN, env.FAZCH_AUTH_RP_ID);
+  const installationId = env.FAZCH_AUTH_INSTALLATION_ID ?? "";
+  const operatorDigest = env.FAZCH_AUTH_OPERATOR_DIGEST ?? "";
+  const recoveryDigest = env.FAZCH_AUTH_RECOVERY_DIGEST || void 0;
+  const mailWorkerDigest = env.FAZCH_AUTH_MAIL_WORKER_DIGEST ?? "";
+  const encodedKey = env.FAZCH_AUTH_OUTBOX_KEY ?? "";
+  const apiKey = env.FAZCH_AUTH_RESEND_KEY;
+  const from = env.FAZCH_AUTH_MAIL_FROM;
+  if (!origin || !UUID.test(installationId) || !DIGEST.test(operatorDigest) || !DIGEST.test(mailWorkerDigest) || recoveryDigest && (!DIGEST.test(recoveryDigest) || recoveryDigest === operatorDigest || recoveryDigest === mailWorkerDigest) || operatorDigest === mailWorkerDigest || !TOKEN.test(encodedKey) || env.FAZCH_AUTH_MAIL_PROVIDER !== "resend" || !apiKey || !/^re_[A-Za-z0-9_-]+$/.test(apiKey) || !from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from) || !env.SUPABASE_SERVICE_ROLE_KEY?.trim()) return null;
+  try {
+    const api = new URL(env.SUPABASE_URL ?? "");
+    const project = api.hostname.match(/^([a-z0-9]+)\.supabase\.co$/)?.[1];
+    const db2 = new URL(env.FAZCH_AUTH_DATABASE_URL ?? "");
+    if (!project || api.origin !== env.SUPABASE_URL || api.protocol !== "https:" || !db2.password || db2.search || db2.hash || db2.protocol !== "postgresql:" || db2.pathname !== "/postgres") return null;
+    const direct = db2.hostname === `db.${project}.supabase.co` && db2.port === "5432" && db2.username === RUNTIME_ROLE;
+    const pooled = db2.hostname.endsWith(".pooler.supabase.com") && db2.port === "6543" && db2.username === `${RUNTIME_ROLE}.${project}`;
+    if (!direct && !pooled) return null;
+    const pool = new pg.Pool({
+      connectionString: db2.href,
+      ssl: { rejectUnauthorized: true, ca: env.FAZCH_AUTH_DATABASE_CA || void 0 },
+      max: 2,
+      idleTimeoutMillis: 1e4,
+      connectionTimeoutMillis: 3e3,
+      query_timeout: 6e3,
+      allowExitOnIdle: true
+    });
+    pool.on("error", () => console.error("[FAZCH][Auth] Idle database connection failed"));
+    return {
+      origin,
+      installationId,
+      operatorDigest,
+      recoveryDigest,
+      mailWorkerDigest,
+      mailKey: Buffer.from(encodedKey, "base64url"),
+      send: resendSender(from, apiKey),
+      pool,
+      requireCommerce: true
+    };
+  } catch {
+    return null;
+  }
+}
+function bearerMatches(req, digest) {
+  const token = req.headers.authorization?.split(" ");
+  return Boolean(digest && token?.length === 2 && token[0] === "Bearer" && TOKEN.test(token[1]) && timingSafeEqual(Buffer.from(digest, "hex"), createHash("sha256").update(token[1]).digest()));
+}
+function hostedOperatorAuthorized(req, recovery = false) {
+  const config = context.getStore()?.config;
+  return bearerMatches(req, recovery ? config?.recoveryDigest : config?.operatorDigest);
+}
+function enqueueHostedMail(entry, expiresAt2) {
+  const scope = context.getStore();
+  const transaction = hostedTransaction();
+  if (!scope?.config || !transaction) throw new Error("Hosted auth transaction unavailable");
+  transaction.outbox.push(sealMail(scope.config.mailKey, transaction.binding.id, entry, expiresAt2));
+}
+function hostedRateLimit(req, action, limit) {
+  const transaction = hostedTransaction();
+  if (!transaction) return false;
+  const limits = transaction.document.limits ??= {};
+  const now = Date.now();
+  const forwarded = req.headers["x-vercel-forwarded-for"];
+  const ip = typeof forwarded === "string" && isIP(forwarded) ? forwarded : req.socket.remoteAddress ?? "unknown";
+  const key = createHash("sha256").update(`${action}:${ip}`).digest("hex");
+  for (const [entry, value] of Object.entries(limits)) if (value.until <= now) delete limits[entry];
+  if (!limits[key] && Object.keys(limits).length >= 5e3) return false;
+  const bucket = limits[key] ??= { count: 0, until: now + MINUTE };
+  if (bucket.count >= limit) return false;
+  bucket.count += 1;
+  return true;
+}
+var guardedPage = /^\/admin(?:\/|$)/i;
+var guardedApi = /^\/api\/(?:auth|admin|operator)(?:\/|$)/i;
+var optionalApi = /^\/api\/(?:orders(?:\/|$)|products\/[^/]+\/reviews(?:\/|$))/i;
+var setupApi = /^\/api\/(?:operator\/setup(?:\/reissue)?|auth\/owner\/setup\/(?:inspect|prepare|(?:totp|passkey)\/(?:options|verify)))\/?$/i;
+var drainApi = /^\/api\/operator\/mail\/drain\/?$/i;
+function unavailable(req, res) {
+  res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
+  if (guardedPage.test(req.path)) {
+    res.redirect(302, "/masuk");
+    return;
+  }
+  res.status(503).json({ code: "AUTH_UNAVAILABLE", message: "Layanan akun sedang tidak tersedia." });
+}
+function validTransport(req, config) {
+  return req.headers.host === config.origin.host && req.headers["x-forwarded-proto"] === "https";
+}
+var BINDING = `i.id = $1 and i.origin = $2
+  and current_user = 'fazch_auth_runtime' and session_user = 'fazch_auth_runtime'`;
+var ACTIVE = `i.legacy_closed_at is not null and i.legacy_retired_at is not null
+  and exists (select 1 from pg_catalog.pg_proc p
+    where p.oid = pg_catalog.to_regprocedure('public.is_admin()')
+      and not p.prosecdef and trim(p.prosrc) = 'select false')`;
+var PREPARING = `i.setup_preparation_open and i.legacy_closed_at is null and i.legacy_retired_at is null`;
+async function publicHostedStoreName(req) {
+  const config = context.getStore()?.config;
+  if (!config || !validTransport(req, config)) return void 0;
+  try {
+    const { rows: [row] } = await config.pool.query(
+      `select i.store_name from fazch_auth.installation i where ${BINDING}`,
+      [config.installationId, config.origin.origin]
+    );
+    return row?.store_name;
+  } catch {
+    return void 0;
+  }
+}
+function acknowledgeResetOnFailure(message) {
+  const transaction = hostedTransaction();
+  if (transaction) transaction.resetAcknowledgement = { document: JSON.stringify(transaction.document), message };
+}
+function hostedAuthMiddleware(config) {
+  return (req, res, next) => {
+    const guarded = guardedPage.test(req.path) || guardedApi.test(req.path);
+    const withCookie = optionalApi.test(req.path) && req.headers.cookie?.includes(`${hostedCookie}=`);
+    const scope = { config };
+    context.run(scope, () => {
+      if (!config || !guarded && !withCookie) return next();
+      res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
+      if (!validTransport(req, config) || !["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.origin !== config.origin.origin) {
+        res.status(403).json({ code: "INVALID_ORIGIN", message: "Permintaan tidak diizinkan." });
+        return;
+      }
+      const binding = [config.installationId, config.origin.origin];
+      if (drainApi.test(req.path) && req.method === "POST") {
+        if (!bearerMatches(req, config.mailWorkerDigest)) return void res.sendStatus(403);
+        void config.pool.query(`select 1 from fazch_auth.installation i where ${BINDING} and ((${ACTIVE}) or (${PREPARING}))`, binding).then(async ({ rowCount }) => {
+          if (!rowCount) return unavailable(req, res);
+          const result = await deliverNextMail(config.pool, config.installationId, config.mailKey, config.send);
+          res.json({ status: result });
+        }).catch(() => unavailable(req, res));
+        return;
+      }
+      void begin();
+      async function begin() {
+        let client;
+        try {
+          client = await config.pool.connect();
+          await client.query("begin");
+          await client.query("set local statement_timeout = '5s'; set local idle_in_transaction_session_timeout = '20s'");
+          const { rows: [state] } = await client.query(
+            "select document from fazch_auth.state where installation_id = $1 for update",
+            [binding[0]]
+          );
+          const { rows: [row] } = await client.query(`
+            select i.id, i.origin, i.store_name, i.setup_email, (${ACTIVE}) as active, (${PREPARING}) as preparing
+            from fazch_auth.installation i where ${BINDING}`, binding);
+          const installation = state?.document.auth.installation;
+          const permitted = row?.active || row?.preparing && req.method === "POST" && setupApi.test(req.path);
+          if (!row || !state || !permitted || res.destroyed || installation && (installation.origin !== row.origin || installation.id !== row.id)) {
+            throw new Error("Installation unavailable");
+          }
+          const transaction = { binding: row, document: state.document, outbox: [], active: true, preparing: row.preparing };
+          scope.transaction = transaction;
+          runWithCommit(req, res, client, transaction);
+        } catch {
+          if (client) {
+            await client.query("rollback").catch(() => void 0);
+            client.release(true);
+          }
+          if (res.destroyed) return;
+          if (!guarded) return next();
+          return unavailable(req, res);
+        }
+        next();
+      }
+    });
+  };
+}
+function runWithCommit(req, res, client, transaction) {
+  const initial = JSON.stringify(transaction.document);
+  const end = res.end;
+  const write = res.write;
+  const writeHead = res.writeHead;
+  const flushHeaders = res.flushHeaders;
+  let ending = false;
+  const unexpectedStream = () => {
+    throw new Error("Protected response must be buffered");
+  };
+  res.write = unexpectedStream;
+  res.writeHead = unexpectedStream;
+  res.flushHeaders = unexpectedStream;
+  res.once("close", () => {
+    if (ending) return;
+    ending = true;
+    transaction.active = false;
+    void client.query("rollback").then(() => client.release(), () => client.release(true));
+  });
+  res.end = ((...args) => {
+    if (ending) return res;
+    ending = true;
+    transaction.active = false;
+    void finish(args);
+    return res;
+  });
+  async function finish(args) {
+    const reset = transaction.resetAcknowledgement;
+    let acknowledgeReset = false;
+    try {
+      if (reset) await client.query("savepoint reset_delivery");
+      try {
+        if (res.statusCode >= 500) throw new Error("Handler rolled back");
+        await saveDocument(JSON.stringify(transaction.document));
+        for (const item of transaction.outbox) {
+          await client.query(
+            "insert into fazch_auth.outbox (id, installation_id, payload, expires_at) values ($1, $2, $3, $4)",
+            [item.id, transaction.binding.id, item.payload, new Date(item.expiresAt)]
+          );
+        }
+      } catch (error) {
+        if (!reset) throw error;
+        console.error("[FAZCH][Auth] Reset delivery storage failed");
+        await client.query("rollback to savepoint reset_delivery");
+        await saveDocument(reset.document);
+        acknowledgeReset = true;
+      }
+      await client.query("commit");
+      client.release();
+    } catch {
+      await client.query("rollback").catch(() => void 0);
+      client.release(true);
+      restore();
+      for (const header of ["Set-Cookie", "Content-Length", "Content-Type", "Location", "ETag"]) res.removeHeader(header);
+      if (!res.destroyed && reset) {
+        console.error("[FAZCH][Auth] Reset transaction failed");
+        res.status(202).json({ message: reset.message });
+      } else if (!res.destroyed) unavailable(req, res);
+      return;
+    }
+    restore();
+    if (res.destroyed) return;
+    if (acknowledgeReset && reset) {
+      for (const header of ["Content-Length", "ETag"]) res.removeHeader(header);
+      res.status(202).json({ message: reset.message });
+    } else Reflect.apply(end, res, args);
+  }
+  async function saveDocument(updated) {
+    if (updated === initial) return;
+    const result = await client.query("update fazch_auth.state set document = $2 where installation_id = $1", [transaction.binding.id, updated]);
+    if (result.rowCount !== 1) throw new Error("Installation no longer writable");
+  }
+  function restore() {
+    res.end = end;
+    res.write = write;
+    res.writeHead = writeHead;
+    res.flushHeaders = flushHeaders;
+  }
+}
+
 // src/server/reviewData.ts
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash as createHash2, randomBytes as randomBytes2, randomUUID as randomUUID2 } from "node:crypto";
 import { parseCookie, stringifySetCookie } from "cookie";
 function availableAlias(taken) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   for (let length = 4; ; length++) {
     for (let attempt = 0; attempt < 8; attempt++) {
-      const chars = [...randomBytes(length)].map((byte) => alphabet[byte % alphabet.length]).join("");
+      const chars = [...randomBytes2(length)].map((byte) => alphabet[byte % alphabet.length]).join("");
       const alias = `Anonim \xB7 FZ-${chars}`;
       if (!taken.has(alias)) return alias;
     }
@@ -2594,7 +3003,7 @@ function publicReviews(state, product, voter) {
   return product.reviews.filter(validPublicRating).map((review) => {
     const stored = state.reviewData?.[review.id];
     const proof = stored?.purchaseOrderId ? purchaseProof(state, stored.authorAccountId, product.id, stored.purchaseOrderId) : void 0;
-    const authorName = stored && review.authorName ? review.authorName : `Anonim \xB7 FZ-${createHash("sha256").update(review.id).digest("hex").slice(0, 10).toUpperCase()}`;
+    const authorName = stored && review.authorName ? review.authorName : `Anonim \xB7 FZ-${createHash2("sha256").update(review.id).digest("hex").slice(0, 10).toUpperCase()}`;
     return {
       id: review.id,
       productId: product.id,
@@ -2628,12 +3037,12 @@ function mergeReviewVotes(state, guest, accountId) {
   }
 }
 function guestReviewVoter(req, origin, res) {
-  const installation = createHash("sha256").update(origin?.origin ?? "standalone").digest("hex").slice(0, 12);
+  const installation = createHash2("sha256").update(origin?.origin ?? "standalone").digest("hex").slice(0, 12);
   const name = `fazch_review_device_${installation}`;
   const existing = parseCookie(req.headers.cookie || "")[name];
   if (existing && /^[0-9a-f-]{36}$/.test(existing)) return `guest:${existing}`;
   if (!res) return;
-  const id = randomUUID();
+  const id = randomUUID2();
   res.append("Set-Cookie", stringifySetCookie({
     name,
     value: id,
@@ -2878,17 +3287,17 @@ var FazchStore = class {
     }
     return this.initPromise;
   }
-  async refresh(force = false) {
+  async refresh(force = false, readOnly = Boolean(process.env.VERCEL)) {
     if (!force && Date.now() - this.lastRefreshAt < 2e3) return;
     try {
       const client = getSupabaseClient();
       if (!client) return;
-      const remote = await loadStateFromSupabase(client, { separateAuth: Boolean(process.env.VERCEL) });
+      const remote = await loadStateFromSupabase(client, { separateAuth: readOnly });
       this.lastRefreshAt = Date.now();
       if (remote) {
         this.state = hydrateDatabaseState(remote);
         this.lastSyncedState = structuredClone(this.state);
-        this.sweepExpiredOrders();
+        if (!readOnly) this.sweepExpiredOrders();
       }
     } catch (err) {
       console.warn("[FAZCH][Supabase] refresh failed, continuing with local/memory state:", err);
@@ -2905,7 +3314,6 @@ var FazchStore = class {
       this.lastRefreshAt = Date.now();
       this.state = hydrateDatabaseState(remote);
       this.lastSyncedState = structuredClone(this.state);
-      this.sweepExpiredOrders();
       return true;
     } catch {
       return false;
@@ -2931,7 +3339,8 @@ var FazchStore = class {
     }
     return createFreshSeedState();
   }
-  persist() {
+  async persist() {
+    if (hostedCommerceRequired()) throw new Error("Hosted commerce writes require a transactional adapter");
     try {
       this.writeLocalState();
     } catch {
@@ -3186,29 +3595,6 @@ function storefrontDestination(raw) {
   return `${url.pathname}${params.size ? `?${params}` : ""}${hash}`;
 }
 
-// src/server/authState.ts
-var MINUTE = 6e4;
-var DAY = 24 * 60 * MINUTE;
-var RECOVERY_WINDOW = 15 * MINUTE;
-var SESSION_LIMITS = {
-  customer: { idle: 30 * MINUTE, absolute: 12 * 60 * MINUTE },
-  persistent: { idle: 7 * DAY, absolute: 30 * DAY },
-  pending: { idle: 5 * MINUTE, absolute: 5 * MINUTE },
-  admin: { idle: 15 * MINUTE, absolute: 8 * 60 * MINUTE }
-};
-function expiresAt(session) {
-  const limits = SESSION_LIMITS[session.kind];
-  return Math.min(session.createdAt + limits.absolute, session.activeAt + limits.idle);
-}
-function emptyAuthState() {
-  return { sessions: {}, links: {}, factors: {}, ownerGrants: {}, audit: [] };
-}
-function revokeSessions(state, userId) {
-  for (const [key, session] of Object.entries(state.sessions)) {
-    if (session.userId === userId) delete state.sessions[key];
-  }
-}
-
 // src/server/authFactors.ts
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
 import { Secret, TOTP } from "otpauth";
@@ -3382,316 +3768,6 @@ function installFactorRoutes(app) {
     sendIssuedCookie(res);
     res.json({ destination });
   });
-}
-
-// src/server/hostedAuth.ts
-import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash as createHash2, timingSafeEqual } from "node:crypto";
-import { isIP } from "node:net";
-import pg from "pg";
-
-// src/server/hostedMail.ts
-import { createCipheriv, createDecipheriv, randomBytes as randomBytes2, randomUUID as randomUUID2 } from "node:crypto";
-function resendSender(from, apiKey, transport = fetch) {
-  return async (id, entry) => {
-    try {
-      const response = await transport("https://api.resend.com/emails", {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.timeout(4e3),
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": id },
-        body: JSON.stringify({
-          from,
-          to: [entry.email],
-          subject: entry.subject,
-          text: [entry.message, entry.url].filter(Boolean).join("\n\n")
-        })
-      });
-      await response.body?.cancel();
-      if (response.ok) return "sent";
-      return response.status >= 500 || [408, 409, 429].includes(response.status) ? "retry" : "rejected";
-    } catch {
-      return "retry";
-    }
-  };
-}
-function associatedData(installation, id) {
-  return Buffer.from(`${installation}/${id}`, "utf8");
-}
-function sealMail(key, installation, entry, expiresAt2) {
-  const id = randomUUID2();
-  const iv = randomBytes2(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv).setAAD(associatedData(installation, id));
-  const encrypted = Buffer.concat([cipher.update(JSON.stringify(entry), "utf8"), cipher.final()]);
-  return { id, expiresAt: expiresAt2, payload: Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64url") };
-}
-function openMail(key, installation, id, payload) {
-  const bytes = Buffer.from(payload, "base64url");
-  const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
-  decipher.setAAD(associatedData(installation, id));
-  decipher.setAuthTag(bytes.subarray(12, 28));
-  return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8"));
-}
-async function deliverNextMail(pool, installation, key, send) {
-  const lease = randomUUID2();
-  await pool.query(`delete from fazch_auth.outbox where installation_id = $1
-    and (expires_at <= now() or (attempts >= 6 and available_at <= now()))`, [installation]);
-  const { rows: [mail] } = await pool.query(`
-    update fazch_auth.outbox set lease = $2, available_at = now() + interval '1 minute', attempts = attempts + 1
-    where id = (
-      select id from fazch_auth.outbox
-      where installation_id = $1 and available_at <= now() and expires_at > now() and attempts < 6
-      order by available_at, id limit 1 for update skip locked
-    ) returning id, payload, attempts`, [installation, lease]);
-  if (!mail) return "empty";
-  let result;
-  try {
-    result = await send(mail.id, openMail(key, installation, mail.id, mail.payload));
-  } catch {
-    result = "retry";
-  }
-  if (result === "retry" && mail.attempts < 6) {
-    await pool.query(`update fazch_auth.outbox set lease = null, available_at = now() + $4 * interval '1 second'
-      where installation_id = $1 and id = $2 and lease = $3`, [installation, mail.id, lease, 15 * 2 ** mail.attempts]);
-    return "retry";
-  }
-  await pool.query("delete from fazch_auth.outbox where installation_id = $1 and id = $2 and lease = $3", [installation, mail.id, lease]);
-  return result === "sent" ? "sent" : "failed";
-}
-
-// src/server/hostedAuth.ts
-var RUNTIME_ROLE = "fazch_auth_runtime";
-var TOKEN = /^[A-Za-z0-9_-]{43}$/;
-var DIGEST = /^[a-f0-9]{64}$/;
-var UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-var hostedCookie = "__Host-fazch_session";
-var context = new AsyncLocalStorage();
-function hostedMode() {
-  return context.getStore() !== void 0 || Boolean(process.env.VERCEL);
-}
-function hostedOrigin() {
-  return context.getStore()?.config?.origin ?? null;
-}
-function hostedCommerceRequired() {
-  return context.getStore()?.config?.requireCommerce === true;
-}
-function hostedTransaction() {
-  const transaction = context.getStore()?.transaction;
-  return transaction?.active ? transaction : void 0;
-}
-function canonicalHttpsOrigin(raw, rpId) {
-  try {
-    const origin = new URL(raw ?? "");
-    if (raw !== origin.origin || origin.protocol !== "https:" || origin.port || rpId !== origin.hostname || !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(origin.hostname) || origin.hostname.endsWith(".localhost")) return null;
-    return origin;
-  } catch {
-    return null;
-  }
-}
-function configureHostedAuth(env = process.env) {
-  if (env.FAZCH_HOSTED_AUTH !== "1") return null;
-  const origin = canonicalHttpsOrigin(env.FAZCH_AUTH_ORIGIN, env.FAZCH_AUTH_RP_ID);
-  const installationId = env.FAZCH_AUTH_INSTALLATION_ID ?? "";
-  const operatorDigest = env.FAZCH_AUTH_OPERATOR_DIGEST ?? "";
-  const recoveryDigest = env.FAZCH_AUTH_RECOVERY_DIGEST || void 0;
-  const mailWorkerDigest = env.FAZCH_AUTH_MAIL_WORKER_DIGEST ?? "";
-  const encodedKey = env.FAZCH_AUTH_OUTBOX_KEY ?? "";
-  const apiKey = env.FAZCH_AUTH_RESEND_KEY;
-  const from = env.FAZCH_AUTH_MAIL_FROM;
-  if (!origin || !UUID.test(installationId) || !DIGEST.test(operatorDigest) || !DIGEST.test(mailWorkerDigest) || recoveryDigest && (!DIGEST.test(recoveryDigest) || recoveryDigest === operatorDigest || recoveryDigest === mailWorkerDigest) || operatorDigest === mailWorkerDigest || !TOKEN.test(encodedKey) || env.FAZCH_AUTH_MAIL_PROVIDER !== "resend" || !apiKey || !/^re_[A-Za-z0-9_-]+$/.test(apiKey) || !from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from) || !env.SUPABASE_SERVICE_ROLE_KEY?.trim()) return null;
-  try {
-    const api = new URL(env.SUPABASE_URL ?? "");
-    const project = api.hostname.match(/^([a-z0-9]+)\.supabase\.co$/)?.[1];
-    const db2 = new URL(env.FAZCH_AUTH_DATABASE_URL ?? "");
-    if (!project || api.origin !== env.SUPABASE_URL || api.protocol !== "https:" || !db2.password || db2.search || db2.hash || db2.protocol !== "postgresql:" || db2.pathname !== "/postgres") return null;
-    const direct = db2.hostname === `db.${project}.supabase.co` && db2.port === "5432" && db2.username === RUNTIME_ROLE;
-    const pooled = db2.hostname.endsWith(".pooler.supabase.com") && db2.port === "6543" && db2.username === `${RUNTIME_ROLE}.${project}`;
-    if (!direct && !pooled) return null;
-    const pool = new pg.Pool({
-      connectionString: db2.href,
-      ssl: { rejectUnauthorized: true, ca: env.FAZCH_AUTH_DATABASE_CA || void 0 },
-      max: 2,
-      idleTimeoutMillis: 1e4,
-      connectionTimeoutMillis: 3e3,
-      allowExitOnIdle: true
-    });
-    pool.on("error", () => console.error("[FAZCH][Auth] Idle database connection failed"));
-    return {
-      origin,
-      installationId,
-      operatorDigest,
-      recoveryDigest,
-      mailWorkerDigest,
-      mailKey: Buffer.from(encodedKey, "base64url"),
-      send: resendSender(from, apiKey),
-      pool,
-      requireCommerce: true
-    };
-  } catch {
-    return null;
-  }
-}
-function bearerMatches(req, digest) {
-  const token = req.headers.authorization?.split(" ");
-  return Boolean(digest && token?.length === 2 && token[0] === "Bearer" && TOKEN.test(token[1]) && timingSafeEqual(Buffer.from(digest, "hex"), createHash2("sha256").update(token[1]).digest()));
-}
-function hostedOperatorAuthorized(req, recovery = false) {
-  const config = context.getStore()?.config;
-  return bearerMatches(req, recovery ? config?.recoveryDigest : config?.operatorDigest);
-}
-function enqueueHostedMail(entry, expiresAt2) {
-  const scope = context.getStore();
-  const transaction = hostedTransaction();
-  if (!scope?.config || !transaction) throw new Error("Hosted auth transaction unavailable");
-  transaction.outbox.push(sealMail(scope.config.mailKey, transaction.binding.id, entry, expiresAt2));
-}
-function hostedRateLimit(req, action, limit) {
-  const transaction = hostedTransaction();
-  if (!transaction) return false;
-  const limits = transaction.document.limits ??= {};
-  const now = Date.now();
-  const forwarded = req.headers["x-vercel-forwarded-for"];
-  const ip = typeof forwarded === "string" && isIP(forwarded) ? forwarded : req.socket.remoteAddress ?? "unknown";
-  const key = createHash2("sha256").update(`${action}:${ip}`).digest("hex");
-  for (const [entry, value] of Object.entries(limits)) if (value.until <= now) delete limits[entry];
-  if (!limits[key] && Object.keys(limits).length >= 5e3) return false;
-  const bucket = limits[key] ??= { count: 0, until: now + MINUTE };
-  if (bucket.count >= limit) return false;
-  bucket.count += 1;
-  return true;
-}
-var guardedPage = /^\/admin(?:\/|$)/i;
-var guardedApi = /^\/api\/(?:auth|admin|operator)(?:\/|$)/i;
-var optionalApi = /^\/api\/(?:orders(?:\/|$)|products\/[^/]+\/reviews(?:\/|$))/i;
-function unavailable(req, res) {
-  res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
-  if (guardedPage.test(req.path)) {
-    res.redirect(302, "/masuk");
-    return;
-  }
-  res.status(503).json({ code: "AUTH_UNAVAILABLE", message: "Layanan akun sedang tidak tersedia." });
-}
-function validTransport(req, config) {
-  return req.headers.host === config.origin.host && req.headers["x-forwarded-proto"] === "https";
-}
-var ACTIVE_BINDING = `i.id = $1 and i.origin = $2 and i.legacy_closed_at is not null
-  and current_user = 'fazch_auth_runtime' and session_user = 'fazch_auth_runtime'
-  and exists (select 1 from pg_catalog.pg_proc p
-    where p.oid = pg_catalog.to_regprocedure('public.is_admin()')
-      and not p.prosecdef and trim(p.prosrc) = 'select false')`;
-function hostedAuthMiddleware(config) {
-  return (req, res, next) => {
-    const guarded = guardedPage.test(req.path) || guardedApi.test(req.path);
-    const withCookie = optionalApi.test(req.path) && req.headers.cookie?.includes(`${hostedCookie}=`);
-    const scope = { config };
-    context.run(scope, () => {
-      if (!config || !guarded && !withCookie) return next();
-      res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
-      if (!validTransport(req, config) || !["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.origin !== config.origin.origin) {
-        res.status(403).json({ code: "INVALID_ORIGIN", message: "Permintaan tidak diizinkan." });
-        return;
-      }
-      const binding = [config.installationId, config.origin.origin];
-      if (/^\/api\/operator\/mail\/drain\/?$/i.test(req.path) && req.method === "POST") {
-        if (!bearerMatches(req, config.mailWorkerDigest)) return void res.sendStatus(403);
-        void config.pool.query(`select 1 from fazch_auth.installation i where ${ACTIVE_BINDING}`, binding).then(async ({ rowCount }) => {
-          if (!rowCount) return unavailable(req, res);
-          const result = await deliverNextMail(config.pool, config.installationId, config.mailKey, config.send);
-          res.json({ status: result });
-        }).catch(() => unavailable(req, res));
-        return;
-      }
-      void begin();
-      async function begin() {
-        let client;
-        try {
-          client = await config.pool.connect();
-          await client.query("begin");
-          await client.query("set local statement_timeout = '5s'; set local idle_in_transaction_session_timeout = '20s'");
-          const { rows: [row] } = await client.query(`
-            select i.id, i.origin, i.store_name, i.setup_email, s.document
-            from fazch_auth.state s join fazch_auth.installation i on s.installation_id = i.id
-            where ${ACTIVE_BINDING} for update of s`, binding);
-          const installation = row?.document.auth.installation;
-          if (!row || res.destroyed || installation && (installation.origin !== row.origin || installation.id !== row.id)) {
-            throw new Error("Installation unavailable");
-          }
-          const transaction = { binding: row, document: row.document, outbox: [], active: true };
-          scope.transaction = transaction;
-          runWithCommit(req, res, client, transaction);
-        } catch {
-          if (client) {
-            await client.query("rollback").catch(() => void 0);
-            client.release(true);
-          }
-          if (res.destroyed) return;
-          if (!guarded) return next();
-          return unavailable(req, res);
-        }
-        next();
-      }
-    });
-  };
-}
-function runWithCommit(req, res, client, transaction) {
-  const initial = JSON.stringify(transaction.document);
-  const end = res.end;
-  const write = res.write;
-  const writeHead = res.writeHead;
-  const flushHeaders = res.flushHeaders;
-  let ending = false;
-  const unexpectedStream = () => {
-    throw new Error("Protected response must be buffered");
-  };
-  res.write = unexpectedStream;
-  res.writeHead = unexpectedStream;
-  res.flushHeaders = unexpectedStream;
-  res.once("close", () => {
-    if (ending) return;
-    ending = true;
-    transaction.active = false;
-    void client.query("rollback").then(() => client.release(), () => client.release(true));
-  });
-  res.end = ((...args) => {
-    if (ending) return res;
-    ending = true;
-    transaction.active = false;
-    void finish(args);
-    return res;
-  });
-  async function finish(args) {
-    try {
-      if (res.statusCode >= 500) throw new Error("Handler rolled back");
-      const updated = JSON.stringify(transaction.document);
-      if (updated !== initial) {
-        const result = await client.query("update fazch_auth.state set document = $2 where installation_id = $1", [transaction.binding.id, updated]);
-        if (result.rowCount !== 1) throw new Error("Installation no longer writable");
-      }
-      for (const item of transaction.outbox) {
-        await client.query(
-          "insert into fazch_auth.outbox (id, installation_id, payload, expires_at) values ($1, $2, $3, $4)",
-          [item.id, transaction.binding.id, item.payload, new Date(item.expiresAt)]
-        );
-      }
-      await client.query("commit");
-      client.release();
-    } catch {
-      await client.query("rollback").catch(() => void 0);
-      client.release(true);
-      restore();
-      for (const header of ["Set-Cookie", "Content-Length", "Content-Type", "Location", "ETag"]) res.removeHeader(header);
-      if (!res.destroyed) unavailable(req, res);
-      return;
-    }
-    restore();
-    if (!res.destroyed) Reflect.apply(end, res, args);
-  }
-  function restore() {
-    res.end = end;
-    res.write = write;
-    res.writeHead = writeHead;
-    res.flushHeaders = flushHeaders;
-  }
 }
 
 // src/server/auth.ts
@@ -4084,8 +4160,10 @@ function installAuthRoutes(app) {
       if (!rateLimit(req, res, `${purpose}-request`, 6)) return;
       const email = emailSchema.safeParse(req.body?.email);
       if (!email.success) return void res.status(400).json({ message: "Masukkan alamat email yang valid." });
+      const message = purpose === "reset" ? "Jika email terdaftar, kami akan mengirim tautan untuk mengatur ulang kata sandi. Periksa kotak masuk dan folder spam." : "Jika email perlu diverifikasi, kami akan mengirim tautan baru. Periksa kotak masuk dan folder spam.";
+      if (purpose === "reset") acknowledgeResetOnFailure(message);
       queueLink(email.data, purpose);
-      res.status(202).json({ message: purpose === "reset" ? "Jika email terdaftar, kami akan mengirim tautan untuk mengatur ulang kata sandi. Periksa kotak masuk dan folder spam." : "Jika email perlu diverifikasi, kami akan mengirim tautan baru. Periksa kotak masuk dan folder spam." });
+      res.status(202).json({ message });
     });
     app.post(`/api/auth/${purpose}/inspect`, (req, res) => {
       if (!rateLimit(req, res, `${purpose}-inspect`)) return;
@@ -4134,7 +4212,12 @@ var REFERENCE = z3.string().trim().regex(/^[a-zA-Z0-9_-]{3,80}$/);
 var SETUP = z3.object({
   name: z3.string().trim().min(2).max(100),
   email: emailSchema,
-  legacy: z3.object({ ids: z3.array(z3.string().min(1).max(160)).max(500), approval: REFERENCE }).optional()
+  legacy: z3.object({
+    ids: z3.array(z3.string().min(1).max(160)).max(500),
+    approval: REFERENCE,
+    bootstrap: z3.boolean().optional(),
+    profileId: z3.string().min(1).max(160).optional()
+  }).optional()
 });
 var RECOVERY = z3.object({ evidence: REFERENCE, approvals: z3.tuple([REFERENCE, REFERENCE]) });
 function invalid() {
@@ -4187,7 +4270,9 @@ function legacyIds(state) {
 }
 function validateLegacy(state, legacy) {
   if (hostedMode()) {
-    if (legacy) throw new OwnerError(409, "Pemetaan legacy hosted memerlukan prosedur cutover.");
+    if (!hostedTransaction()?.preparing || !legacy || legacy.bootstrap === void 0 || new Set(legacy.ids).size !== legacy.ids.length) {
+      throw new OwnerError(409, "Persiapan cutover memerlukan inventaris dan persetujuan pemetaan.");
+    }
     return;
   }
   const ids = legacyIds(state);
@@ -4290,6 +4375,22 @@ function finishPreparation(auth, state, key, purpose, factors) {
   const now = Date.now();
   const installation = auth.installation;
   if (purpose === "setup") validateLegacy(state, installation.legacy);
+  if (purpose === "setup" && hostedTransaction()?.preparing) {
+    const legacy2 = installation.legacy;
+    installation.preparedOwner = { ...grant.candidate, email: grant.email, verifiedAt: now, factors };
+    auth.audit.push({
+      installationId: installation.id,
+      userId: grant.candidate.userId,
+      at: now,
+      action: "legacy_owner_prepared",
+      approvals: [legacy2.approval],
+      legacyIds: legacy2.ids,
+      legacyBootstrap: legacy2.bootstrap,
+      legacyProfileId: legacy2.profileId
+    });
+    auth.ownerGrants = {};
+    return;
+  }
   const user = activateCandidate(state, grant, now);
   if (purpose === "setup") {
     for (const id of installation.legacy?.ids ?? []) {
@@ -4339,23 +4440,31 @@ function installOwnerRoutes(app) {
       if (auth.installation?.owner) throw new OwnerError(409, "Setup pemilik sudah ditutup.");
       validateLegacy(state, legacy);
       const installation = auth.installation ??= { id: binding?.id ?? crypto4.randomUUID(), origin: configuredOrigin().origin, name, setupEmail: email };
+      if (installation.preparedOwner) {
+        if (legacy?.approval === installation.legacy?.approval) {
+          throw new OwnerError(409, "Pemilik sudah siap. Pemetaan baru memerlukan persetujuan baru.");
+        }
+        delete installation.preparedOwner;
+      }
       Object.assign(installation, { name, setupEmail: email, legacy });
       return openGrant(auth, installation, "setup", email);
     });
     deliverInvite("setup", email, token);
-    res.status(202).json({ status: "sent" });
+    res.status(202).json({ status: hostedMode() ? "queued" : "sent" });
   }));
   app.post("/api/operator/setup/reissue", route((req, res) => {
     checkOperator(req);
     const invite = authChange((auth, state) => {
       const installation = auth.installation;
-      if (!installation || installation.owner) throw new OwnerError(409, "Setup belum dikonfigurasi atau sudah ditutup.");
+      if (!installation || installation.owner || installation.preparedOwner) {
+        throw new OwnerError(409, "Setup belum dikonfigurasi atau sudah selesai.");
+      }
       validateLegacy(state, installation.legacy);
       const email = installation.setupEmail;
       return { email, token: openGrant(auth, installation, "setup", email) };
     });
     deliverInvite("setup", invite.email, invite.token);
-    res.status(202).json({ status: "sent" });
+    res.status(202).json({ status: hostedMode() ? "queued" : "sent" });
   }));
   app.post("/api/operator/recovery", route((req, res) => {
     checkOperator(req, true);
@@ -4380,7 +4489,7 @@ function installOwnerRoutes(app) {
       return { token: openGrant(auth, installation, "recovery", owner.email), email: owner.email };
     });
     deliverInvite("recovery", email, token);
-    res.status(202).json({ status: "sent" });
+    res.status(202).json({ status: hostedMode() ? "queued" : "sent" });
   }));
   app.get("/api/admin/owner-transfer", route((req, res) => {
     ownerSession(req);
@@ -4394,7 +4503,7 @@ function installOwnerRoutes(app) {
     if (!target.success || target.data === active.user.email.toLowerCase()) throw new OwnerError(400, "Masukkan email calon pemilik yang berbeda.");
     const token = authChange((auth) => openGrant(auth, auth.installation, "transfer", target.data));
     deliverInvite("transfer", target.data, token);
-    res.status(202).json({ status: "sent" });
+    res.status(202).json({ status: hostedMode() ? "queued" : "sent" });
   }));
   app.post("/api/admin/owner-transfer/cancel", route((req, res) => {
     ownerSession(req, true);
@@ -4464,11 +4573,15 @@ function installOwnerRoutes(app) {
         const grant = usableGrant(auth, key, purpose);
         if (grant.candidate || emailSchema.safeParse(req.body?.email).data !== grant.email) return invalid();
         const user = accountByEmail(state, grant.email);
+        const profileId = purpose === "setup" && hostedTransaction()?.preparing ? auth.installation?.legacy?.profileId : void 0;
+        if (profileId && (user ? user.id !== profileId : state.users.some(({ id }) => id === profileId))) {
+          throw new OwnerError(409, "ID profil hasil pemetaan bertentangan dengan akun yang ada.");
+        }
         if (purpose === "recovery" && user?.id !== grant.fromOwner) return invalid();
         if (user && !verifyPassword(password.data, user.passwordHash)) throw new OwnerError(401, "Kata sandi akun tidak cocok.");
         if (!user && !PASSWORD.safeParse(password.data).success) throw new OwnerError(400, "Gunakan kata sandi 8\u201372 karakter.");
         const candidate = {
-          userId: user?.id ?? `usr-${crypto4.randomUUID()}`,
+          userId: user?.id ?? profileId ?? `usr-${crypto4.randomUUID()}`,
           existing: Boolean(user),
           passwordHash: user?.passwordHash ?? hashPassword(password.data)
         };
@@ -4879,6 +4992,7 @@ function validateCartItemsServerSide(rawItems) {
 async function createApp(options = {}) {
   const { attachFrontend = true } = options;
   const hosted = process.env.VERCEL || options.hostedAuth !== void 0;
+  const hostedCommerce = Boolean(process.env.VERCEL) || options.hostedAuth?.requireCommerce === true;
   await db.init();
   const app = express();
   if (!hosted) app.use(authBoundary);
@@ -4900,10 +5014,27 @@ async function createApp(options = {}) {
     if (!res.hasHeader("Referrer-Policy")) res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     next();
   });
+  if (hostedCommerce) {
+    const withoutCommerceWrites = [
+      /^\/(?:shipping\/rates|cart\/validate|track|products\/[^/]+\/reviews\/preview)\/?$/i,
+      /^\/auth\/(?:login|logout|register|admin-tab|password|profile|sync|addresses(?:\/[^/]+)?)\/?$/i,
+      /^\/auth\/(?:reset|verify)\/(?:request|inspect|redeem)\/?$/i,
+      /^\/auth\/factor\/(?:totp|passkey)\/(?:options|verify)\/?$/i,
+      /^\/auth\/owner\/(?:setup|transfer|recovery)\/(?:inspect|prepare|(?:totp|passkey)\/(?:options|verify))\/?$/i,
+      /^\/operator\/(?:setup(?:\/reissue)?|recovery|mail\/drain)\/?$/i,
+      /^\/admin\/owner-transfer(?:\/(?:cancel|complete))?\/?$/i
+    ];
+    app.use("/api", (req, res, next) => {
+      if (["GET", "HEAD", "OPTIONS"].includes(req.method) || withoutCommerceWrites.some((route2) => route2.test(req.path))) {
+        return next();
+      }
+      res.set("Cache-Control", "no-store").status(503).json({ code: "COMMERCE_WRITE_UNAVAILABLE", message: "Perubahan data toko sedang tidak tersedia." });
+    });
+  }
   app.use("/api", async (req, _res, next) => {
     try {
       const force = req.method !== "GET" && req.method !== "HEAD";
-      await db.refresh(force);
+      await db.refresh(force, hostedCommerce);
       next();
     } catch (err) {
       next(err);
@@ -4923,7 +5054,8 @@ async function createApp(options = {}) {
     } catch {
     }
   }
-  app.get("/api/bootstrap", (_req, res) => {
+  app.get("/api/bootstrap", async (req, res) => {
+    const storeName = hosted ? await publicHostedStoreName(req) : db.getState().auth?.installation?.name;
     const state = db.getState();
     const now = Date.now();
     res.json({
@@ -4935,7 +5067,7 @@ async function createApp(options = {}) {
       posts: state.posts.filter((p) => isPostPubliclyVisible(p, now)).sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()),
       faqs: state.faqs.filter((f) => f.isActive).sort((a, b) => a.sortOrder - b.sortOrder),
       sizeCharts: state.sizeCharts,
-      settings: { ...state.settings, storeName: state.auth?.installation?.name }
+      settings: { ...state.settings, storeName }
     });
   });
   app.get("/api/recommendations", (req, res) => {

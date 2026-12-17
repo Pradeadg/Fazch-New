@@ -43,6 +43,8 @@ interface Transaction {
   document: Document;
   outbox: OutboxItem[];
   active: boolean;
+  preparing: boolean;
+  resetAcknowledgement?: { document: string; message: string };
 }
 
 const context = new AsyncLocalStorage<{ config: HostedAuthConfig | null; transaction?: Transaction }>();
@@ -56,7 +58,7 @@ export function hostedOrigin(): URL | null {
 }
 
 export function hostedCommerceRequired(): boolean {
-  return context.getStore()?.config?.requireCommerce === true;
+  return Boolean(process.env.VERCEL) || context.getStore()?.config?.requireCommerce === true;
 }
 
 export function hostedTransaction(): Transaction | undefined {
@@ -77,7 +79,9 @@ export function canonicalHttpsOrigin(raw: string | undefined, rpId: string | und
 }
 
 export function configureHostedAuth(env = process.env): HostedAuthConfig | null {
-  if (env.FAZCH_HOSTED_AUTH !== '1') return null;
+  // Production remains gated on the transactional commerce adapter.
+  if (env.FAZCH_HOSTED_AUTH !== '1' || env.VERCEL_ENV === 'production'
+    || (env.VERCEL && env.VERCEL_ENV !== 'preview')) return null;
   const origin = canonicalHttpsOrigin(env.FAZCH_AUTH_ORIGIN, env.FAZCH_AUTH_RP_ID);
   const installationId = env.FAZCH_AUTH_INSTALLATION_ID ?? '';
   const operatorDigest = env.FAZCH_AUTH_OPERATOR_DIGEST ?? '';
@@ -102,7 +106,7 @@ export function configureHostedAuth(env = process.env): HostedAuthConfig | null 
     if (!direct && !pooled) return null;
     const pool = new pg.Pool({
       connectionString: db.href, ssl: { rejectUnauthorized: true, ca: env.FAZCH_AUTH_DATABASE_CA || undefined },
-      max: 2, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 3_000, allowExitOnIdle: true,
+      max: 2, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 3_000, query_timeout: 6_000, allowExitOnIdle: true,
     });
     pool.on('error', () => console.error('[FAZCH][Auth] Idle database connection failed'));
     return { origin, installationId, operatorDigest, recoveryDigest, mailWorkerDigest,
@@ -149,6 +153,8 @@ export function hostedRateLimit(req: Request, action: string, limit: number): bo
 const guardedPage = /^\/admin(?:\/|$)/i;
 const guardedApi = /^\/api\/(?:auth|admin|operator)(?:\/|$)/i;
 const optionalApi = /^\/api\/(?:orders(?:\/|$)|products\/[^/]+\/reviews(?:\/|$))/i;
+const setupApi = /^\/api\/(?:operator\/setup(?:\/reissue)?|auth\/owner\/setup\/(?:inspect|prepare|(?:totp|passkey)\/(?:options|verify)))\/?$/i;
+const drainApi = /^\/api\/operator\/mail\/drain\/?$/i;
 
 function unavailable(req: Request, res: Response): void {
   res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
@@ -163,11 +169,32 @@ function validTransport(req: Request, config: HostedAuthConfig): boolean {
   return req.headers.host === config.origin.host && req.headers['x-forwarded-proto'] === 'https';
 }
 
-const ACTIVE_BINDING = `i.id = $1 and i.origin = $2 and i.legacy_closed_at is not null
-  and current_user = 'fazch_auth_runtime' and session_user = 'fazch_auth_runtime'
+const BINDING = `i.id = $1 and i.origin = $2
+  and current_user = 'fazch_auth_runtime' and session_user = 'fazch_auth_runtime'`;
+const ACTIVE = `i.legacy_closed_at is not null and i.legacy_retired_at is not null
   and exists (select 1 from pg_catalog.pg_proc p
     where p.oid = pg_catalog.to_regprocedure('public.is_admin()')
       and not p.prosecdef and trim(p.prosrc) = 'select false')`;
+const PREPARING = `i.setup_preparation_open and i.legacy_closed_at is null and i.legacy_retired_at is null`;
+
+export async function publicHostedStoreName(req: Request): Promise<string | undefined> {
+  const config = context.getStore()?.config;
+  if (!config || !validTransport(req, config)) return undefined;
+  try {
+    const { rows: [row] } = await config.pool.query<Pick<Binding, 'store_name'>>(
+      `select i.store_name from fazch_auth.installation i where ${BINDING}`,
+      [config.installationId, config.origin.origin],
+    );
+    return row?.store_name;
+  } catch {
+    return undefined;
+  }
+}
+
+export function acknowledgeResetOnFailure(message: string): void {
+  const transaction = hostedTransaction();
+  if (transaction) transaction.resetAcknowledgement = { document: JSON.stringify(transaction.document), message };
+}
 
 export function hostedAuthMiddleware(config: HostedAuthConfig | null): RequestHandler {
   return (req, res, next) => {
@@ -182,9 +209,9 @@ export function hostedAuthMiddleware(config: HostedAuthConfig | null): RequestHa
         return;
       }
       const binding = [config.installationId, config.origin.origin];
-      if (/^\/api\/operator\/mail\/drain\/?$/i.test(req.path) && req.method === 'POST') {
+      if (drainApi.test(req.path) && req.method === 'POST') {
         if (!bearerMatches(req, config.mailWorkerDigest)) return void res.sendStatus(403);
-        void config.pool.query(`select 1 from fazch_auth.installation i where ${ACTIVE_BINDING}`, binding)
+        void config.pool.query(`select 1 from fazch_auth.installation i where ${BINDING} and ((${ACTIVE}) or (${PREPARING}))`, binding)
           .then(async ({ rowCount }) => {
             if (!rowCount) return unavailable(req, res);
             const result = await deliverNextMail(config.pool, config.installationId, config.mailKey, config.send);
@@ -200,15 +227,18 @@ export function hostedAuthMiddleware(config: HostedAuthConfig | null): RequestHa
           client = await config!.pool.connect();
           await client.query('begin');
           await client.query("set local statement_timeout = '5s'; set local idle_in_transaction_session_timeout = '20s'");
-          const { rows: [row] } = await client.query<Binding & { document: Document }>(`
-            select i.id, i.origin, i.store_name, i.setup_email, s.document
-            from fazch_auth.state s join fazch_auth.installation i on s.installation_id = i.id
-            where ${ACTIVE_BINDING} for update of s`, binding);
-          const installation = row?.document.auth.installation;
-          if (!row || res.destroyed || (installation && (installation.origin !== row.origin || installation.id !== row.id))) {
+          const { rows: [state] } = await client.query<{ document: Document }>(
+            'select document from fazch_auth.state where installation_id = $1 for update', [binding[0]]);
+          // Recheck the gate after acquiring the lock, which may have waited through cutover.
+          const { rows: [row] } = await client.query<Binding & { active: boolean; preparing: boolean }>(`
+            select i.id, i.origin, i.store_name, i.setup_email, (${ACTIVE}) as active, (${PREPARING}) as preparing
+            from fazch_auth.installation i where ${BINDING}`, binding);
+          const installation = state?.document.auth.installation;
+          const permitted = row?.active || (row?.preparing && req.method === 'POST' && setupApi.test(req.path));
+          if (!row || !state || !permitted || res.destroyed || (installation && (installation.origin !== row.origin || installation.id !== row.id))) {
             throw new Error('Installation unavailable');
           }
-          const transaction: Transaction = { binding: row, document: row.document, outbox: [], active: true };
+          const transaction: Transaction = { binding: row, document: state.document, outbox: [], active: true, preparing: row.preparing };
           scope.transaction = transaction;
           runWithCommit(req, res, client, transaction);
         } catch {
@@ -254,16 +284,24 @@ function runWithCommit(req: Request, res: Response, client: pg.PoolClient, trans
   }) as Response['end'];
 
   async function finish(args: unknown[]) {
+    const reset = transaction.resetAcknowledgement;
+    let acknowledgeReset = false;
     try {
-      if (res.statusCode >= 500) throw new Error('Handler rolled back');
-      const updated = JSON.stringify(transaction.document);
-      if (updated !== initial) {
-        const result = await client.query('update fazch_auth.state set document = $2 where installation_id = $1', [transaction.binding.id, updated]);
-        if (result.rowCount !== 1) throw new Error('Installation no longer writable');
-      }
-      for (const item of transaction.outbox) {
-        await client.query('insert into fazch_auth.outbox (id, installation_id, payload, expires_at) values ($1, $2, $3, $4)',
-          [item.id, transaction.binding.id, item.payload, new Date(item.expiresAt)]);
+      if (reset) await client.query('savepoint reset_delivery');
+      try {
+        if (res.statusCode >= 500) throw new Error('Handler rolled back');
+        await saveDocument(JSON.stringify(transaction.document));
+        for (const item of transaction.outbox) {
+          await client.query('insert into fazch_auth.outbox (id, installation_id, payload, expires_at) values ($1, $2, $3, $4)',
+            [item.id, transaction.binding.id, item.payload, new Date(item.expiresAt)]);
+        }
+      } catch (error) {
+        if (!reset) throw error;
+        console.error('[FAZCH][Auth] Reset delivery storage failed');
+        await client.query('rollback to savepoint reset_delivery');
+        // Preserve the address-independent rate limit. The link and mail are discarded together.
+        await saveDocument(reset.document);
+        acknowledgeReset = true;
       }
       await client.query('commit');
       client.release();
@@ -272,11 +310,24 @@ function runWithCommit(req: Request, res: Response, client: pg.PoolClient, trans
       client.release(true);
       restore();
       for (const header of ['Set-Cookie', 'Content-Length', 'Content-Type', 'Location', 'ETag']) res.removeHeader(header);
-      if (!res.destroyed) unavailable(req, res);
+      if (!res.destroyed && reset) {
+        console.error('[FAZCH][Auth] Reset transaction failed');
+        res.status(202).json({ message: reset.message });
+      } else if (!res.destroyed) unavailable(req, res);
       return;
     }
     restore();
-    if (!res.destroyed) Reflect.apply(end, res, args);
+    if (res.destroyed) return;
+    if (acknowledgeReset && reset) {
+      for (const header of ['Content-Length', 'ETag']) res.removeHeader(header);
+      res.status(202).json({ message: reset.message });
+    } else Reflect.apply(end, res, args);
+  }
+
+  async function saveDocument(updated: string) {
+    if (updated === initial) return;
+    const result = await client.query('update fazch_auth.state set document = $2 where installation_id = $1', [transaction.binding.id, updated]);
+    if (result.rowCount !== 1) throw new Error('Installation no longer writable');
   }
 
   function restore() {

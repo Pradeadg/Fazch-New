@@ -21,7 +21,12 @@ const REFERENCE = z.string().trim().regex(/^[a-zA-Z0-9_-]{3,80}$/);
 const SETUP = z.object({
   name: z.string().trim().min(2).max(100),
   email: emailSchema,
-  legacy: z.object({ ids: z.array(z.string().min(1).max(160)).max(500), approval: REFERENCE }).optional(),
+  legacy: z.object({
+    ids: z.array(z.string().min(1).max(160)).max(500),
+    approval: REFERENCE,
+    bootstrap: z.boolean().optional(),
+    profileId: z.string().min(1).max(160).optional(),
+  }).optional(),
 });
 const RECOVERY = z.object({ evidence: REFERENCE, approvals: z.tuple([REFERENCE, REFERENCE]) });
 
@@ -79,7 +84,10 @@ function legacyIds(state: DatabaseState): string[] {
 
 function validateLegacy(state: DatabaseState, legacy: OwnerInstallation['legacy']): void {
   if (hostedMode()) {
-    if (legacy) throw new OwnerError(409, 'Pemetaan legacy hosted memerlukan prosedur cutover.');
+    if (!hostedTransaction()?.preparing || !legacy || legacy.bootstrap === undefined
+      || new Set(legacy.ids).size !== legacy.ids.length) {
+      throw new OwnerError(409, 'Persiapan cutover memerlukan inventaris dan persetujuan pemetaan.');
+    }
     return;
   }
   const ids = legacyIds(state);
@@ -185,6 +193,16 @@ function finishPreparation(auth: AuthState, state: DatabaseState, key: string, p
   const now = Date.now();
   const installation = auth.installation!;
   if (purpose === 'setup') validateLegacy(state, installation.legacy);
+  if (purpose === 'setup' && hostedTransaction()?.preparing) {
+    const legacy = installation.legacy!;
+    installation.preparedOwner = { ...grant.candidate, email: grant.email, verifiedAt: now, factors };
+    auth.audit.push({
+      installationId: installation.id, userId: grant.candidate.userId, at: now, action: 'legacy_owner_prepared',
+      approvals: [legacy.approval], legacyIds: legacy.ids, legacyBootstrap: legacy.bootstrap, legacyProfileId: legacy.profileId,
+    });
+    auth.ownerGrants = {};
+    return;
+  }
   const user = activateCandidate(state, grant, now);
   if (purpose === 'setup') {
     for (const id of installation.legacy?.ids ?? []) {
@@ -234,24 +252,32 @@ export function installOwnerRoutes(app: Express): void {
       if (auth.installation?.owner) throw new OwnerError(409, 'Setup pemilik sudah ditutup.');
       validateLegacy(state, legacy);
       const installation = auth.installation ??= { id: binding?.id ?? crypto.randomUUID(), origin: configuredOrigin()!.origin, name, setupEmail: email };
+      if (installation.preparedOwner) {
+        if (legacy?.approval === installation.legacy?.approval) {
+          throw new OwnerError(409, 'Pemilik sudah siap. Pemetaan baru memerlukan persetujuan baru.');
+        }
+        delete installation.preparedOwner;
+      }
       Object.assign(installation, { name, setupEmail: email, legacy });
       return openGrant(auth, installation, 'setup', email);
     });
     deliverInvite('setup', email, token);
-    res.status(202).json({ status: 'sent' });
+    res.status(202).json({ status: hostedMode() ? 'queued' : 'sent' });
   }));
 
   app.post('/api/operator/setup/reissue', route((req, res) => {
     checkOperator(req);
     const invite = authChange((auth, state) => {
       const installation = auth.installation;
-      if (!installation || installation.owner) throw new OwnerError(409, 'Setup belum dikonfigurasi atau sudah ditutup.');
+      if (!installation || installation.owner || installation.preparedOwner) {
+        throw new OwnerError(409, 'Setup belum dikonfigurasi atau sudah selesai.');
+      }
       validateLegacy(state, installation.legacy);
       const email = installation.setupEmail;
       return { email, token: openGrant(auth, installation, 'setup', email) };
     });
     deliverInvite('setup', invite.email, invite.token);
-    res.status(202).json({ status: 'sent' });
+    res.status(202).json({ status: hostedMode() ? 'queued' : 'sent' });
   }));
 
   app.post('/api/operator/recovery', route((req, res) => {
@@ -274,7 +300,7 @@ export function installOwnerRoutes(app: Express): void {
       return { token: openGrant(auth, installation, 'recovery', owner.email), email: owner.email };
     });
     deliverInvite('recovery', email, token);
-    res.status(202).json({ status: 'sent' });
+    res.status(202).json({ status: hostedMode() ? 'queued' : 'sent' });
   }));
 
   app.get('/api/admin/owner-transfer', route((req, res) => {
@@ -290,7 +316,7 @@ export function installOwnerRoutes(app: Express): void {
     if (!target.success || target.data === active.user.email.toLowerCase()) throw new OwnerError(400, 'Masukkan email calon pemilik yang berbeda.');
     const token = authChange((auth) => openGrant(auth, auth.installation!, 'transfer', target.data));
     deliverInvite('transfer', target.data, token);
-    res.status(202).json({ status: 'sent' });
+    res.status(202).json({ status: hostedMode() ? 'queued' : 'sent' });
   }));
 
   app.post('/api/admin/owner-transfer/cancel', route((req, res) => {
@@ -360,11 +386,16 @@ export function installOwnerRoutes(app: Express): void {
         const grant = usableGrant(auth, key, purpose);
         if (grant.candidate || emailSchema.safeParse(req.body?.email).data !== grant.email) return invalid();
         const user = accountByEmail(state, grant.email);
+        const profileId = purpose === 'setup' && hostedTransaction()?.preparing
+          ? auth.installation?.legacy?.profileId : undefined;
+        if (profileId && (user ? user.id !== profileId : state.users.some(({ id }) => id === profileId))) {
+          throw new OwnerError(409, 'ID profil hasil pemetaan bertentangan dengan akun yang ada.');
+        }
         if (purpose === 'recovery' && user?.id !== grant.fromOwner) return invalid();
         if (user && !verifyPassword(password.data, user.passwordHash)) throw new OwnerError(401, 'Kata sandi akun tidak cocok.');
         if (!user && !PASSWORD.safeParse(password.data).success) throw new OwnerError(400, 'Gunakan kata sandi 8–72 karakter.');
         const candidate = {
-          userId: user?.id ?? `usr-${crypto.randomUUID()}`,
+          userId: user?.id ?? profileId ?? `usr-${crypto.randomUUID()}`,
           existing: Boolean(user), passwordHash: user?.passwordHash ?? hashPassword(password.data),
         };
         delete auth.ownerGrants![key];

@@ -48,7 +48,10 @@ export interface OwnerInstallation {
   name: string;
   setupEmail: string;
   owner?: { userId: string; email: string; recovering?: boolean };
-  legacy?: { ids: string[]; approval: string };
+  legacy?: { ids: string[]; approval: string; bootstrap?: boolean; profileId?: string };
+  preparedOwner?: {
+    userId: string; email: string; existing: boolean; passwordHash: string; verifiedAt: number; factors: Factors;
+  };
 }
 
 export interface OwnerGrant {
@@ -75,6 +78,7 @@ export interface AuthState {
   audit: {
     userId: string; action: string; at: number; approvals?: string[];
     installationId?: string; previousUserId?: string; legacyIds?: string[];
+    legacyBootstrap?: boolean; legacyProfileId?: string;
   }[];
 }
 

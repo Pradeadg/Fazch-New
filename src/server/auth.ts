@@ -11,7 +11,7 @@ import { mergeLocalAndServerCart, mergeLocalAndServerWishlist } from '../utils/f
 import { adminTab, storefrontDestination } from '../utils/authNavigation.js';
 import { DAY, emptyAuthState, expiresAt, MINUTE, RECOVERY_WINDOW, revokeSessions, SESSION_LIMITS, type AuthState, type DeviceSession, type MailPurpose } from './authState.js';
 import { installFactorRoutes } from './authFactors.js';
-import { enqueueHostedMail, hostedCommerceRequired, hostedCookie, hostedMode, hostedOrigin, hostedRateLimit, hostedTransaction } from './hostedAuth.js';
+import { acknowledgeResetOnFailure, enqueueHostedMail, hostedCommerceRequired, hostedCookie, hostedMode, hostedOrigin, hostedRateLimit, hostedTransaction } from './hostedAuth.js';
 import type { AuthMail } from './hostedMail.js';
 
 const COOKIE = 'fazch_session';
@@ -430,10 +430,12 @@ export function installAuthRoutes(app: Express): void {
       if (!rateLimit(req, res, `${purpose}-request`, 6)) return;
       const email = emailSchema.safeParse(req.body?.email);
       if (!email.success) return void res.status(400).json({ message: 'Masukkan alamat email yang valid.' });
-      queueLink(email.data, purpose);
-      res.status(202).json({ message: purpose === 'reset'
+      const message = purpose === 'reset'
         ? 'Jika email terdaftar, kami akan mengirim tautan untuk mengatur ulang kata sandi. Periksa kotak masuk dan folder spam.'
-        : 'Jika email perlu diverifikasi, kami akan mengirim tautan baru. Periksa kotak masuk dan folder spam.' });
+        : 'Jika email perlu diverifikasi, kami akan mengirim tautan baru. Periksa kotak masuk dan folder spam.';
+      if (purpose === 'reset') acknowledgeResetOnFailure(message);
+      queueLink(email.data, purpose);
+      res.status(202).json({ message });
     });
     app.post(`/api/auth/${purpose}/inspect`, (req, res) => {
       if (!rateLimit(req, res, `${purpose}-inspect`)) return;

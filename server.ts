@@ -44,7 +44,7 @@ import {
   accountState, authBoundary, authChange, configuredOrigin, customerProfile, dashboardGuard, installAuthRoutes, isOwner, noStore,
   optionalAuth, requireAdmin, requireAuth, revokePassword, type AuthRequest as AuthedRequest,
 } from './src/server/auth.js';
-import { configureHostedAuth, hostedAuthMiddleware, hostedMode, type HostedAuthConfig } from './src/server/hostedAuth.js';
+import { configureHostedAuth, hostedAuthMiddleware, hostedMode, publicHostedStoreName, type HostedAuthConfig } from './src/server/hostedAuth.js';
 import { aggregateCustomers } from './src/utils/adminMetrics.js';
 import { MINUTE } from './src/server/authState.js';
 import { installOwnerRoutes } from './src/server/owner.js';
@@ -164,6 +164,7 @@ function validateCartItemsServerSide(rawItems: Array<{ variantId: string; qty: n
 export async function createApp(options: { attachFrontend?: boolean; hostedAuth?: HostedAuthConfig | null; hostedIndex?: string } = {}): Promise<express.Express> {
   const { attachFrontend = true } = options;
   const hosted = process.env.VERCEL || options.hostedAuth !== undefined;
+  const hostedCommerce = Boolean(process.env.VERCEL) || options.hostedAuth?.requireCommerce === true;
   await db.init();
 
   const app = express();
@@ -189,10 +190,30 @@ export async function createApp(options: { attachFrontend?: boolean; hostedAuth?
     next();
   });
 
+  if (hostedCommerce) {
+    // The snapshot adapter cannot commit an order, its items and stock together.
+    // Stop write handlers before they change memory, call providers or contact Supabase.
+    const withoutCommerceWrites = [
+      /^\/(?:shipping\/rates|cart\/validate|track|products\/[^/]+\/reviews\/preview)\/?$/i,
+      /^\/auth\/(?:login|logout|register|admin-tab|password|profile|sync|addresses(?:\/[^/]+)?)\/?$/i,
+      /^\/auth\/(?:reset|verify)\/(?:request|inspect|redeem)\/?$/i,
+      /^\/auth\/factor\/(?:totp|passkey)\/(?:options|verify)\/?$/i,
+      /^\/auth\/owner\/(?:setup|transfer|recovery)\/(?:inspect|prepare|(?:totp|passkey)\/(?:options|verify))\/?$/i,
+      /^\/operator\/(?:setup(?:\/reissue)?|recovery|mail\/drain)\/?$/i,
+      /^\/admin\/owner-transfer(?:\/(?:cancel|complete))?\/?$/i,
+    ];
+    app.use('/api', (req, res, next) => {
+      if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || withoutCommerceWrites.some((route) => route.test(req.path))) {
+        return next();
+      }
+      res.set('Cache-Control', 'no-store').status(503)
+        .json({ code: 'COMMERCE_WRITE_UNAVAILABLE', message: 'Perubahan data toko sedang tidak tersedia.' });
+    });
+  }
   app.use('/api', async (req, _res, next) => {
     try {
       const force = req.method !== 'GET' && req.method !== 'HEAD';
-      await db.refresh(force);
+      await db.refresh(force, hostedCommerce);
       next();
     } catch (err) {
       next(err);
@@ -217,7 +238,8 @@ export async function createApp(options: { attachFrontend?: boolean; hostedAuth?
   }
 
   // --- Public Storefront Bootstrap ---
-  app.get('/api/bootstrap', (_req, res) => {
+  app.get('/api/bootstrap', async (req, res) => {
+    const storeName = hosted ? await publicHostedStoreName(req) : db.getState().auth?.installation?.name;
     const state = db.getState();
     const now = Date.now();
     res.json({
@@ -237,7 +259,7 @@ export async function createApp(options: { attachFrontend?: boolean; hostedAuth?
         .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()),
       faqs: state.faqs.filter((f) => f.isActive).sort((a, b) => a.sortOrder - b.sortOrder),
       sizeCharts: state.sizeCharts,
-      settings: { ...state.settings, storeName: state.auth?.installation?.name },
+      settings: { ...state.settings, storeName },
     });
   });
 

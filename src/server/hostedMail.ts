@@ -60,8 +60,17 @@ function openMail(key: Buffer, installation: string, id: string, payload: string
 
 export async function deliverNextMail(pool: Pool, installation: string, key: Buffer, send: MailSender) {
   const lease = randomUUID();
-  await pool.query(`delete from fazch_auth.outbox where installation_id = $1
-    and (expires_at <= now() or (attempts >= 6 and available_at <= now()))`, [installation]);
+  const expired = await pool.query(`
+    with discarded as (
+      delete from fazch_auth.outbox where installation_id = $1
+        and (lease is null or available_at <= now())
+        and (expires_at <= now() or attempts >= 6)
+      returning case when expires_at <= now() then 'expired' else 'attempts_exhausted' end as reason
+    )
+    insert into fazch_auth.mail_failure (installation_id, day, reason, total)
+    select $1, (now() at time zone 'UTC')::date, reason, count(*) from discarded group by reason
+    on conflict (installation_id, day, reason) do update
+      set total = fazch_auth.mail_failure.total + excluded.total`, [installation]);
   const { rows: [mail] } = await pool.query<{ id: string; payload: string; attempts: number }>(`
     update fazch_auth.outbox set lease = $2, available_at = now() + interval '1 minute', attempts = attempts + 1
     where id = (
@@ -69,10 +78,17 @@ export async function deliverNextMail(pool: Pool, installation: string, key: Buf
       where installation_id = $1 and available_at <= now() and expires_at > now() and attempts < 6
       order by available_at, id limit 1 for update skip locked
     ) returning id, payload, attempts`, [installation, lease]);
-  if (!mail) return 'empty';
+  if (!mail) return expired.rowCount ? 'failed' : 'empty';
+  let entry: AuthMail;
+  try {
+    entry = openMail(key, installation, mail.id, mail.payload);
+  } catch {
+    await discardFailure('invalid_payload');
+    return 'failed';
+  }
   let result: Awaited<ReturnType<MailSender>>;
   try {
-    result = await send(mail.id, openMail(key, installation, mail.id, mail.payload));
+    result = await send(mail.id, entry);
   } catch {
     result = 'retry';
   }
@@ -81,6 +97,22 @@ export async function deliverNextMail(pool: Pool, installation: string, key: Buf
       where installation_id = $1 and id = $2 and lease = $3`, [installation, mail.id, lease, 15 * 2 ** mail.attempts]);
     return 'retry';
   }
-  await pool.query('delete from fazch_auth.outbox where installation_id = $1 and id = $2 and lease = $3', [installation, mail.id, lease]);
-  return result === 'sent' ? 'sent' : 'failed';
+  if (result === 'sent') {
+    await pool.query('delete from fazch_auth.outbox where installation_id = $1 and id = $2 and lease = $3', [installation, mail.id, lease]);
+    return 'sent';
+  }
+  await discardFailure(result === 'retry' ? 'attempts_exhausted' : 'rejected');
+  return 'failed';
+
+  async function discardFailure(reason: 'invalid_payload' | 'attempts_exhausted' | 'rejected') {
+    await pool.query(`
+      with discarded as (
+        delete from fazch_auth.outbox where installation_id = $1 and id = $2 and lease = $3
+        returning installation_id
+      )
+      insert into fazch_auth.mail_failure (installation_id, day, reason, total)
+      select installation_id, (now() at time zone 'UTC')::date, $4, 1 from discarded
+      on conflict (installation_id, day, reason) do update
+        set total = fazch_auth.mail_failure.total + excluded.total`, [installation, mail.id, lease, reason]);
+  }
 }

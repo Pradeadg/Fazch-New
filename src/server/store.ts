@@ -37,6 +37,7 @@ import {
   DEFAULT_MATERIAL_HIGHLIGHT,
 } from './seedData.js';
 import { getSupabaseClient, loadStateFromSupabase, syncStateToSupabase } from './supabase.js';
+import { hostedCommerceRequired } from './hostedAuth.js';
 import type { AuthState } from './authState.js';
 import { migrateReviews, type PhotoStatus, type ReviewState } from './reviewData.js';
 
@@ -364,18 +365,18 @@ class FazchStore {
     return this.initPromise;
   }
 
-  public async refresh(force = false): Promise<void> {
+  public async refresh(force = false, readOnly = Boolean(process.env.VERCEL)): Promise<void> {
     if (!force && Date.now() - this.lastRefreshAt < 2000) return;
 
     try {
       const client = getSupabaseClient();
       if (!client) return;
-      const remote = await loadStateFromSupabase(client, { separateAuth: Boolean(process.env.VERCEL) });
+      const remote = await loadStateFromSupabase(client, { separateAuth: readOnly });
       this.lastRefreshAt = Date.now();
       if (remote) {
         this.state = hydrateDatabaseState(remote);
         this.lastSyncedState = structuredClone(this.state);
-        this.sweepExpiredOrders();
+        if (!readOnly) this.sweepExpiredOrders();
       }
     } catch (err) {
       console.warn('[FAZCH][Supabase] refresh failed, continuing with local/memory state:', err);
@@ -393,7 +394,6 @@ class FazchStore {
       this.lastRefreshAt = Date.now();
       this.state = hydrateDatabaseState(remote);
       this.lastSyncedState = structuredClone(this.state);
-      this.sweepExpiredOrders();
       return true;
     } catch {
       return false;
@@ -424,7 +424,8 @@ class FazchStore {
     return createFreshSeedState();
   }
 
-  public persist(): Promise<void> {
+  public async persist(): Promise<void> {
+    if (hostedCommerceRequired()) throw new Error('Hosted commerce writes require a transactional adapter');
     try {
       this.writeLocalState();
     } catch {
