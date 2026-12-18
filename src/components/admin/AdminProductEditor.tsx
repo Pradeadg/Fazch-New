@@ -48,7 +48,6 @@ interface AdminProductEditorProps {
   open: boolean;
   product: Product | null;
   categories: Category[];
-  adminToken: string;
   onClose: () => void;
   onSave: (payload: ProductSavePayload, existingId?: string) => Promise<boolean>;
 }
@@ -59,7 +58,6 @@ export function AdminProductEditor({
   open,
   product,
   categories,
-  adminToken,
   onClose,
   onSave,
 }: AdminProductEditorProps) {
@@ -323,7 +321,6 @@ export function AdminProductEditor({
                   images={images}
                   productName={name}
                   onChangeImages={setImages}
-                  adminToken={adminToken}
                   showAltFields={showAltFields}
                 />
               </div>

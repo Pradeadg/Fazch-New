@@ -5,10 +5,14 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.js": {
-      "includeFiles": "data/**"
+      "includeFiles": "{data/**,dist/index.html}"
     }
   },
   "rewrites": [
+    {
+      "source": "/admin/:path*",
+      "destination": "/api/index"
+    },
     {
       "source": "/api/(.*)",
       "destination": "/api/index"
@@ -16,6 +20,15 @@
     {
       "source": "/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/:path(masuk|verifikasi-email|atur-ulang-sandi|setup-pemilik|calon-pemilik|pemulihan-pemilik)",
+      "headers": [
+        { "key": "Cache-Control", "value": "private, no-store" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
     }
   ]
 }

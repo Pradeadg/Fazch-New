@@ -12,7 +12,7 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 ## Fase 0 — Fondasi & Keamanan (kerjakan dulu)
 
 - [x] 0.1 Audit repo awal: hapus PIN admin hardcoded dan secret dari kode; pindahkan ke env server (`ADMIN_PASSWORD`, `SESSION_SECRET`, `MIDTRANS_SERVER_KEY`, `SHIPPING_API_KEY`) — _R19.3, R18.1_
-- [ ] 0.2 Rotasi kunci Midtrans, Supabase, & Cloudflare R2 produksi saat go-live; pastikan pemisahan `VITE_*` (publik) vs env server-only (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `MIDTRANS_SERVER_KEY`, `ADMIN_PASSWORD`, `SESSION_SECRET`) — _R19.3_
+- [ ] 0.2 Rotasi kunci Midtrans, Supabase, & Cloudflare R2 produksi saat go-live. Pisahkan `VITE_*` (publik) dari env server-only (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `MIDTRANS_SERVER_KEY`, `SESSION_SECRET`). Penutupan `ADMIN_PASSWORD` legacy mengikuti 20.19. — _R19.3, R23.6_
 - [x] 0.3 Buat migrasi SQL lengkap `supabase/migrations/20261201_init.sql` & `supabase/seed.sql` sesuai `design.md §5` (19+ tabel termasuk `banners.slot`, `video_url`, `bundles`, `lookbooks`, `site_settings`, `analytics_events`, indeks), pindahkan aset statis ke `public/assets/images/` (`/assets/images/...`), dan sinkronkan `src/server/seedData.ts`, `src/utils/schemas.ts`, serta referensi UI — _R1, R2, R4, R18, R19_
 - [x] 0.4 Aktifkan RLS default-deny di `supabase/migrations/20261201_init.sql` + kebijakan per tabel (publik baca katalog/konten, pemilik baca/tulis profil/alamat/wishlist/order, admin/service-role tulis) & dokumentasikan setup bucket Storage / Cloudflare R2 (`R2_PUBLIC_URL`) — _R19.1–19.2_
 - [x] 0.5 Setup adapter database Supabase (`@supabase/supabase-js` di `src/server/supabase.ts` & `src/server/store.ts` dengan graceful fallback ke store JSON/in-memory bila env belum diset) + adapter Vercel Serverless (`api/index.ts` + `vercel.json` rewrite `/api/(.*)` dan SPA `index.html`) — _R18.1, design §1_
@@ -111,6 +111,7 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 - [x] 9.7 **Hero & Banner Slot Manager:** editor per `slot` (`hero` | `promo` | `category_tile`) untuk mengelola **Home Hero** (gambar, eyebrow, headline, subheadline, CTA, urutan), **Promo Banners** (jadwal `starts_at`/`ends_at`, urutan carousel, toggle aktif), dan **Category Tile images** (Pria/Anak) tanpa perubahan kode — _R1.5, R2.7, R4.2, R18.13_
 - [x] 9.8 **Blog Markdown Editor:** CRUD artikel lengkap dengan editor Markdown + pratinjau, status `draft` / `scheduled` / `published`, jadwal terbit, cover upload/pilih, kategori, slug, excerpt, `meta_title`, `meta_desc`, dan produk terkait — _R6.4–6.5, R18.14_
 - [x] 9.9 **Settings, FAQ & Users Role:** kelola `site_settings` (`free_shipping_threshold`, `free_shipping_enabled`, `exchange_policy_*`, kontak WA/email/alamat/jam/peta, default `ShippingProvider` adapter `D3`), FAQ CRUD (tambah/edit/urut/aktif/hapus), dan tab **Users / Admin Role** untuk melihat & mengubah `profiles.role` (`user` ↔ `admin`) dengan proteksi admin terakhir — _R17.3, R18.15, D1–D3_
+  - Catatan historis untuk **Users / Admin Role**. Target satu Pemilik Toko mengikuti 20.17–20.19 dan menutup jalur promosi role lama.
 
 ## Fase 9B — Storefront Editorial Flow (Athora-Inspired), Lookbook & Bundle Features
 
@@ -223,6 +224,78 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 | H10 | Help & Documentation | 3/4 | 4/4 | "Panduan Ukuran" touch target ≥ 44 px; tombol panduan selalu terjangkau di mobile (18.12) |
 | **Total** | | **29/40** | **38/40** | **+9 poin — target ≥ 36/40 tercapai ✓** |
 
+## Fase 9J — Audit UI/UX Batch 2 (PDP & Privasi Mobile)
+
+> Sumber: `audit-fazch-ui-ux.md`, P1-3, P2-3, dan urutan perbaikan 2.
+
+- [x] 19.1 **Spec-first batch 2:** tetapkan penerimaan, desain, dan matriks pembuktian sebelum implementasi — _R8.11–8.12, R19.10, R20.9; design §4.3, §4.9, §13.1_
+- [ ] 19.2 **PDP mobile:** telusuri dan perbaiki sumber overflow, sesuaikan bilah transaksi dengan visual viewport dan safe area, serta pulihkan ruang gulir dan fokus untuk kontrol varian/ukuran, galeri, dan wishlist — _R8.11–8.12, R20.9; design §4.3_
+- [ ] 19.3 **Privasi mobile & target sentuh terdampak:** muat CTA hapus data di area konten dengan mempertahankan dialog yang ada. Selesaikan audit dan penyesuaian area sentuh efektif pada kontrol PDP dan Privasi yang dicakup R20.9 — _R11.5, R19.10, R20.9, R22.11; design §4.3, §4.9, §11_
+- [ ] 19.4 **Buktikan regresi batch 2 setelah 19.2–19.3:** jalankan matriks Arkan, Peci Sulaiman, dan Privasi sesuai design §13.1. Lampirkan ukuran dokumen/visual viewport dan target sentuh, tangkapan layar, hasil tap dan keyboard, serta catatan ketersediaan Safari iOS — _R8.11–8.12, R19.10, R20.9; design §13.1_
+
+## Fase 9K — Draft Opsi A
+
+Batch 1 disetujui untuk implementasi dan pengujian lokal pada `842df77a7383e7d58690ac6743bbe618acf72c64`. Gunakan [desain dan matriks pengujian](design.md#155-matriks-penerimaan-dan-integrasi) untuk mencatat bukti, serta [panduan preview Batch 1](batch-1-local.md) untuk menjalankan fixture baseline. Checklist fase sebelumnya mencatat lingkup historisnya.
+
+### Batch 1 — Login & recovery
+
+- [x] 20.1 **Putuskan prasyarat dan simulasi migrasi lokal.** Default OA1–OA2 dan batas pembuktian Batch 1 dicatat di §15.2.2 berdasarkan persetujuan item 30 atas `d5a3658c996ed9f034fbcb1514fa6b03ad17e026`. Keputusan itu berlaku untuk fixture lokal. — _Req: R23.2–R23.6 versi baseline_
+- [x] 20.2 **Bangun lifecycle autentikasi dan email lokal.** Sesi pelanggan biasa/persisten, revokasi, autentikasi ulang, verifikasi email dan reset bertoken dengan sink lokal. Dep. 20.1. — _Req: R23.3–R23.5; T23.3–T23.5_
+- [x] 20.3 **Guard admin, faktor dan transisi lokal.** Cek server pada rute langsung/API, passkey dan TOTP, enrollment/recovery, pencabutan sesi, dan penghentian akses legacy pada fixture. Dep. 20.1–20.2. — _Req: R23.2–R23.4, R23.6 versi baseline_
+- [x] 20.4 **Satukan Masuk dan tujuan kembali.** Hubungkan header/checkout, pertahankan keranjang dan draf, terapkan form dan copy email/reset sesuai desain, serta integrasikan alur faktor admin. Hubungkan **Lihat toko** dan **Kembali ke Dashboard** pada desktop/mobile dengan status sesi dari server, penyimpanan tujuan yang terbatas dan fallback Ringkasan. Tambahkan copy kedaluwarsa dan pemulihan melalui alur Masuk yang sama. Dep. 20.2–20.3. — _Req: R23.1–R23.5, R23.7–R23.9; T23.1–T23.5, T23.7–T23.9_
+- [ ] 20.5 **Review Batch 1 lokal.** Tinjau baseline memakai fixture Batch 1, termasuk regresi checkout dan navigasi Dashboard ↔ toko pada sesi aktif, kedaluwarsa, logout serta role fixture dicabut. Minta pemilik meninjau copy, alur serta bukti guard, email dan recovery lokal. Dep. 20.3–20.4. Penerimaan target satu Pemilik Toko mengikuti 20.20. — _Req: R23.1–R23.9 versi baseline_
+
+#### Model Pemilik Toko — spec untuk review
+
+Item 46 mengotorisasi kesiapan hosted untuk 20.17–20.20 melalui kode, migrasi dan fixture yang dapat ditinjau. Penerimaan produksi, keputusan OA2 dan cutover tetap mengikuti persetujuan pemilik per tahap.
+
+- [ ] 20.16 **Review spec oleh pemilik.** Tinjau setup terproteksi, serah terima, recovery, mapping legacy dan keputusan OA2 memakai design §15.2.3 serta T23.1–T23.13.
+- [ ] 20.17 **Pemasangan, setup dan guard.** Terapkan isolasi per pemasangan, konfigurasi oleh operator, verifikasi email dan faktor sebelum aktivasi, penutupan klaim pertama, dan otorisasi berdasarkan akun pemilik aktif. Pertahankan Masuk, sesi pelanggan, checkout tamu dan navigasi Dashboard ↔ toko. Dep. 20.16. — _Req: R23.1–R23.5, R23.7–R23.11; T23.1–T23.5, T23.7–T23.11_
+- [ ] 20.18 **Serah terima dan recovery.** Terapkan persiapan calon, konfirmasi pemilik, penggantian atomik, pencabutan sesi dan audit. Siapkan jalur pemulihan faktor untuk pemilik yang sama berdasarkan kebijakan recovery yang disetujui. Dep. 20.17 dan keputusan OA2 yang relevan. — _Req: R23.2, R23.4, R23.9, R23.12–R23.13; T23.2, T23.4, T23.9, T23.12–T23.13_
+- [ ] 20.19 **Rencana mapping legacy.** Buktikan dengan fixture bahwa satu identitas tervalidasi dapat menggantikan akses legacy dan jalur pemulihan tetap tersedia. Siapkan daftar pemetaan, validasi data, penutupan role/bootstrap/token lama dan prosedur rollback fail-closed. Cutover aktual memerlukan persetujuan tersendiri setelah penerimaan 20.20 dan pemenuhan OA2. Dep. 20.17–20.18. — _Req: R23.6, R23.13; T23.6, T23.13_
+- [ ] 20.20 **Penerimaan target.** Jalankan T23.1–T23.13 pada fixture terisolasi, termasuk dua pemasangan, uji paralel setup/serah terima dan regresi Masuk serta navigasi. Catat hasil hosted, email eksternal dan perangkat fisik secara eksplisit bila belum diuji. Dep. 20.17–20.19. — _Req: R23.1–R23.13_
+
+### Batch 2 — Ulasan
+
+- [x] 20.6 **Kontrak ulasan, bukti pembelian dan migrasi.** Review OA3 dan batas unggah OA4. Terapkan identitas publik, enum/validasi, bukti pembelian, backfill, agregat dan query filter/urutan publik. Dep. review 20.5. — _Req: R24.1–R24.5; T24.1–T24.5_
+- [x] 20.7 **Media, moderasi dan suara Membantu.** Simpan foto privat selama ditinjau, terbitkan proyeksi aman dan galeri, serta buat suara idempoten dan deduplikasi saat login. Dep. 20.3 dan 20.6. — _Req: R24.2–R24.4; T24.2–T24.4_
+- [x] 20.8 **Form, daftar dan ringkasan PDP.** Hubungkan formulir rating/topik/teks/foto, preview nama, badge, filter/jumlah/reset, suara/urutan, Foto pembeli dan dua label kepuasan. Dep. 20.6–20.7. — _Req: R24.1–R24.5; T24.1–T24.5_
+- [ ] 20.9 **Review Batch 2.** Jalankan T24.1–T24.5, validasi sampel migrasi dan antrean moderasi, lalu minta pemilik meninjau nama publik, badge, copy, kategori dan moderasi. Dep. 20.8. — _Req: R24.1–R24.5_
+
+### Batch 3 — Wishlist, Lihat cepat & Galeri
+
+- [x] 20.10 **Wishlist lintas permukaan.** Terapkan hati merah, toggle penghapusan, feedback, sinkron/fokus dan reduced motion. Dep. review 20.9. — _Req: R25.1; T25.1_
+- [x] 20.11 **Lihat cepat di kartu.** Terapkan modal desktop/panel bawah, validasi varian dan stok, aksi tambah dan PDP, serta pemulihan state daftar. Dep. review 20.9 dan keputusan OA4 terkait kondisi stok habis. — _Req: R26.1–R26.3; T26.1–T26.3_
+- [x] 20.12 **Galeri layar penuh.** Hubungkan foto aktif, thumbnail, swipe/pinch, pan, tombol/keyboard dan pemulihan fokus. Dep. review 20.9. — _Req: R27.1; T27.1_
+- [ ] 20.13 **Review Batch 3.** Jalankan T25.1–T27.1 dan matriks existing PDP mobile §13.1; minta pemilik meninjau feedback, tampilan desktop/mobile dan kontrol galeri. Dep. 20.10–20.12. — _Req: R25.1, R26.1–R26.3, R27.1_
+
+### Integrasi & review akhir
+
+- [ ] 20.14 **Integrasi lintas batch.** Jalankan T-INT, suite unit/API dan browser yang relevan (`npm run lint`, `npm test`, `npm run test:checkout`, `npm run test:mobile-layout`). Verifikasi build dan adapter Vercel di lingkungan implementasi terisolasi, termasuk regresi akses admin, media publik dan checkout. Dep. review 20.5, 20.9, 20.13 dan penerimaan target 20.20. — _Req: R23–R27; design §15.5_
+- [ ] 20.15 **Review akhir pemilik.** Serahkan hasil per batch, bukti integrasi, keputusan OA1–OA4 dan kasus tertunda. Putuskan hover zoom desktop PDP sebagai pekerjaan lanjutan tersendiri. Dep. 20.14. — _Req: R23–R27_
+
+## Fase 9L — Audit Fazch-New UI & Alur Item 41 (R28)
+
+> Mengikuti persetujuan spec-first oleh pemilik sebelum implementasi kode pada branch `Pradeadg/audit-fazch-new-ui`.
+
+- [x] 21.1 **Spec-first Item 41:** perbarui `requirements.md` (R28), `design.md` (§16 + T28.1–T28.6), dan `tasks.md` (Fase 9L), lalu commit perubahan spec sebelum mengubah kode. — _R28.1–R28.6; design §16_
+- [x] 21.2 **PDP ulasan (topik otomatis server & tata letak):** hapus pilihan topik di form ulasan, terapkan `classifyReviewTopics` lokal Bahasa Indonesia (positif/negatif, tak yakin → `[]`), abaikan `topics` klien pada `POST /api/products/:id/reviews` sambil menjaga data lama, dan terapkan layout ringkasan atas + filter kiri desktop + satu pemicu `Filter` sheet mobile. — _R28.1; design §16.1; T28.1_
+- [x] 21.3 **Wishlist tamu → Masuk & Privasi:** arahkan klik tamu pada `WishlistButton` ke `/masuk?next=...&wishlist=...` tanpa menyimpan sebelum login berhasil; simpan produk idempoten saat autentikasi pelanggan berhasil dan kembali ke asal; batalkan tanpa simpan bila keluar/gagal; jaga keamanan data lokal lama, logout cleanup, dan perbarui `/privasi`. — _R28.2; design §16.2; T28.2_
+- [x] 21.4 **Footer & peta lokasi Kontak:** hapus badge `Admin` dari `Footer`, pertahankan jalur Dashboard pemilik, tambahkan `resolveContactMapEmbed` dengan validasi sumber embed Google Maps tanpa menebak lokasi atau API key, serta tampilkan peta + tombol `Buka Google Maps` di dalam kartu lokasi `/kontak` dengan fallback aman. — _R28.3; design §16.3; T28.3_
+- [x] 21.5 **Admin Katalog (toggle Daftar/Kartu):** tambahkan toggle `Daftar`/`Kartu` pada `AdminProducts`, `AdminBundles`, dan `AdminCategories` dengan grid 4 kolom desktop responsif, menjaga pencarian/filter/state/form dan aksi existing tanpa mutasi data. — _R28.4; design §16.4; T28.4_
+- [x] 21.6 **Admin Konten (daftar ringkas & alur editor):** ubah `AdminBanners`, `AdminLookbook`, dan `AdminBlog` agar dibuka sebagai daftar ringkas, editor dibuka lewat `Tambah`/`Ubah` dengan urutan familiar ala sosial/Ghost, `AdvancedSettingsAccordion`, guard perubahan belum disimpan, serta editor 1 kolom mobile dengan tombol simpan mudah dijangkau. — _R28.5; design §16.5; T28.5_
+- [x] 21.7 **Pengaturan Toko (subnav kanan desktop & dropdown mobile):** tata ulang `AdminSettings` dengan subnav kanan pada desktop, dropdown `<select>` pada mobile, serta guard perubahan belum disimpan saat berpindah sub-tab. — _R28.6; design §16.6; T28.6_
+- [x] 21.8 **Verifikasi penuh & bukti visual:** jalankan `npm run lint`, `npm test`, `npm run build`, suite browser (`test:checkout`, `test:auth`, `test:mobile-layout`, plus kasus E2E baru T28.1–T28.6), ambil screenshot before/after desktop & mobile di direktori laporan terisolasi, buat commit implementasi lokal, dan laporkan SHA spec & kode + NOT RUN + `reportPath`. — _R28.1–R28.6; design §16.7_
+
+## Fase 9M — Koreksi Audit Pemilik Item 44 (R28.5, R28.6)
+
+> Pembaruan spec-first sebelum implementasi koreksi pasca-audit pemilik pada branch `Pradeadg/audit-fazch-new-ui`.
+
+- [x] 22.1 **Spec-first Item 44:** perbarui `requirements.md` (R28.5–R28.6), `design.md` (§16.5–16.7 + inventaris audit navigasi), dan `tasks.md` (Fase 9M), lalu commit perubahan docs-only sebelum mengubah kode. — _R28.5–R28.6; design §16.5–16.7_
+- [x] 22.2 **Admin Konten — editor bertahap fokus:** ubah editor `AdminBanners` (3 tahap: posisi tayang → media/crop → teks & pratinjau + Pengaturan Lanjutan → simpan), `AdminLookbook` (2 tahap: media/crop + preview → tag produk & rincian + Pengaturan Lanjutan → simpan), dan `AdminBlog` (2 tahap: judul & isi dengan toolbar + pratinjau → sampul, status Draf/Terjadwal/Terbit, pratinjau + Pengaturan Lanjutan → simpan) agar hanya kontrol tahap aktif yang tampil, mendukung `Kembali` tanpa kehilangan isian, validasi per tahap & saat simpan, `AdvancedSettingsAccordion`, serta exit `confirmDiscard` pada jalur Tambah & Ubah. — _R28.5; design §16.5; T28.5_
+- [x] 22.3 **Shell Admin — sub-navbar kontekstual & drawer mobile:** integrasikan sub-navbar kontekstual langsung di kanan navbar utama pada `AdminShell` (setinggi navbar utama, responsif saat *collapse*, *scroll* konten panjang, dan lebar sempit `1024 px`), pindahkan subbagian `Pengaturan Toko` (4 bagian existing) serta subbagian `Hero & Banner` (`Hero Utama`, `Banner Promo`, `Kartu Kategori`) ke sub-navbar shell & drawer mobile (terpisah dari `formSlot` dalam editor Banner), pertahankan URL/deep link (`#akses-pemilik`, `&bagian=`), keyboard (`ArrowUp`/`ArrowDown`/`Home`/`End`), target `≥ 44×44 px`, manajemen fokus, dan dirty guard. — _R28.6; design §16.6; T28.6_
+- [x] 22.4 **Verifikasi regresi, cakupan baru & bukti visual:** perbarui `test:audit41` untuk mengonfirmasi ketiga editor bertahap (Tambah/Ubah, maju/balik tanpa hilang isian, validasi, batal, simpan) dan shell subnav desktop (1440/1024, collapse, sticky scroll) + drawer mobile; jalankan lint, build, unit/integrasi, `test:audit41`, `test:auth`, `test:checkout`, `test:mobile-layout`, serta ambil screenshot before/after desktop & mobile di direktori terisolasi. — _R28.5–R28.6; design §16.7_
+
 ## Fase 10 — Kualitas & Rilis
 
 - [x] 10.1 Verifikasi analytics funnel end-to-end & pastikan nol PII di `analytics_events` dan log server — _R21.3, R19.8_
@@ -232,7 +305,7 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 - [ ] 10.5 Suite test unit + integrasi + E2E Playwright (alur tamu, wishlist, EC-2/3/5, Admin CRUD & cetak slip) — _design §13; integrasi server di 18.10, E2E di 18.17_
 - [ ] 10.6 Uji pengguna nyata (5 orang) di staging; catat SEQ/SUS/TCR dari sesi nyata — _design §13_
 - [ ] 10.7 Tinjau Open Decisions D1–D7 dengan klien; kunci keputusan di `site_settings` — _requirements, Open Decisions_
-- [ ] 10.8 Go-live checklist: env produksi, migrasi Supabase, domain, webhook URL Midtrans, backup DB, monitoring error — _R19_
+- [ ] 10.8 Go-live checklist: env produksi, migrasi Supabase, domain, webhook URL Midtrans, backup DB, monitoring error. Untuk akses admin produksi, tuntaskan OA2 dan penerimaan 20.20, lalu validasi setup atau cutover per pemasangan sesuai kondisi toko. — _R19, R23.6, R23.10–R23.13_
 
 ## Pasca-MVP (Backlog)
 
@@ -250,3 +323,8 @@ Format: `- [ ] N. Tugas — _Req: R#_`. Tandai `[x]` setelah selesai dan lolos k
 2. **Storefront UI Polish (`1.6`, `2.8`, `3.8`)** — hubungkan Hero & Category Tile dinamis dari DB dan poles estetika monokrom editorial di seluruh halaman storefront.
 3. **Admin Panel Monokrom FLUX-inspired (`9.1–9.9`)** — bangun shell collapsible, `⌘K`, Overview Analytics, Orders + Invoice/WA, Customers, Product/Variant Editor + Live Preview, Categories, Banner Slot Manager, Blog Editor, dan Settings/Users.
 4. **Verifikasi (`10.1–10.5`)** — `tsc --noEmit`, build Vite, unit/API tests, dan inspeksi visual.
+### Koreksi defensif Item 46
+
+- [ ] Verifikasi persiapan dan cutover hosted sintetis dengan pemeriksaan ulang inventaris, audit, relasi akun/pesanan dan rollback drain sesuai T23.6.
+- [ ] Verifikasi penolakan write commerce kandidat dan regresi checkout lokal. Pembukaan produksi bergantung pada penyelesaian transaksi commerce lintas instance dan keputusan OA2.
+- [ ] Verifikasi bootstrap dua toko, status dan metadata gagal email, serta respons reset generik ketika insert outbox gagal. Penerimaan API hosted dan inbox nyata mengikuti staging yang diotorisasi.

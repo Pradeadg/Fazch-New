@@ -1,3 +1,4 @@
+import { customerFetch } from '../utils/customerFetch';
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -42,11 +43,11 @@ export function CheckoutPage() {
     resolvedCart,
     checkoutDraft,
     updateCheckoutDraft,
-    selectedArea,
     availableRates,
     outOfStandardCoverage,
     ratesLoading,
     selectedRate,
+    shippingNeedsSelection,
     orderTotals,
     appliedBundles,
     selectShippingArea,
@@ -77,7 +78,7 @@ export function CheckoutPage() {
     if (!checkoutDraft.streetAddress && defaultAddr) {
       patch.streetAddress = defaultAddr.streetAddress;
       if (!checkoutDraft.areaCode) {
-        void selectShippingArea({
+        selectShippingArea({
           code: defaultAddr.areaCode,
           label: defaultAddr.areaLabel,
           subdistrict: defaultAddr.district,
@@ -104,7 +105,7 @@ export function CheckoutPage() {
       body: JSON.stringify({
         items: cart,
         areaCode: checkoutDraft.areaCode || undefined,
-        shippingRateId: checkoutDraft.shippingRateId || undefined,
+        shippingRateId: selectedRate?.id,
       }),
     })
       .then((r) => r.json())
@@ -117,7 +118,7 @@ export function CheckoutPage() {
     return () => {
       active = false;
     };
-  }, [cart, checkoutDraft.areaCode, checkoutDraft.shippingRateId]);
+  }, [cart, checkoutDraft.areaCode, selectedRate?.id]);
 
   if (resolvedCart.length === 0) {
     return (
@@ -148,7 +149,7 @@ export function CheckoutPage() {
 
     const payload = {
       ...checkoutDraft,
-      shippingRateId: selectedRate?.id || checkoutDraft.shippingRateId,
+      shippingRateId: selectedRate?.id ?? '',
     };
 
     const parsed = checkoutFormSchema.safeParse(payload);
@@ -156,7 +157,12 @@ export function CheckoutPage() {
       const nextErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
         const key = String(issue.path[0] || 'form');
-        if (!nextErrors[key]) nextErrors[key] = issue.message;
+        if (!nextErrors[key]) {
+          nextErrors[key] = key === 'shippingRateId' && checkoutDraft.areaCode
+            ? (ratesLoading ? 'Tunggu hingga tarif pengiriman tersedia.' : shippingNeedsSelection
+              ? 'Pilih ulang metode pengiriman.' : 'Tarif pengiriman belum tersedia untuk area ini.')
+            : issue.message;
+        }
       }
       setErrors(nextErrors);
 
@@ -179,7 +185,7 @@ export function CheckoutPage() {
     setErrors({});
     setSubmitting(true);
     try {
-      const res = await fetch('/api/orders', {
+      const res = await customerFetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -393,9 +399,12 @@ export function CheckoutPage() {
           {/* 1. Detail Informasi (<= 4 main inputs: Name, WA, 1-field Area, Street Address — R10.3) */}
           <section aria-labelledby="sec-info" className="space-y-4">
             <div>
-              <h1 id="sec-info" className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1F1F]">
-                Detail Informasi
-              </h1>
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <h1 id="sec-info" className="font-display text-2xl sm:text-3xl font-semibold text-[#1F1F1F]">
+                  Detail Informasi
+                </h1>
+                {!userProfile && <Link to="/masuk?next=%2Fcheckout" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Masuk</Link>}
+              </div>
               <p className="text-xs text-[#707070] mt-1">
                 Checkout langsung sebagai tamu tanpa wajib membuat akun.
               </p>
@@ -465,11 +474,11 @@ export function CheckoutPage() {
             <AreaSearchInput
               id="checkout-area-search"
               label="Kelurahan / Kecamatan / Kota / Kode Pos"
-              selectedLabel={checkoutDraft.areaLabel || selectedArea?.label || ''}
+              selectedLabel={checkoutDraft.areaLabel}
               error={errors.areaCode || errors.areaLabel}
               onSelect={(area) => {
-                setErrors((prev) => ({ ...prev, areaCode: '', areaLabel: '' }));
-                void selectShippingArea(area);
+                setErrors((prev) => ({ ...prev, areaCode: '', areaLabel: '', shippingRateId: '' }));
+                selectShippingArea(area);
               }}
             />
 
@@ -518,18 +527,21 @@ export function CheckoutPage() {
           </section>
 
           {/* 2. Pilih Metode Pengiriman (R10.5 & EC-8 — grouped consistent list, single clean price) */}
-          <section id="checkout-shipping-section" aria-labelledby="sec-ship" className="space-y-3 pt-6 border-t border-[#EEEEEE]">
+          <section id="checkout-shipping-section" tabIndex={-1} aria-labelledby="sec-ship" className="space-y-3 pt-6 border-t border-[#EEEEEE]">
+            {shippingNeedsSelection && <p role="status" className="text-sm">Tarif pengiriman berubah. Pilih ulang metode pengiriman.</p>}
             <h2 id="sec-ship" className="font-display text-lg font-semibold text-[#1F1F1F]">
               Metode Pengiriman
             </h2>
 
-            {!selectedArea ? (
+            {!checkoutDraft.areaCode ? (
               <div className="p-4 rounded-xl bg-[#F5F5F5] text-xs sm:text-sm text-[#707070] flex items-center gap-2.5">
                 <Truck className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Pilih kelurahan/kecamatan tujuan di atas untuk melihat tarif dan perkiraan tanggal sampai.</span>
               </div>
             ) : ratesLoading ? (
               <p className="text-sm text-[#707070]">Memuat layanan kurir yang tersedia…</p>
+            ) : availableRates.length === 0 ? (
+              <p className="text-sm text-[#707070]">Tarif pengiriman belum tersedia. Edit dan pilih kembali area tujuan untuk mencoba lagi.</p>
             ) : (
               <>
                 {outOfStandardCoverage && (
@@ -585,7 +597,7 @@ export function CheckoutPage() {
                 </div>
               </>
             )}
-            {errors.shippingRateId && (
+            {errors.shippingRateId && !selectedRate && (
               <p role="alert" className="text-xs text-[#C62828]">
                 {errors.shippingRateId}
               </p>

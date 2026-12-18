@@ -103,7 +103,10 @@ function diffById<T>(
   return { upserts, deletedIds };
 }
 
-export async function loadStateFromSupabase(client: SupabaseClient): Promise<DatabaseState | null> {
+export async function loadStateFromSupabase(client: SupabaseClient, options: { separateAuth?: boolean; strict?: boolean } = {}): Promise<DatabaseState | null> {
+  const { separateAuth = false, strict = false } = options;
+  const settingsQuery = client.from('site_settings').select('*');
+  const excluded = { data: [], error: null };
   const [
     categoriesRes,
     productsRes,
@@ -138,17 +141,21 @@ export async function loadStateFromSupabase(client: SupabaseClient): Promise<Dat
     client.from('lookbooks').select('*').order('sort_order', { ascending: true }),
     client.from('posts').select('*').order('published_at', { ascending: false }),
     client.from('faqs').select('*').order('sort_order', { ascending: true }),
-    client.from('site_settings').select('*'),
+    separateAuth ? settingsQuery.neq('key', 'admin_credential') : settingsQuery,
     client.from('orders').select('*').order('created_at', { ascending: false }),
     client.from('order_items').select('*'),
     client.from('order_events').select('*').order('created_at', { ascending: true }),
     client.from('payment_events').select('idempotency_key'),
-    client.from('profiles').select('*').order('created_at', { ascending: true }),
-    client.from('addresses').select('*'),
-    client.from('wishlists').select('*'),
+    separateAuth ? excluded : client.from('profiles').select('*').order('created_at', { ascending: true }),
+    separateAuth ? excluded : client.from('addresses').select('*'),
+    separateAuth ? excluded : client.from('wishlists').select('*'),
     client.from('analytics_events').select('*').order('created_at', { ascending: true }).limit(2000),
     client.from('newsletter_subscribers').select('*').order('created_at', { ascending: true }),
   ]);
+
+  if (strict && [categoriesRes, productsRes, imagesRes, variantsRes, reviewsRes, sizeChartsRes, bannersRes,
+    bundlesRes, lookbooksRes, postsRes, faqsRes, settingsRes, ordersRes, orderItemsRes, orderEventsRes,
+    paymentEventsRes, analyticsRes, newsletterRes].some(({ error }) => error)) return null;
 
   if (categoriesRes.error || productsRes.error || settingsRes.error) {
     const err = categoriesRes.error || productsRes.error || settingsRes.error;
@@ -267,7 +274,7 @@ export async function loadStateFromSupabase(client: SupabaseClient): Promise<Dat
     ctaUrl: row.cta_url ?? '/katalog',
     metadata: row.metadata ?? {},
     startsAt: row.starts_at ?? '2026-01-01T00:00:00.000Z',
-    endsAt: row.ends_at ?? '2028-12-31T23:59:59.000Z',
+    endsAt: row.ends_at ?? '',
     sortOrder: row.sort_order ?? 0,
     isActive: row.is_active !== false,
   }));

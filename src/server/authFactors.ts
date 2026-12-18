@@ -66,14 +66,14 @@ function sameChallenge(req: Request, active: Active, challenge: DeviceSession['w
 }
 
 export function installFactorRoutes(app: Express): void {
-  app.get('/api/admin-auth/factor', (req, res) => {
+  app.get('/api/auth/factor', (req, res) => {
     const active = activeSession(req);
     if (!active?.owner) return void res.json({ pending: false });
     const factors = factorsFor(active.user.id);
     res.json({ pending: active.session.kind === 'pending', passkey: factors.passkeys.length > 0, totp: Boolean(factors.totp), enrollment: canEnroll(active) });
   });
 
-  app.post('/api/admin-auth/factor/passkey/options', async (req, res, next) => {
+  app.post('/api/auth/factor/passkey/options', async (req, res, next) => {
     const active = factorSession(req, res);
     if (!active || !rateLimit(req, res, 'passkey-options')) return;
     const enroll = req.body?.enroll === true;
@@ -106,7 +106,7 @@ export function installFactorRoutes(app: Express): void {
     }
   });
 
-  app.post('/api/admin-auth/factor/passkey/verify', async (req, res, next) => {
+  app.post('/api/auth/factor/passkey/verify', async (req, res, next) => {
     const active = factorSession(req, res);
     if (!active || !rateLimit(req, res, 'passkey-verify')) return;
     const challenge = active.session.webauthn;
@@ -149,7 +149,7 @@ export function installFactorRoutes(app: Express): void {
     }
   });
 
-  app.post('/api/admin-auth/factor/totp/options', (req, res) => {
+  app.post('/api/auth/factor/totp/options', (req, res) => {
     const active = factorSession(req, res);
     if (!active || !rateLimit(req, res, 'totp-options')) return;
     if (!canEnroll(active)) return reject(res);
@@ -158,7 +158,7 @@ export function installFactorRoutes(app: Express): void {
     res.json({ secret, uri: authenticator(secret, active.user.email).toString() });
   });
 
-  app.post('/api/admin-auth/factor/totp/verify', (req, res) => {
+  app.post('/api/auth/factor/totp/verify', (req, res) => {
     const active = factorSession(req, res);
     if (!active || !rateLimit(req, res, 'totp-verify', 8)) return;
     const now = Date.now();

@@ -104,7 +104,8 @@
 8. WHERE data tinggi/berat model tersedia THEN PDP SHALL menampilkan "Model TB … / BB … memakai size …". [SHOULD]
 9. WHEN pengguna memasukkan TB/BB di Fit Finder THEN sistem SHALL merekomendasikan ukuran dari tabel ukuran. [COULD]
 10. PDP SHALL menampilkan seksi "Terlaris" / "Produk Terkait" serta seksi "Ulasan Pembeli": daftar ulasan & ringkasan distribusi bintang ditampilkan bila sudah ada ulasan (`count > 0`, sesuai `D7`), dan **formulir tulis ulasan/komentar langsung** (`Nama`, `Rating 1–5` bintang dengan target sentuh `≥ 44×44 px`, `Komentar`) SHALL selalu tersedia di PDP untuk pembeli tamu maupun pengguna masuk sehingga ulasan baru tersimpan lewat server (`POST /api/products/:id/reviews`) dan memperbarui daftar & rata-rata rating secara langsung.
-11. WHILE halaman discroll di mobile THEN action bar sticky (harga + tombol) SHALL tetap terlihat.
+11. WHILE PDP tampil dan digulir di mobile THEN seluruh bilah transaksi sticky (harga, status ukuran, dan CTA **Beli**/**Keranjang**) SHALL berada di dalam visual viewport saat bilah browser terbuka maupun diciutkan. Kedua CTA SHALL terlihat utuh di dalam safe area dan dapat ditap saat stok tersedia. WHEN CTA ditap sebelum pilihan warna/ukuran lengkap THEN sistem SHALL menampilkan validasi inline sesuai R8.3. WHEN pilihan valid THEN **Beli** SHALL membuka checkout dengan varian terpilih dan **Keranjang** SHALL menambahkan varian terpilih serta membuka panel keranjang.
+12. WHILE bilah transaksi mobile tampil THEN pemilih warna, ukuran, Panduan Ukuran, kontrol galeri dan wishlist SHALL tetap dapat dijangkau dengan gulir vertikal atau gulir lokal galeri. Kontrol yang aktif SHALL bisa ditap dan mengikuti urutan Tab/Shift+Tab yang logis, dengan indikator fokus terlihat utuh di luar bilah transaksi.
 
 ## R9 — Cart & Transparansi Ongkir [MUST]
 **User story:** Sebagai pembeli, saya ingin tahu total termasuk ongkir sebelum checkout supaya tidak kaget.
@@ -207,11 +208,11 @@ Setiap layar/modal SHALL memiliki jalur keluar (tutup, kembali, atau batal), fok
 7. Format harga SHALL konsisten: `Rp 125.000`.
 
 ## R18 — Admin Panel Monokrom Terstruktur (di Next.js/React + Supabase) [MUST]
-**User story:** Sebagai pemilik/admin toko, saya ingin panel operasional yang cepat, rapi, dan lengkap untuk memantau penjualan, memproses pesanan, dan mengelola seluruh konten toko tanpa menyentuh kode.
+**User story:** Sebagai Pemilik Toko, saya ingin panel operasional yang cepat, rapi, dan lengkap untuk memantau penjualan, memproses pesanan, dan mengelola seluruh konten toko tanpa menyentuh kode.
 
 ### 18.1 Autentikasi, Shell Navigasi & Bahasa Operasional
-1. Akses admin SHALL memakai Supabase Auth dengan role `admin` (atau kata sandi admin berbasis konfigurasi server pada mode prototipe; tanpa PIN hardcoded dan tanpa istilah teknis seperti `ter-hash`, `env server`, kode spesifikasi `R*`/`D1–D3`, atau nama skema basis data pada teks antarmuka).
-2. Admin Panel SHALL menggunakan shell sidebar kiri yang dapat diciutkan (*collapsible* di desktop, *drawer* di mobile) dengan pengelompokan dan label berbahasa Indonesia yang alami dan konsisten: **Ringkasan** (*Ringkasan Toko*), **Penjualan** (*Pesanan*, *Pelanggan*), **Katalog** (*Produk*, *Paket Hemat*, *Kategori*), **Konten** (*Hero & Banner*, *Inspirasi Gaya*, *Artikel Blog*), dan **Pengaturan** (*Toko & Ongkir*, *FAQ*, *Tim Admin*) — **strictly monochrome** sesuai token `design.md §2` (tanpa aksen biru/gradien SaaS) serta **tanpa `font-mono`** di seluruh Admin (memakai **DM Sans** dengan `tabular-nums` untuk angka, SKU, dan nomor pesanan).
+1. Akses Dashboard Admin SHALL mengikuti R23. Kata sandi admin konfigurasi server dan role admin yang dapat dikelola pada prototipe sebelumnya dicatat sebagai riwayat di design §10 dan tasks 9.9. Teks antarmuka SHALL memakai istilah operasional yang mudah dipahami.
+2. Admin Panel SHALL menggunakan shell sidebar kiri yang dapat diciutkan (*collapsible* di desktop, *drawer* di mobile) dengan pengelompokan dan label berbahasa Indonesia yang alami dan konsisten: **Ringkasan** (*Ringkasan Toko*), **Penjualan** (*Pesanan*, *Pelanggan*), **Katalog** (*Produk*, *Paket Hemat*, *Kategori*), **Konten** (*Hero & Banner*, *Inspirasi Gaya*, *Artikel Blog*), dan **Pengaturan** (*Toko & Ongkir*, *FAQ*) — **strictly monochrome** sesuai token `design.md §2` (tanpa aksen biru/gradien SaaS) serta **tanpa `font-mono`** di seluruh Admin (memakai **DM Sans** dengan `tabular-nums` untuk angka, SKU, dan nomor pesanan).
 3. Top bar Admin SHALL menyediakan **Pencarian Cepat (`⌘K` / `Ctrl+K`)** untuk navigasi cepat halaman, pesanan, produk, dan aksi cepat; tombol CTA cepat (*Tambah Produk*); indikator notifikasi (pesanan menunggu proses & stok menipis); menu profil admin & keluar; serta sinkronisasi parameter URL (`?tab=` / `?order=`) agar tab dan detail pesanan bertahan saat muat ulang.
 4. Modul SaaS/DevTools/Apps di luar e-commerce (CRM, Mail, Chat, Files, Kanban, Calendar, Wizard, Roadmap, Feature Flags, Deployments, Sprints, Changelog, serta menu Finance/Billing/Invoices terpisah) SHALL NOT dimasukkan ke Admin Panel.
 
@@ -232,7 +233,7 @@ Setiap layar/modal SHALL memiliki jalur keluar (tutup, kembali, atau batal), fok
 14. Halaman **Hero & Banner** SHALL mengelola slot **Hero Utama**, **Banner Promo**, dan **Kartu Kategori** dengan pratinjau live teks-di-atas-media, `AdminMediaUploader` (`16:9` / `4:3`) + potong gambar manual + unggah video MP4/WebM (maks. 15 MB), serta *Pengaturan Lanjutan* untuk jadwal tayang, urutan, dan label kecil atas.
 15. Halaman **Inspirasi Gaya** (*Lookbook*) SHALL menyediakan pengunggah foto/video bergaya media sosial dengan pratinjau rasio `5:7`/`4:3` di awal alur, potong gambar manual, penandaan multi-produk dari katalog, serta *Pengaturan Lanjutan*.
 16. Halaman **Artikel Blog** SHALL menyediakan editor artikel dengan bilah alat format teks ringkas (Tebal, Miring, Subjudul, Daftar, Tautan) plus pratinjau langsung tanpa istilah teknis *"Markdown"*, `AdminMediaUploader` + potong gambar sampul `16:9`, status terbit berbahasa Indonesia (`Terbit`, `Terjadwal`, `Draf`), serta *Pengaturan Lanjutan* untuk slug dan meta SEO.
-17. Halaman **Pengaturan** SHALL mengelola FAQ (dengan label aksesibel pada seluruh kolom), **Toko & Ongkir** (ongkir gratis, kebijakan tukar ukuran, penyedia kurir tanpa istilah teknis/kode `D1–D3`/`Adapter`), **Pengumuman & Material** (teks bilah pengumuman & sorotan bahan), serta **Tim Admin** untuk mengatur peran admin dengan bahasa operasional yang jelas.
+17. Halaman **Pengaturan** SHALL mengelola FAQ (dengan label aksesibel pada seluruh kolom), **Toko & Ongkir** (ongkir gratis, kebijakan tukar ukuran, penyedia kurir tanpa istilah teknis/kode `D1–D3`/`Adapter`), serta **Pengumuman & Material** (teks bilah pengumuman & sorotan bahan). Pengelolaan akses Pemilik Toko mengikuti R23.11–R23.13.
 
 ## R19 — Keamanan & Privasi [MUST]
 1. Semua tabel SHALL memakai Row Level Security; kebijakan default adalah menolak.
@@ -244,6 +245,7 @@ Setiap layar/modal SHALL memiliki jalur keluar (tutup, kembali, atau batal), fok
 7. Input SHALL divalidasi server-side (skema) dan output di-escape (cegah XSS).
 8. Data pribadi (nama, WA, alamat) SHALL tersedia hanya untuk pemilik order dan admin; log dan analitik tidak boleh memuat data pribadi.
 9. Situs SHALL menyediakan halaman Kebijakan Privasi yang menjelaskan penggunaan data lokal & nomor WhatsApp.
+10. WHEN pengguna membuka `/privasi` pada lebar uji R20.9 THEN CTA hapus data perangkat SHALL muat di area konten dengan label utuh dan target sentuh sesuai R20.9. WHEN CTA ditap atau diaktifkan lewat keyboard THEN dialog konfirmasi SHALL terbuka. WHEN pengguna membatalkan THEN data SHALL tetap tersimpan dan fokus kembali ke CTA. WHEN pengguna mengonfirmasi THEN data lokal SHALL dihapus sesuai R11.5 dan dialog ditutup.
 
 ## R20 — Responsif, Aksesibilitas, Performa & Estetika Editorial [MUST]
 1. Breakpoint: mobile ≤ 768, tablet 769–1024, desktop > 1024.
@@ -254,6 +256,7 @@ Setiap layar/modal SHALL memiliki jalur keluar (tutup, kembali, atau batal), fok
 6. Seluruh teks UI dalam Bahasa Indonesia yang konsisten (termasuk `Beranda`, `Tentang Kami`, `Lihat Semua`, `Simpan`, `Ringkasan Pesanan`, `Riwayat Pengiriman`, `Ulasan`, `Profil`, `Wishlist Saya`, `Lacak Pesanan`).
 7. Seluruh halaman storefront (Home, Katalog, PDP, Cart, Checkout, Track Order, Blog, About, Kontak, 404) SHALL mematuhi palet monokrom editorial pada `design.md §2` (`#1F1F1F` primary/action, skala `#403F3F`–`#F5F5F5` + `#FFFFFF`/`#FAFAFA` tanpa aksen kebiruan `#F7F9FB`, warna status `#2E7D5B`/`#B26A00`/`#C62828`, dan swatch produk `#96734F`/`#7054F1`/`#58BD7F`/`#F46A6C` khusus varian produk di PDP/modal), tipografi **Urbanist** + **DM Sans**, skala spacing `4..80`, dan radius `0 / 8 / 16 / pill` dengan estetika editorial bersih terinspirasi Athora (tanpa kartu kotak berulang, pill buram berlebihan, atau scrim gelap pekat).
 8. Seluruh transisi dan mikro-interaksi UI (`motion/react` dengan `MotionConfig reducedMotion="user"` dan kurva deselerasi `[0.16, 1, 0.3, 1]`) SHALL berdurasi ≤ 200 ms dan menghormati `prefers-reduced-motion: reduce` — meliputi transisi halaman ~180 ms, indikator tab/navigasi geser (`layoutId`), animasi flyout/drawer/accordion yang halus, serta umpan balik taktil (`scale: 0.98` saat tekan, zoom kartu `1.03×`, dan denyut ikon hati wishlist) — serta perpindahan rute/paginasi/`popstate` SHALL mengembalikan posisi gulir ke atas halaman (atau menggulir halus ke target `#hash` seperti `/tentang#faq`) setelah DOM ter-render.
+9. WHERE PDP atau `/privasi` dirender pada lebar mobile 320, 375, atau 390 px CSS THEN `document.documentElement.scrollWidth` SHALL sama dengan `document.documentElement.clientWidth` dan halaman SHALL tetap pada `scrollX === 0` saat digeser mendatar. Kontrol yang terdampak di kedua halaman SHALL memenuhi R20.2 dan R22.11 dengan area sentuh efektif ≥ 44×44 px CSS yang tidak bertumpuk. Cakupan batch 2 meliputi bilah transaksi, varian/ukuran, Panduan Ukuran, galeri, dan wishlist pada PDP, CTA hapus data dan aksi konfirmasinya pada Privasi, serta breadcrumb dan tautan footer yang terdampak pada halaman yang sama. Sumber: `audit-fazch-ui-ux.md`, P1-3, P2-3, dan urutan perbaikan 2.
 
 ## R21 — Analytics & Pengukuran [SHOULD]
 1. Sistem SHALL mencatat event funnel: `view_item`, `add_to_cart`, `wishlist_add`, `view_cart`, `begin_checkout`, `add_shipping_info`, `payment_initiated`, `payment_success`, `payment_expired`, `promo_banner_click`, `blog_view`.
@@ -293,6 +296,76 @@ Sumber: laporan audit `audit-fazch-2026-12-05.md` (Item #19). Prioritas: **Criti
 
 ---
 
+## Draft Opsi A — Akses Akun, Ulasan & Interaksi Produk
+
+Status **untuk review pemilik**. Pemilik memilih Opsi A dan menyetujui model satu Pemilik Toko per pemasangan. R23–R27 mendeskripsikan perilaku target. R23 menjadi acuan untuk Masuk pada R1.1/R1.4 dan R14.1 serta akses Admin pada R18.1 dan R18.17. R24 menggantikan bagian ulasan R8.10 dan memperjelas D7, R25 memperinci R3.5/R15, R26 menggantikan CTA Checkout pada R3.2–R3.4, dan R27 memperinci galeri R8.1. Lihat [desain dan matriks pengujian](design.md#15-desain-draft-opsi-a) serta [urutan pekerjaan](tasks.md#fase-9k--draft-opsi-a).
+
+## R23 — Masuk, Verifikasi Email & Pemulihan Akses [MUST]
+
+**User story.** Sebagai pelanggan atau Pemilik Toko, saya ingin menggunakan satu pintu **Masuk** dan melanjutkan sesuai akses saya. Sebagai Pemilik Toko, saya ingin mengaktifkan, memulihkan, atau menyerahkan akses toko secara aman.
+
+1. **R23.1** WHEN pengunjung memilih **Masuk** di header desktop/mobile atau di checkout THEN sistem SHALL membuka formulir email dan kata sandi yang sama, tanpa pilihan peran. Login pelanggan SHALL kembali ke tujuan storefront yang sah, dengan query/hash yang diizinkan, atau ke **Akun Saya** bila tujuan kosong atau ditolak. Checkout SHALL tetap dapat digunakan sebagai tamu. Login dari checkout SHALL mempertahankan varian, jumlah, dan isian draf pada perangkat yang sama, menggabungkan keranjang/wishlist sekali tanpa duplikasi sesuai R14.5, dan memvalidasi kembali stok serta ongkir sebelum transaksi.
+2. **R23.2** WHEN email dan kata sandi cocok dengan akun terverifikasi Pemilik Toko aktif pada pemasangan itu THEN sistem SHALL menampilkan verifikasi tambahan, mengutamakan **Gunakan passkey**, dengan **Gunakan aplikasi autentikator** sebagai alternatif yang sudah terdaftar. Setelah faktor sah, Pemilik Toko SHALL masuk ke **Dashboard Admin**. Akses langsung ke `/admin` dan seluruh baca/tulis data admin SHALL mensyaratkan akun Pemilik Toko yang masih aktif dan sesi admin dengan verifikasi tambahan yang masih berlaku di server. Sesi pelanggan, setup, enrollment, atau tantangan SHALL gagal mengakses data admin. Status Pemilik Toko melekat pada akun terverifikasi di pemasangan tersebut dan tetap berlaku saat sesi habis atau pengguna keluar.
+3. **R23.3** WHEN permintaan reset dikirim dengan email berformat sah THEN sistem SHALL memberi status dan pesan generik yang sama untuk alamat terdaftar dan tidak terdaftar. Tautan reset SHALL berlaku 30 menit, dapat ditebus sekali secara atomik, dan hanya memberi akses mengatur kata sandi. Setelah reset berhasil, sistem SHALL mencabut sesi dan tautan reset lain untuk akun itu serta menawarkan **Kembali ke Masuk**. Tautan salah, terpakai, atau kedaluwarsa SHALL menawarkan **Minta tautan baru**. Admin SHALL tetap menyelesaikan faktor terdaftar saat masuk kembali.
+4. **R23.4** WHEN formulir masuk dibuka THEN **Tetap masuk di perangkat ini** SHALL kosong secara default. Untuk pelanggan, mode biasa berakhir setelah 30 menit tanpa aktivitas atau 12 jam absolut, dan memakai cookie sesi browser. Mode dipilih berakhir setelah 7 hari tanpa aktivitas atau 30 hari absolut. **Keluar** mencabut sesi perangkat itu, reset/perubahan kata sandi mencabut semua sesi. Perubahan email, kata sandi, atau penghapusan akun SHALL memerlukan autentikasi ulang bila bukti terakhir lebih dari 5 menit. Sesi admin tanpa opsi persisten berakhir setelah 15 menit tanpa aktivitas atau 8 jam absolut. Perubahan faktor dan konfirmasi serah terima SHALL memerlukan bukti kata sandi dan faktor yang masih baru (maks. 5 menit). Perubahan profil atau penghapusan akun SHALL menjaga identitas Pemilik Toko aktif. Penggantian pemilik mengikuti R23.12.
+5. **R23.5** WHEN akun pelanggan baru dibuat THEN sistem SHALL mengirim tautan verifikasi email sekali pakai, berlaku 24 jam, dengan jalur kirim ulang dan penggantian tautan lama. Akun baru memperoleh sesi pelanggan hanya setelah email terverifikasi dan pengguna masuk kembali. Pendaftaran publik SHALL tetap tersedia sebelum dan sesudah setup serta hanya dapat memberikan akses pelanggan, termasuk saat email yang diajukan cocok dengan email Pemilik Toko. Pembatalan atau kedaluwarsa verifikasi SHALL tetap memberi jalan ke checkout tamu.
+6. **R23.6** WHEN instalasi berisi admin legacy THEN migrasi SHALL memetakan akses lama ke tepat satu akun Pemilik Toko dengan email yang disahkan, diverifikasi, dan memiliki faktor terdaftar. Identitas yang dipilih, pemetaan hak lama, dan rencana pemulihan SHALL divalidasi di fixture sebelum cutover. Saat cutover seluruh sesi, klaim, dan jalur akses admin legacy SHALL dicabut atau dinonaktifkan serta keputusan pemetaan dicatat dalam audit. Kredensial atau role legacy sendiri SHALL gagal memberi akses pada model target.
+7. **R23.7** WHILE sesi admin sudah melewati verifikasi tambahan dan masih valid menurut server THEN Dashboard Admin SHALL menyediakan **Lihat toko** yang membuka Beranda storefront di tab yang sama. Storefront SHALL menampilkan **Kembali ke Dashboard** pada header desktop dan di dalam menu mobile. Satu aktivasi tombol kembali SHALL membuka bagian Dashboard terakhir yang masih tersedia dan diizinkan pada sesi tersebut, tanpa mengulang kata sandi atau faktor. Jika tujuan belum ada, sudah tidak tersedia, atau tidak lagi diizinkan, sistem SHALL membuka **Ringkasan**.
+8. **R23.8** WHEN admin mencoba kembali dari storefront atau membuka tautan langsung Dashboard setelah sesi admin kedaluwarsa THEN sistem SHALL menampilkan **Sesi admin berakhir. Masuk lagi untuk melanjutkan.** dan menjalankan alur Masuk Opsi A beserta verifikasi tambahan. Setelah keduanya berhasil, server SHALL membuka tujuan internal admin yang sah dan diizinkan atau **Ringkasan** bila tujuan tidak dapat dipulihkan. Selama pengguna tetap melihat toko tanpa mencoba kembali, storefront SHALL tetap dapat digunakan dan menghapus kontrol admin saat kedaluwarsa diketahui.
+9. **R23.9** WHILE sesi belum terverifikasi, berakhir, dicabut, atau akun berhenti menjadi Pemilik Toko THEN storefront SHALL menggunakan navigasi biasa. Setelah logout atau serah terima, kontrol admin SHALL hilang dan akses langsung, riwayat browser serta permintaan API SHALL tetap tunduk pada guard R23.2. Navigasi toko dan pemeriksaan status dari storefront SHALL tidak mengubah aturan masa berlaku sesi R23.4.
+10. **R23.10** WHEN template dipasang untuk beberapa toko THEN setiap toko SHALL memiliki pemasangan, domain dan penyimpanan terpisah, termasuk data, akun, faktor, sesi dan audit. Setiap pemasangan yang selesai diaktifkan SHALL memiliki tepat satu akun email terverifikasi **Pemilik Toko** sebagai satu-satunya akun admin aktif. Cakupan template mengecualikan akun staf, undangan staf, dan pengelolaan beberapa toko dalam satu pemasangan.
+11. **R23.11** WHEN operator pemasangan yang berwenang menyiapkan toko baru THEN operator SHALL mencatat nama toko dan email Pemilik Toko di konfigurasi pemasangan. Template SHALL menerima email per pemasangan. Hanya pemegang email yang dikonfigurasi SHALL dapat mengaktifkan Pemilik Toko melalui setup terproteksi yang memverifikasi email dan mendaftarkan faktor perangkat. Sesudah aktivasi, pemilik SHALL dapat masuk Dashboard via R23.2 dan jalur klaim pertama SHALL tertutup, termasuk untuk permintaan ulang atau bersamaan.
+12. **R23.12** WHEN Pemilik Toko secara sukarela menyerahkan akses THEN pemilik aktif SHALL memberikan konfirmasi dengan autentikasi ulang. Calon pemilik SHALL memverifikasi email dan menyiapkan kata sandi serta faktor terdaftar sebelum pengalihan. Sampai pengalihan berhasil, pemilik lama SHALL tetap aktif dan calon hanya punya akses persiapan. Pengalihan SHALL secara atomik mengganti satu pemilik dengan satu pemilik lain, mencabut seluruh sesi admin lama dan mencatat audit. Pemilik baru SHALL masuk melalui R23.2.
+13. **R23.13** WHEN Pemilik Toko kehilangan perangkat faktor THEN sistem SHALL menggunakan jalur pemulihan untuk akun pemilik yang sama. Faktor cadangan yang masih terdaftar dapat dipakai melalui R23.2. Kehilangan semua faktor SHALL memerlukan bukti identitas independen dan otorisasi yang diaudit sebelum pendaftaran faktor pengganti, dengan pencabutan faktor/sesi lama dan pemberitahuan kepada pemilik. Reset kata sandi lewat email, akses CS, dan jalur klaim pertama SHALL gagal memberi pemulihan admin. Tanpa bukti dan otorisasi yang sah, akses admin SHALL tetap tertutup. Lihat OA2 untuk keputusan produksi.
+
+## R24 — Identitas, Media, Penelusuran & Ringkasan Ulasan [MUST]
+
+**User story.** Sebagai calon pembeli, saya ingin melihat pengalaman pembeli dengan konteks yang jelas dan dapat menulis ulasan sambil mengetahui nama yang akan tampil.
+
+1. **R24.1** WHEN formulir **Tulis ulasan** dibuka THEN sistem SHALL menampilkan **Nama yang tampil** tanpa field edit. Server SHALL menetapkan nama profil saat pengiriman bagi pelanggan yang masuk, atau alias acak terpisah per ulasan tamu berformat **Anonim · FZ-7K4M** yang independen dari data pribadi. Badge **Pembelian terverifikasi** SHALL tampil hanya untuk produk yang tercantum pada pesanan lunas dengan kepemilikan yang bisa dibuktikan oleh server.
+2. **R24.2** WHEN pengguna mengirim ulasan THEN sistem SHALL meminta tepat satu nilai bintang 1–5 dengan pilihan awal kosong, dan menerima topik, teks, dan foto sebagai isian opsional. Foto tamu SHALL masuk moderasi sebelum bisa dilihat publik, termasuk lewat URL dan galeri **Foto pembeli**. Ulasan bintang/teks yang diterima dapat langsung tampil tanpa fotonya. Galeri SHALL hanya menampilkan foto yang lolos aturan publikasi.
+3. **R24.3** WHEN filter ulasan berubah THEN sistem SHALL menggabungkan filter media **Dengan foto**, nilai bintang, dan topik **Kualitas barang**, **Pelayanan penjual**, **Kemasan barang**, **Sesuai deskripsi**, atau **Pengiriman**. Sistem SHALL menampilkan jumlah hasil yang cocok, termasuk 0, dan menyediakan **Reset filter**. Filter media SHALL menghitung foto publik saja.
+4. **R24.4** WHEN pengguna memilih urutan THEN daftar SHALL mendukung **Paling membantu**, **Terbaru**, **Rating tertinggi**, dan **Rating rendah**. Aksi **Membantu** SHALL menambah maksimal satu suara aktif per ulasan dan pemilih, dapat dibatalkan, serta menjaga jumlah saat permintaan diulang. Urutan **Paling membantu** SHALL memakai **Terbaru** saat kandidat belum memiliki suara dan untuk pemecah seri.
+5. **R24.5** WHEN produk memiliki ulasan publik berbintang valid THEN sistem SHALL menampilkan rata-rata 1 desimal, jumlah ulasan, **Persentase ulasan berbintang 4–5**, dan **Kategori kepuasan** sebagai label terpisah. Persentase SHALL dihitung dari jumlah ulasan publik bintang 4–5 dibagi semua ulasan publik bintang 1–5 pada produk, dikali 100, dibulatkan ke bilangan bulat terdekat (0,5 ke atas), lalu dipetakan memakai angka yang sama dengan tampilan. Filter SHALL mengubah daftar dan jumlah hasil saja. Produk tanpa ulasan publik valid SHALL menampilkan **Belum ada ulasan** dan menyembunyikan rata-rata, persentase dan kategori. Data lama mengikuti aturan publikasi, identitas, dan bukti pembelian di desain §15.3.
+
+| Persentase tampil | Kategori kepuasan |
+|---|---|
+| 90–100% | Sangat puas |
+| 70–89% | Puas |
+| 55–69% | Cukup puas |
+| 40–54% | Tidak puas |
+| 30–39% | Mengecewakan |
+| 0–29% | Sangat mengecewakan |
+
+## R25 — Wishlist [MUST]
+
+**User story.** Sebagai pembeli, saya ingin mudah mengenali dan membatalkan penyimpanan produk.
+
+1. **R25.1** WHEN produk disimpan atau dihapus dari wishlist THEN kartu produk, PDP, dan daftar tersimpan SHALL menggunakan status yang sama. Ikon outline SHALL menjadi hati merah solid ketika tersimpan, dengan animasi simpan ≤ 200 ms. Penghapusan SHALL mengembalikan outline dan mengeluarkan produk dari daftar tersimpan. Nama aksi, `aria-pressed`, dan pengumuman status SHALL mengikuti hasil aksi. Bila perangkat memilih reduced motion, perubahan status SHALL tampil seketika tanpa animasi.
+
+## R26 — Lihat Cepat dari Kartu Produk [MUST]
+
+**User story.** Sebagai pembeli, saya ingin memeriksa dan memilih varian dari daftar produk tanpa kehilangan tempat saya.
+
+1. **R26.1** WHEN **Lihat cepat** di kartu diaktifkan THEN sistem SHALL membuka dialog desktop atau panel bawah mobile, termasuk untuk produk habis, dengan foto, harga, varian, stok, **Tambah ke keranjang** dan **Lihat detail lengkap**. Aksi harus dapat digunakan dengan keyboard dan sentuh. Gambar dan nama produk SHALL tetap menautkan ke PDP.
+2. **R26.2** WHEN **Tambah ke keranjang** ditekan THEN sistem SHALL memvalidasi pilihan varian yang wajib dan stok yang dapat dijual. Pilihan belum lengkap atau stok berubah SHALL memunculkan pesan yang dapat ditindaklanjuti tanpa menutup panel atau memindahkan rute. Penambahan sukses SHALL memperbarui keranjang sekali dan mengumumkannya tanpa berpindah ke checkout.
+3. **R26.3** WHEN panel ditutup tanpa navigasi THEN sistem SHALL memulihkan posisi gulir, filter, urutan/paginasi, dan fokus ke pemicu atau padanan logis jika pemicu hilang. Fokus SHALL tetap di dalam panel selama terbuka, dengan **Tutup** dan Escape yang bisa digunakan.
+
+## R27 — Galeri Foto Detail [MUST]
+
+**User story.** Sebagai pembeli, saya ingin melihat detail foto produk pada ukuran layar penuh dengan kontrol yang bisa saya gunakan.
+
+1. **R27.1** WHEN foto PDP diklik, ditap atau diaktifkan lewat keyboard THEN galeri layar penuh SHALL dibuka pada foto aktif dengan thumbnail foto detail. Mobile SHALL mendukung swipe dan pinch. Semua perangkat SHALL menyediakan kontrol sebelumnya/berikutnya, perbesar/perkecil, reset zoom dan tutup yang berlabel, keyboard, indikator posisi dan pemulihan fokus. Kontrol tetangga dan area sentuh SHALL mengikuti R20.2/R20.9. Hover zoom desktop PDP masuk opsi fase lanjutan **[COULD]** dengan persetujuan implementasi tersendiri.
+
+## Keputusan Terbuka Draft Opsi A (review pemilik)
+
+| ID | Usulan dan hal yang perlu diputuskan |
+|---|---|
+| OA1 | Setujui durasi sesi/tautan dan kebijakan pelanggan lama. Usulan meminta verifikasi email pada login pertama pascamigrasi bila belum ada bukti terdahulu. Tinjau dampak akses akun dan kesiapan pengiriman email. |
+| OA2 | Disetujui untuk spec: satu pemasangan per toko, satu Pemilik Toko terverifikasi dan setup oleh operator berwenang. Metode Masuk tetap mengikuti R23.2. Item 46 mengotorisasi fondasi Vercel dan Supabase beserta verifikasi fixture. Keputusan produksi: penugasan operator dan mekanisme otorisasinya, alamat email pemilik yang disahkan, penerimaan store transaksional dan integrasi akses data, domain/origin/RP ID tiap pemasangan, penyedia dan sender email, bukti identitas dan kustodian untuk recovery tanpa faktor, cadangan faktor, serta pemetaan aktual, jadwal dan persetujuan cutover legacy. Lihat design §15.2.3 untuk tahapan penerimaan. |
+| OA3 | Setujui bukti yang dapat menautkan pesanan tamu, perlakuan nama/badge lama, pemilik antrean moderasi, SLA/retensi foto, dan pemilih Membantu per perangkat. |
+| OA4 | Setujui batas unggah, aturan tabrakan kuantitas saat merge, dan perlakuan produk habis di Lihat cepat. Putuskan hover zoom desktop secara terpisah setelah review galeri. |
+
 ## Open Decisions (asumsi default — mohon dikonfirmasi)
 
 | ID | Keputusan | Asumsi default di spec |
@@ -307,4 +380,56 @@ Sumber: laporan audit `audit-fazch-2026-12-05.md` (Item #19). Prioritas: **Criti
 
 ## Di Luar Cakupan
 - Storefront: AR try-on, gamifikasi/roda diskon, sosial feed, poin loyalitas bertingkat, chatbot AI, aplikasi native.
-- Admin: modul SaaS/CRM, Mail, Chat, Files, Kanban, Calendar, Wizard, Dev Tools (Roadmap, Feature Flags, Deployments, Sprints, Changelog), serta menu Finance/Billing/Invoices terpisah di sidebar.
+- Admin: SaaS multi-tenant, akun/undangan staf, modul CRM, Mail, Chat, Files, Kanban, Calendar, Wizard, Dev Tools (Roadmap, Feature Flags, Deployments, Sprints, Changelog), serta menu Finance/Billing/Invoices terpisah di sidebar.
+
+---
+
+## R28 — Audit Fazch-New UI & Alur Item 41 [MUST]
+
+Menindaklanjuti audit UI/UX Fazch-New (Item 41) dengan tetap mempertahankan palet monokrom editorial FAZCH (`design.md §2`), navbar, pola aksesibilitas (`R20.2`, `R20.9`), validasi, guard perubahan belum disimpan (`R22.10`), dan otorisasi Pemilik Toko (`R23`).
+
+1. **R28.1 (PDP Ulasan — Topik Otomatis Server & Tata Letak)**
+   - Formulir **Tulis ulasan** SHALL NOT menampilkan pilihan topik manual.
+   - Server `POST /api/products/:id/reviews` SHALL menetapkan nol atau lebih dari lima topik kanonik (**Kualitas barang**, **Pelayanan penjual**, **Kemasan barang**, **Sesuai deskripsi**, **Pengiriman**) secara lokal dan deterministik dari frasa/konteks Bahasa Indonesia dalam teks ulasan (`body`) tanpa layanan AI eksternal; pembahasan negatif tetap dipetakan ke topik yang relevan, sedangkan teks kosong atau tidak yakin mendapat daftar topik kosong (`[]`) dan tetap tampil pada filter **Semua ulasan**.
+   - Kontrak request SHALL mengabaikan topik manual yang dikirim klien (jangan mempercayai topik manual baru) sambil tetap menolak field terlarang dan menjaga kompatibilitas data ulasan lama yang sah.
+   - Moderasi foto, ringkasan rating global, pengurutan, jumlah hasil dan **Reset filter**, badge **Pembelian terverifikasi**, suara **Membantu**, alias anonim, serta kombinasi filter AND/OR (R24) SHALL dipertahankan.
+   - Tata letak ulasan mengikuti pola penempatan yang disetujui: ringkasan ulasan di bagian atas; pada desktop (`≥ 1024 px`), area filter terpisah di sisi kiri dari daftar ulasan di kanan; pada mobile (`< 1024 px`), satu tombol pemicu **Filter** (`≥ 44×44 px`) membuka panel filter agar daftar tetap lega.
+
+2. **R28.2 (Wishlist — Alur Tamu ke Masuk, Simpan Idempoten & Privasi)**
+   - Ikon wishlist pada kartu produk dan PDP SHALL tetap terlihat bagi tamu.
+   - WHEN tamu mengaktifkan ikon wishlist THEN sistem SHALL mengarahkan ke `/masuk` dengan tujuan kembali ke halaman asal (`next`, termasuk filter/anchor yang didukung) dan parameter produk target tanpa menyimpan produk sebelum autentikasi berhasil.
+   - WHEN autentikasi pelanggan berhasil THEN sistem SHALL menyimpan produk target tepat sekali secara idempoten ke wishlist akun, menyinkronkannya, dan mengembalikan pengguna ke halaman asal yang didukung.
+   - WHEN autentikasi dibatalkan, ditinggalkan, gagal, email belum terverifikasi, atau memerlukan tantangan admin THEN produk target SHALL NOT disimpan.
+   - State hati merah `#C62828` (R25.1), sinkron akun, pembersihan state saat keluar, dan penggabungan aman data wishlist lokal lama (`fazch:v1:wishlist`) saat login tetap dipertahankan. Halaman `/privasi` (R19.9) SHALL menjelaskan bahwa wishlist baru tersimpan di akun setelah Masuk sedangkan data lokal lama tetap aman digabungkan atau dihapus lewat kontrol perangkat.
+
+3. **R28.3 (Footer & Peta Lokasi Kontak)**
+   - Footer SHALL NOT menampilkan badge/tautan **Admin**; jalur Dashboard pemilik tetap tersedia melalui `/masuk`, `/admin`, `/admin/kembali`, dan kontrol header **Kembali ke Dashboard**.
+   - Kartu lokasi pada `/kontak` SHALL menampilkan peta tertanam di dalam kartu dengan tombol **Buka Google Maps** tetap berada di dalam kartu, hanya berdasarkan lokasi toko yang sudah dikonfigurasi (`contactMapUrl` / `contactAddress`) tanpa menebak lokasi dan tanpa meminta kunci API produksi.
+   - Sumber embed peta dan tautan eksternal SHALL divalidasi (`https:` dan domain Google Maps yang diizinkan); apabila lokasi belum dikonfigurasi, URL tidak valid, atau peta tidak tersedia/offline, kartu SHALL menampilkan fallback alamat dan tautan aman secara bersih.
+
+4. **R28.4 (Admin Katalog — Toggle Daftar / Kartu)**
+   - Halaman **Produk**, **Paket Hemat**, dan **Kategori** di Admin SHALL masing-masing menyediakan toggle tampilan **Daftar** / **Kartu** (`≥ 44×44 px`).
+   - Tampilan **Daftar** mempertahankan baris horizontal dan seluruh aksi yang ada.
+   - Tampilan **Kartu** mengikuti pola kartu katalog FAZCH dalam grid **4 kolom** pada desktop saat ruang cukup dan responsif tanpa overflow horizontal, menampilkan informasi utama serta akses ke aksi dan form yang ada.
+   - Pencarian, filter, dan state form/stok tetap dipertahankan saat berganti tampilan; toggle tidak mengubah data.
+
+5. **R28.5 (Admin Konten — Daftar Ringkas & Editor Bertahap Fokus)**
+   - Halaman **Hero & Banner**, **Inspirasi Gaya**, dan **Artikel Blog** di Admin SHALL dibuka sebagai daftar ringkas (thumbnail, judul, status, aksi existing), dan editor fokus dibuka hanya lewat **Tambah** atau **Ubah**.
+   - Editor SHALL menggunakan alur bertahap yang benar-benar memandu fokus dengan hanya menampilkan kontrol relevan pada tahap aktif (bukan beberapa panel paralel sekaligus), tombol **Lanjut**, **Kembali** (kembali ke tahap sebelumnya tanpa kehilangan isian), **Batal** / **Kembali ke Daftar**, serta tombol **Simpan** yang jelas dan mudah dijangkau (sticky di mobile):
+     - **Hero & Banner:** pilih posisi tayang → unggah/potong media (`16:9` / `4:3`, gambar & video MP4/WebM) → isi teks & pratinjau teks-di-atas-media (serta *Pengaturan Lanjutan*) → Simpan Banner.
+     - **Inspirasi Gaya:** unggah/potong media (`5:7` / `4:3`) & lihat preview → tandai produk & isi rincian (judul, keterangan, *Pengaturan Lanjutan*) → Simpan Inspirasi Gaya.
+     - **Artikel Blog:** tulis judul & isi artikel dengan toolbar format (dan pratinjau sesuai kebutuhan) → sampul (`16:9`), ringkasan, topik & status **Draf** / **Terjadwal** / **Terbit** (pratinjau sesuai kebutuhan & *Pengaturan Lanjutan*) → Simpan Artikel.
+   - Editor SHALL memvalidasi kolom wajib pada tahap aktif sebelum lanjut maupun saat simpan, mempertahankan seluruh field, tipe/rasio media, komponen (`AdminMediaUploader`, `ImageCropModal`, `VideoBannerMedia`, `SafeMarkdown`, `AdvancedSettingsAccordion`), serta exit dirty guard (R22.10).
+
+6. **R28.6 (Shell Admin — Sub-Navbar Kontekstual Desktop & Drawer Mobile)**
+   - Pada desktop (`≥ 1024 px`), shell Admin SHALL menempatkan **navbar utama** paling kiri, langsung bersebelahan dengan **sub-navbar kontekstual** di kanannya, lalu konten; sub-navbar terintegrasi ke shell setinggi navbar utama (bukan kartu di dalam konten dan bukan menempel di kanan halaman), mengikuti kondisi *collapse* navbar utama, tetap terjaga saat konten panjang digulir (*sticky* tinggi penuh), dan aman pada lebar sempit (`1024 px`).
+   - Pada mobile (`< 1024 px`), subbagian kontekstual SHALL ditempatkan di dalam **drawer navigasi utama** yang sudah ada tanpa kontrol subnav terpisah di dalam konten.
+   - **Pengaturan Toko** SHALL berisi empat subbagian existing: **Toko & Ongkir**, **Pengumuman & Bahan**, **Tanya Jawab**, dan **Akses Pemilik**.
+   - **Hero & Banner** SHALL memindahkan navigasi antarsubhalaman slot (**Hero Utama**, **Banner Promo**, **Kartu Kategori**) ke sub-navbar kontekstual shell (dan drawer mobile), terpisah dari pilihan posisi tayang di dalam form editor; sedangkan filter, status, pilihan **Daftar/Kartu/Cari**, langkah editor, dan tombol aksi di seluruh Admin tetap lokal.
+   - Sistem SHALL mempertahankan URL / deep link (`/admin?tab=...`, `&bagian=...`, `/admin?tab=settings#akses-pemilik`), navigasi keyboard (`ArrowUp`/`ArrowDown`/`Home`/`End`), target sentuh `≥ 44×44 px`, manajemen fokus, dan guard perubahan belum disimpan (`confirmDiscard`) ketika berpindah subbagian maupun halaman.
+### Koreksi defensif Item 46
+
+- R23.3 berlaku juga ketika penyimpanan delivery reset gagal. Respons publik untuk alamat valid tetap generik dan transaksi token serta outbox dibatalkan bersama.
+- R23.6 mensyaratkan persiapan terisolasi sebelum cutover. Cutover hanya boleh menutup akses legacy setelah verifikasi email, pembuktian faktor, pemetaan terhadap inventaris DB terkini, dan audit yang merujuk persetujuan. ID profil dan pesanan lama dipertahankan. Bukti hilang atau berubah harus membatalkan seluruh cutover.
+- R23.10 hanya memublikasikan nama toko dari binding hosted pada bootstrap. Konfigurasi privat pemasangan tetap privat.
+- Mutasi commerce hosted hanya boleh melaporkan sukses setelah commit atomik. Sampai adapter transaksi yang mengunci reservasi stok lintas instance tersedia, kandidat hosted menolak mutasi commerce dan aktivasi produksi tetap tertahan. Checkout lokal tetap mengikuti R23.1.

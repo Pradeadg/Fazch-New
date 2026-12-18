@@ -1,3 +1,4 @@
+import { customerFetch } from '../utils/customerFetch';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
@@ -101,7 +102,7 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
       return;
     }
     try {
-      const res = await fetch(
+      const res = await customerFetch(
         `/api/orders/${encodeURIComponent(orderNo)}/status?phone=${encodeURIComponent(phoneQuery)}`
       );
       if (!res.ok) return;
@@ -368,6 +369,10 @@ export function PaymentPage({ orderNo }: { orderNo: string }) {
           </Link>
         </div>
 
+        {saveDone && !userProfile && <p role="status" className="rounded-2xl bg-[#F5F5F5] p-5 text-sm">
+          Buka tautan di email untuk mengaktifkan akun. Tautan berlaku 24 jam.{' '}
+          <Link to="/masuk" className="inline-flex min-h-11 items-center font-semibold underline">Masuk</Link>
+        </p>}
         {/* Optional Non-Blocking Save Account Offer (R14.6, pure monochrome #F5F5F5) */}
         {!userProfile && !saveDone && (
           <div className="p-6 rounded-2xl bg-[#F5F5F5] space-y-4">

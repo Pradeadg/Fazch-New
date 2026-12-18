@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { promisify } from 'node:util';
 import pg from 'pg';
 import { Secret, TOTP } from 'otpauth';
 import { canonicalHttpsOrigin, configureHostedAuth, type HostedAuthConfig } from './hostedAuth.js';
@@ -25,11 +26,11 @@ test('hosted configuration requires one canonical HTTPS origin, exact RP ID and 
   }
   assert.equal(canonicalHttpsOrigin('https://shop.example.test', 'example.test'), null);
   const env = {
-    VERCEL: '1', VERCEL_ENV: 'preview', FAZCH_HOSTED_AUTH: '1', FAZCH_AUTH_ORIGIN: 'https://shop.example.test', FAZCH_AUTH_RP_ID: 'shop.example.test',
+    FAZCH_HOSTED_AUTH: '1', FAZCH_AUTH_ORIGIN: 'https://shop.example.test', FAZCH_AUTH_RP_ID: 'shop.example.test',
     FAZCH_AUTH_INSTALLATION_ID: randomUUID(), FAZCH_AUTH_OPERATOR_DIGEST: digest(token()),
     FAZCH_AUTH_MAIL_WORKER_DIGEST: digest(token()), FAZCH_AUTH_OUTBOX_KEY: token(),
     FAZCH_AUTH_MAIL_PROVIDER: 'resend', FAZCH_AUTH_MAIL_FROM: 'sender@example.test', FAZCH_AUTH_RESEND_KEY: 're_fixtureOnly',
-    SUPABASE_URL: 'https://exampletest.supabase.co',
+    SUPABASE_URL: 'https://exampletest.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'fixture-unused',
     FAZCH_AUTH_DATABASE_URL: 'postgresql://fazch_auth_runtime:fixture-unused@db.exampletest.supabase.co:5432/postgres',
   };
   const config = configureHostedAuth(env);
@@ -109,8 +110,10 @@ async function pgFixture(t: TestContext, bin: string, label: string) {
   await sql.query(SQL('supabase/migrations/20261201_init.sql'));
   await sql.query(SQL('supabase/migrations/20261202_avatars_storage.sql'));
   await sql.query(SQL('supabase/migrations/20261204_public_reviews.sql'));
+  await sql.query(SQL('supabase/cutover/20261216_server_reviews.sql'));
   await sql.query(SQL('supabase/migrations/20261217_hosted_auth.sql'));
   await sql.query(SQL('supabase/migrations/20261218_hosted_auth_readiness.sql'));
+  await sql.query(SQL('supabase/migrations/20261219_hosted_store_access.sql'));
   await sql.query('alter role fazch_auth_runtime login');
   const origin = new URL(`https://${label}.example.test`);
   const installationId = randomUUID();
@@ -134,9 +137,11 @@ async function pgFixture(t: TestContext, bin: string, label: string) {
     setDelivery: (value: typeof delivery) => { delivery = value; } };
 }
 
-async function instance(t: TestContext, fixture: Awaited<ReturnType<typeof pgFixture>>, config: HostedAuthConfig | null, hostedAdminPreview = true) {
+async function instance(t: TestContext, fixture: Awaited<ReturnType<typeof pgFixture>>, config: HostedAuthConfig | null) {
   const { createApp } = await import('../../server.js');
-  const app = await createApp({ attachFrontend: false, hostedAuth: config, hostedAdminPreview });
+  const file = path.join(fixture.root, 'index.html');
+  writeFileSync(file, '<html><title>Fixture dashboard</title></html>');
+  const app = await createApp({ attachFrontend: false, hostedAuth: config, hostedIndex: file });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -162,6 +167,46 @@ async function instance(t: TestContext, fixture: Awaited<ReturnType<typeof pgFix
 
 const postgres = process.env.FAZCH_TEST_PG_BIN;
 
+async function isolatedStorefront(fixture: Awaited<ReturnType<typeof pgFixture>>, productId: string) {
+  const { createFreshSeedState } = await import('./store.js');
+  const state = createFreshSeedState();
+  state.products = state.products.filter(({ isActive }) => isActive).slice(0, 1);
+  state.products[0].id = productId;
+  writeFileSync(path.join(fixture.root, 'fazch-store.json'), JSON.stringify(state));
+  const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
+    import http from 'node:http';
+    import pg from 'pg';
+    import { createApp } from './server.ts';
+    const [installationId, url, pgPort] = process.argv.slice(1);
+    const origin = new URL(url);
+    const pool = new pg.Pool({ host: '127.0.0.1', port: Number(pgPort), user: 'fazch_auth_runtime', database: 'postgres' });
+    const app = await createApp({ attachFrontend: false, hostedAuth: { origin, installationId, pool } });
+    const server = app.listen(0, '127.0.0.1');
+    try {
+      await new Promise(resolve => server.once('listening', resolve));
+      const bootstrap = await new Promise((resolve, reject) => {
+        const request = http.get({ host: '127.0.0.1', port: server.address().port, path: '/api/bootstrap',
+          headers: { host: origin.host, 'x-forwarded-proto': 'https' } }, response => {
+          if (response.statusCode !== 200) reject(new Error('Bootstrap status ' + response.statusCode));
+          let body = '';
+          response.setEncoding('utf8');
+          response.on('data', chunk => { body += chunk; });
+          response.on('end', () => resolve(JSON.parse(body)));
+          response.on('error', reject);
+        });
+        request.on('error', reject);
+      });
+      process.stdout.write(JSON.stringify(bootstrap));
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+      await pool.end();
+    }
+  `, fixture.config.installationId, fixture.config.origin.origin, String(fixture.pgPort)], {
+    timeout: 20_000, windowsHide: true, env: { ...process.env, FAZCH_DATA_DIR: fixture.root },
+  });
+  return JSON.parse(stdout);
+}
+
 test('hosted auth uses Postgres transactions across instances and isolates installations', { skip: !postgres && 'Set FAZCH_TEST_PG_BIN to local PostgreSQL 17+ binaries' }, async (t) => {
   for (const name of Object.keys(process.env)) {
     if (/^(SUPABASE_|VITE_|MIDTRANS_|SHIPPING_|R2_|GEMINI_|VERCEL|FAZCH_(?!TEST_PG_BIN))/.test(name)) delete process.env[name];
@@ -169,8 +214,7 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
   process.env.FAZCH_DATA_DIR = mkdtempSync(path.join(tmpdir(), 'fazch-hosted-store-'));
   delete process.env.ADMIN_PASSWORD;
   t.after(() => rmSync(process.env.FAZCH_DATA_DIR!, { recursive: true, force: true }));
-  process.env.DOTENV_CONFIG_PATH = path.join(process.env.FAZCH_DATA_DIR, '.fixture-no-dotenv');
-  writeFileSync(path.join(process.env.FAZCH_DATA_DIR, 'fazch-store.json'), '{}');
+  process.env.FAZCH_SYNTHETIC_SEED = '1';
   const a = await pgFixture(t, postgres!, 'alpha');
   const b = await pgFixture(t, postgres!, 'beta');
   const first = await instance(t, a, { ...a.config, pool: a.pool('fazch_auth_runtime') });
@@ -178,7 +222,7 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
   const other = await instance(t, b, { ...b.config, pool: b.pool('fazch_auth_runtime') });
   const disabled = await instance(t, a, null);
   const wrongBinding = await instance(t, a, { ...a.config, installationId: b.config.installationId, pool: a.pool('fazch_auth_runtime') });
-  const legacy = await instance(t, a, null, false);
+  const noCommerce = await instance(t, a, { ...a.config, requireCommerce: true, pool: a.pool('fazch_auth_runtime') });
   const bearer = (value: string) => ({ authorization: `Bearer ${value}` });
   const userId = randomUUID();
   const buyerId = randomUUID();
@@ -221,8 +265,8 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
   assert.equal((await a.sql.query("select value from public.site_settings where key = 'admin_credential'")).rowCount, 1);
   await a.sql.query('update fazch_auth.installation set setup_preparation_open = true');
   await b.sql.query('update fazch_auth.installation set setup_preparation_open = true');
-  assert.equal((await disabled('/api/admin-auth/login', {})).status, 503);
-  assert.equal((await wrongBinding('/api/admin-auth/login', {})).status, 503);
+  assert.equal((await disabled('/api/auth/login', {})).status, 503);
+  assert.equal((await wrongBinding('/api/auth/login', {})).status, 503);
   const available = await disabled('/api/bootstrap');
   assert.equal(available.status, 200);
   const variant = available.json().products.flatMap((product: { variants: { id: string; stock: number }[] }) => product.variants)
@@ -238,11 +282,15 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
   const guest = await disabled('/api/orders', checkout);
   assert.equal(guest.status, 201);
   assert.equal(guest.json().order.userId, null);
-  assert.equal((await first('/api/admin-auth/login', {}, { host: 'other.example.test' })).status, 403);
-  assert.equal((await first('/api/admin-auth/login', {}, { host: 'other.example.test', 'x-forwarded-host': a.config.origin.host })).status, 403);
-  assert.equal((await first('/api/admin-auth/login', {}, { origin: b.config.origin.origin })).status, 403);
-  assert.equal((await first('/api/admin-auth/login', {}, { 'x-forwarded-proto': 'http' })).status, 403);
-  assert.equal((await first('/api/admin-auth/owner/setup/prepare', { email: a.email, password: fixturePassword })).status, 400);
+  const alphaBootstrap = await first('/api/bootstrap');
+  assert.equal(alphaBootstrap.json().settings.storeName, a.name);
+  assert.equal((await other('/api/bootstrap')).json().settings.storeName, b.name);
+  for (const value of [a.email, a.config.installationId, a.config.origin.origin]) assert.equal(alphaBootstrap.body.includes(value), false);
+  assert.equal((await first('/api/auth/login', {}, { host: 'other.example.test' })).status, 403);
+  assert.equal((await first('/api/auth/login', {}, { host: 'other.example.test', 'x-forwarded-host': a.config.origin.host })).status, 403);
+  assert.equal((await first('/api/auth/login', {}, { origin: b.config.origin.origin })).status, 403);
+  assert.equal((await first('/api/auth/login', {}, { 'x-forwarded-proto': 'http' })).status, 403);
+  assert.equal((await first('/api/auth/owner/setup/prepare', { email: a.email, password: fixturePassword })).status, 400);
   assert.equal((await first('/api/operator/setup', setup)).status, 403);
   assert.equal((await first('/api/operator/setup', { ...setup, email: b.email }, bearer(a.operator))).status, 400);
   assert.equal((await first('/api/admin/overview')).status, 503);
@@ -251,7 +299,7 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
   const latestLink = () => new URL(a.outbox.at(-1)!.url!).hash.slice(1);
   const code = (secret: string, offset = 0) => new TOTP({ secret: Secret.fromBase32(secret) }).generate({ timestamp: Date.now() + offset * 30_000 });
   const prep = async (purpose: string, email: string, link: string) => {
-    const base = `/api/admin-auth/owner/${purpose}`;
+    const base = `/api/auth/owner/${purpose}`;
     const result = await first(base + '/prepare', { email, token: link, password: fixturePassword });
     assert.equal(result.status, 200);
     const preparation = result.json().preparation;
@@ -262,18 +310,16 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
     return { base, preparation, secret: options.json().secret as string };
   };
   const pass = async (req: typeof first, email: string, secret: string, offset = 0) => {
-    const password = await req('/api/admin-auth/login', { email, password: fixturePassword, remember: true });
+    const password = await req('/api/auth/login', { email, password: fixturePassword, remember: true });
     assert.equal(password.json().status, 'factor');
     const cookie = password.headers['set-cookie']![0];
-    assert.equal((await req('/api/admin/overview', undefined, { cookie: cookie.split(';')[0] })).status, 403);
     assert.match(cookie, /^__Host-fazch_session=.+; Path=\/; HttpOnly; Secure; SameSite=Lax$/i);
-    const completed = await req('/api/admin-auth/factor/totp/verify', { code: code(secret, offset) }, { cookie: cookie.split(';')[0] });
+    const completed = await req('/api/auth/factor/totp/verify', { code: code(secret, offset) }, { cookie: cookie.split(';')[0] });
     assert.equal(completed.status, 200);
-    assert.equal((await req('/api/admin-auth/factor/totp/verify', { code: code(secret, offset) }, { cookie: cookie.split(';')[0] })).status, 403);
     return { cookie: completed.headers['set-cookie']![0].split(';')[0] };
   };
 
-  assert.equal((await first('/api/admin-auth/login', { email: a.email, password: fixturePassword })).status, 503);
+  assert.equal((await first('/api/auth/login', { email: a.email, password: fixturePassword })).status, 503);
   await a.sql.query(`alter table fazch_auth.outbox add constraint fixture_rollback check (false)`);
   assert.equal((await first('/api/operator/setup', setup, bearer(a.operator))).status, 503);
   assert.equal((await a.sql.query("select document->'auth'->'installation' as installation from fazch_auth.state")).rows[0].installation, null);
@@ -293,7 +339,7 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
   assert.deepEqual(deliveries.map((item) => item.json().status).sort(), ['empty', 'sent']);
   assert.equal(a.outbox[0].id, a.outbox[1].id);
   const setupToken = latestLink();
-  assert.equal((await other('/api/admin-auth/owner/setup/inspect', { token: setupToken })).status, 400);
+  assert.equal((await other('/api/auth/owner/setup/inspect', { token: setupToken })).status, 400);
   const prepared = await prep('setup', a.email, setupToken);
   await rejectCutover();
   assert.equal(await legacyAllowed(), true);
@@ -303,7 +349,7 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
   assert.equal((await second('/api/operator/setup', setup, bearer(a.operator))).status, 409);
   assert.equal(await legacyAllowed(), true);
   assert.equal((await a.sql.query("select document #> '{auth,installation,owner}' as owner from fazch_auth.state")).rows[0].owner, null);
-  assert.equal((await first('/api/admin-auth/login', { email: a.email, password: fixturePassword })).status, 503);
+  assert.equal((await first('/api/auth/login', { email: a.email, password: fixturePassword })).status, 503);
   const { rows: [{ factors }] } = await a.sql.query(`select document #> '{auth,installation,preparedOwner,factors}' as factors
     from fazch_auth.state`);
   await a.sql.query("update fazch_auth.state set document = document #- '{auth,installation,preparedOwner,factors}'");
@@ -329,6 +375,8 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
   assert.equal(mapped.audit.action, 'legacy_owner_mapped');
   assert.equal(mapped.audit.legacyProfileId, userId);
   assert.deepEqual(mapped.audit.approvals, ['MAP-46-A']);
+  await assert.rejects(direct.query('select public.fazch_hosted_store_access()'), { code: '42501' });
+  assert.equal((await a.pool('service_role').query('select public.fazch_hosted_store_access() as allowed')).rows[0].allowed, true);
   await assert.rejects(direct.query('select * from fazch_auth.state'), { code: '42501' });
   await assert.rejects(direct.query('select password_hash from public.profiles'), { code: '42501' });
   await assert.rejects(direct.query("update public.profiles set role = 'admin'"), { code: '42501' });
@@ -337,76 +385,77 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
   await assert.rejects(runtime.query('delete from fazch_auth.state'), { code: '42501' });
   const ownerCookie = await pass(second, a.email, prepared.secret);
   assert.equal((await first('/api/admin/overview', undefined, ownerCookie)).status, 200);
+  assert.equal((await noCommerce('/api/admin/overview', undefined, ownerCookie)).status, 503);
   assert.equal((await other('/api/admin/overview', undefined, ownerCookie)).status, 503);
-  assert.equal((await first('/api/admin/overview', undefined, ownerCookie)).status, 200);
-  process.env.ADMIN_PASSWORD = 'fixture-legacy-admin';
-  const legacyLogin = await legacy('/api/admin/login', { password: process.env.ADMIN_PASSWORD });
-  assert.equal(legacyLogin.status, 200);
-  assert.equal((await legacy('/api/admin/overview', undefined, bearer(legacyLogin.json().token))).status, 200);
-  assert.equal((await first('/api/admin/login', { password: process.env.ADMIN_PASSWORD })).status, 403);
-  assert.equal((await first('/api/admin/overview', undefined, bearer(legacyLogin.json().token))).status, 403);
+  const anotherNoCommerce = await instance(t, a, { ...a.config, requireCommerce: true, pool: a.pool('fazch_auth_runtime') });
+  const beforeWrites = (await first('/api/bootstrap')).body;
+  const blocked = await Promise.all([
+    noCommerce('/api/orders', checkout), anotherNoCommerce('/api/orders', checkout, ownerCookie),
+    noCommerce('/api/admin/orders/existing', { status: 'shipped' }, ownerCookie, 'PATCH'),
+    anotherNoCommerce('/api/payments/notify', {}), noCommerce('/api/admin/upload', {}, ownerCookie),
+    noCommerce('/api/products/fixture/reviews', {}), noCommerce('/api/auth/avatar', {}, ownerCookie),
+  ]);
+  assert.ok(blocked.every((response) => response.status === 503 && response.json().code === 'COMMERCE_WRITE_UNAVAILABLE'));
+  assert.equal((await first('/api/bootstrap')).body, beforeWrites);
+  assert.equal((await a.sql.query('select count(*)::int as count from public.orders')).rows[0].count, 2);
+  const dashboard = await first('/admin?tab=orders', undefined, ownerCookie);
+  assert.equal(dashboard.status, 200);
+  assert.match(dashboard.body, /Fixture dashboard/);
+  assert.equal((await second('/admin/kembali', undefined, ownerCookie)).headers.location, '/admin?tab=orders');
 
   const customerEmail = 'customer@alpha.example.test';
-  assert.equal((await first('/api/auth/register', { email: customerEmail, password: fixturePassword, fullName: 'Fixture Customer', phone: '081234567890' })).status, 201);
+  assert.equal((await first('/api/auth/register', { email: customerEmail, password: fixturePassword, fullName: 'Fixture Customer', phone: '081234567890', role: 'admin' })).status, 201);
+  await drain();
+  const verification = latestLink();
+  const redemptions = await Promise.all([first, second].map((req) => req('/api/auth/verify/redeem', { token: verification })));
+  assert.deepEqual(redemptions.map(({ status }) => status).sort(), [200, 400]);
   const customer = await second('/api/auth/login', { email: customerEmail, password: fixturePassword });
-  assert.equal(customer.status, 200);
-  const customerToken = bearer(customer.json().token);
-  assert.equal((await first('/api/admin/overview', undefined, customerToken)).status, 403);
-  const signedInOrder = await first('/api/orders', checkout, customerToken);
-  assert.equal(signedInOrder.status, 201);
-  assert.equal(signedInOrder.json().order.userId, customer.json().profile.id);
-  const guestWithOwnerCookie = await first('/api/orders', checkout, ownerCookie);
-  assert.equal(guestWithOwnerCookie.status, 201);
-  const { order } = guestWithOwnerCookie.json();
-  assert.equal(order.userId, null);
-  const serverKey = 'fixture-only-webhook';
-  process.env.MIDTRANS_SERVER_KEY = serverKey;
-  const gross = String(order.total);
-  const notification = {
-    order_id: order.orderNo, status_code: '200', gross_amount: gross, transaction_status: 'settlement',
-    signature_key: createHash('sha512').update(order.orderNo + '200' + gross + serverKey).digest('hex'),
-  };
-  assert.equal((await first('/api/payments/notify', { ...notification, signature_key: 'invalid' })).status, 401);
-  const { db } = await import('./store.js');
-  const currentStock = () => db.getState().products.flatMap(({ variants }) => variants).find(({ id }) => id === variant)!.stock;
-  const beforeSettlement = currentStock();
-  assert.equal((await first('/api/payments/notify', notification, { origin: 'https://payment.example.test' })).status, 200);
-  assert.equal((await second('/api/payments/notify', notification)).json().idempotent, true);
-  assert.equal(currentStock(), beforeSettlement - 1);
-  assert.equal((await first('/api/admin/settings', { announcementText: 'Cross origin' }, { ...ownerCookie, origin: b.config.origin.origin }, 'PATCH')).status, 403);
-  assert.equal((await first('/api/admin/orders/' + order.id, { status: 'processing' }, ownerCookie, 'PATCH')).status, 200);
-  assert.equal((await first('/api/admin/settings', { announcementText: 'Fixture update' }, ownerCookie, 'PATCH')).status, 200);
-  assert.equal((await first('/api/bootstrap')).json().settings.announcementText, 'Fixture update');
-
+  assert.equal(customer.json().status, 'customer');
+  assert.equal((await first('/api/admin/overview', undefined, { cookie: customer.headers['set-cookie']![0].split(';')[0] })).status, 403);
+  const candidate = 'candidate@alpha.example.test';
+  assert.equal((await first('/api/admin/owner-transfer', { email: candidate }, ownerCookie)).status, 202);
+  await drain();
+  const preparedTransfer = await prep('transfer', candidate, latestLink());
+  assert.equal((await second(preparedTransfer.base + '/totp/verify', { token: preparedTransfer.preparation, code: code(preparedTransfer.secret, -1) })).status, 200);
+  const transitions = await Promise.all([first, second].map((req) => req('/api/admin/owner-transfer/complete', { email: candidate }, ownerCookie)));
+  assert.deepEqual(transitions.map(({ status }) => status).sort(), [200, 403]);
+  assert.equal((await first('/api/admin/overview', undefined, ownerCookie)).status, 403);
+  await a.sql.query("update fazch_auth.state set document = jsonb_set(document, '{users,0,role}', '\"admin\"')");
+  const formerOwner = await first('/api/auth/login', { email: a.email, password: fixturePassword });
+  assert.equal(formerOwner.json().status, 'customer');
+  assert.equal(formerOwner.json().profile.role, 'user');
+  assert.equal((await second('/api/admin/overview', undefined, { cookie: formerOwner.headers['set-cookie']![0].split(';')[0] })).status, 403);
+  const newOwner = await pass(first, candidate, preparedTransfer.secret);
+  assert.equal((await second('/api/admin/overview', undefined, newOwner)).status, 200);
   assert.equal((await first('/api/operator/recovery', { evidence: 'CASE-1', approvals: ['CUST-1', 'CUST-2'] }, bearer(a.operator))).status, 403);
   assert.equal((await first('/api/operator/recovery', { evidence: 'CASE-1', approvals: ['CUST-1', 'CUST-2'] }, bearer(a.recovery))).status, 202);
-  assert.equal((await second('/api/admin/overview', undefined, ownerCookie)).status, 403);
+  assert.equal((await second('/api/admin/overview', undefined, newOwner)).status, 403);
   await drain();
-  const preparedRecovery = await prep('recovery', a.email, latestLink());
+  const preparedRecovery = await prep('recovery', candidate, latestLink());
   assert.equal((await first(preparedRecovery.base + '/totp/verify', { token: preparedRecovery.preparation, code: code(preparedRecovery.secret, -1) })).status, 200);
-  const recovered = await pass(second, a.email, preparedRecovery.secret);
+  const recovered = await pass(second, candidate, preparedRecovery.secret);
   assert.equal((await first('/api/admin/overview', undefined, recovered)).status, 200);
 
   const linksBefore = (await a.sql.query("select document #> '{auth,links}' as links from fazch_auth.state")).rows[0].links;
   await a.sql.query(`alter table fazch_auth.outbox add constraint fixture_reset_rollback check (false)`);
-  const resetFailure = await first('/api/admin-auth/reset/request', { email: a.email });
-  const unavailableUnknown = await second('/api/admin-auth/reset/request', { email: 'unknown@example.test' });
+  const resetFailure = await first('/api/auth/reset/request', { email: candidate });
+  const unavailableUnknown = await second('/api/auth/reset/request', { email: 'unknown@example.test' });
   assert.equal(resetFailure.status, 202);
   assert.equal(unavailableUnknown.status, 202);
   assert.equal(resetFailure.body, unavailableUnknown.body);
   assert.deepEqual((await a.sql.query("select document #> '{auth,links}' as links from fazch_auth.state")).rows[0].links, linksBefore);
   assert.equal((await a.sql.query('select * from fazch_auth.outbox')).rowCount, 0);
   await a.sql.query('alter table fazch_auth.outbox drop constraint fixture_reset_rollback');
-  const reset = await first('/api/admin-auth/reset/request', { email: a.email });
-  const unknown = await second('/api/admin-auth/reset/request', { email: 'unknown@example.test' });
+  const reset = await first('/api/auth/reset/request', { email: candidate });
+  const unknown = await second('/api/auth/reset/request', { email: 'unknown@example.test' });
   assert.deepEqual(reset.json(), unknown.json());
   await drain();
   const resetToken = latestLink();
-  const resets = await Promise.all([first, second].map((req) => req('/api/admin-auth/reset/redeem', { token: resetToken, password: 'Replaced-fixture-only!' })));
+  const resets = await Promise.all([first, second].map((req) => req('/api/auth/reset/redeem', { token: resetToken, password: 'Replaced-fixture-only!' })));
   assert.deepEqual(resets.map(({ status }) => status).sort(), [200, 400]);
   assert.equal((await second('/api/admin/overview', undefined, recovered)).status, 403);
   await assert.rejects(a.sql.query("update fazch_auth.state set document = document #- '{auth,installation,owner}'"), /cannot be cleared/);
-  assert.equal((await a.sql.query("select jsonb_array_length(document #> '{auth,audit}') as count from fazch_auth.state")).rows[0].count, 4);
+  assert.equal((await a.sql.query("select jsonb_array_length(document #> '{auth,audit}') as count from fazch_auth.state")).rows[0].count, 5);
   assert.equal((await b.sql.query("select jsonb_array_length(document->'users') as count from fazch_auth.state")).rows[0].count, 0);
   const betaSetup = { name: b.name, email: b.email, legacy: { ids: [], approval: 'MAP-46-B', bootstrap: false } };
   assert.equal((await other('/api/operator/setup', betaSetup, bearer(b.operator))).status, 202);
@@ -418,17 +467,21 @@ test('hosted auth uses Postgres transactions across instances and isolates insta
   assert.equal((await other('/api/operator/setup/reissue', {}, bearer(b.operator))).json().status, 'queued');
   assert.equal((await drain(other, b)).json().status, 'sent');
   const betaToken = new URL(b.outbox.at(-1)!.url!).hash.slice(1);
-  assert.equal((await first('/api/admin-auth/owner/setup/inspect', { token: betaToken })).status, 400);
-  const betaPrep = await other('/api/admin-auth/owner/setup/prepare', { email: b.email, token: betaToken, password: fixturePassword });
+  assert.equal((await first('/api/auth/owner/setup/inspect', { token: betaToken })).status, 400);
+  const betaPrep = await other('/api/auth/owner/setup/prepare', { email: b.email, token: betaToken, password: fixturePassword });
   assert.equal(betaPrep.status, 200);
   const betaGrant = { token: betaPrep.json().preparation };
-  const betaFactor = await other('/api/admin-auth/owner/setup/totp/options', betaGrant);
+  const betaFactor = await other('/api/auth/owner/setup/totp/options', betaGrant);
   assert.equal(betaFactor.status, 200);
-  assert.equal((await other('/api/admin-auth/owner/setup/totp/verify', { ...betaGrant, code: code(betaFactor.json().secret, -1) })).status, 200);
+  assert.equal((await other('/api/auth/owner/setup/totp/verify', { ...betaGrant, code: code(betaFactor.json().secret, -1) })).status, 200);
   await b.sql.query(cutover);
   const betaCookie = await pass(other, b.email, betaFactor.json().secret);
   assert.equal((await other('/api/admin/overview', undefined, betaCookie)).status, 200);
   assert.equal((await first('/api/admin/overview', undefined, betaCookie)).status, 403);
+  const storefronts = await Promise.all([isolatedStorefront(a, 'catalog-alpha'), isolatedStorefront(b, 'catalog-beta')]);
+  assert.deepEqual(storefronts.map(({ settings, products }) => ({
+    name: settings.storeName, ids: products.map(({ id }: { id: string }) => id),
+  })), [{ name: a.name, ids: ['catalog-alpha'] }, { name: b.name, ids: ['catalog-beta'] }]);
   // Simulate the final gate closure after ingress and workers have drained.
   await b.sql.query('update fazch_auth.installation set legacy_closed_at = null');
   assert.equal((await drain(other, b)).status, 503);

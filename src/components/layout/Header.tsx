@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   ChevronDown,
   ChevronRight,
@@ -30,7 +31,7 @@ const OCCASION_ENTRIES: Array<{ key: OccasionTag; label: string }> = [
 ];
 
 export function Header() {
-  const { pathname, navigate } = useRouter();
+  const { pathname, search, hash, navigate } = useRouter();
   const {
     products,
     settings,
@@ -50,6 +51,38 @@ export function Header() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [showDashboard, setShowDashboard] = useState(false);
+  const signIn = `/masuk?next=${encodeURIComponent(pathname + search + hash)}`;
+  const dashboardLinkStyle = 'min-h-11 items-center rounded-full px-3.5 text-sm font-medium text-[#1F1F1F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors';
+
+  useEffect(() => {
+    let current: AbortController | undefined;
+    const refresh = async () => {
+      current?.abort();
+      const request = new AbortController();
+      current = request;
+      try {
+        const response = await fetch('/api/auth/admin-navigation', { signal: request.signal });
+        const data = await response.json();
+        if (!request.signal.aborted) setShowDashboard(response.ok && data.allowed === true);
+      } catch {
+        if (!request.signal.aborted) setShowDashboard(false);
+      }
+    };
+    const checkVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    void refresh();
+    const timer = window.setInterval(checkVisible, 3000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', checkVisible);
+    return () => {
+      current?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', refresh);
+      document.removeEventListener('visibilitychange', checkVisible);
+    };
+  }, [pathname, search, mobileMenuOpen, userProfile?.id]);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const searchDialogRef = useRef<HTMLDivElement>(null);
@@ -169,16 +202,14 @@ export function Header() {
         <header className="bg-white/95 backdrop-blur border-b border-[#E1E1E1]">
           <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 h-16 md:h-[74px] flex items-center justify-between gap-4">
             {/* Left: Brand Wordmark */}
-            <div className="flex items-center shrink-0">
-              <Link to="/" className="whitespace-nowrap shrink-0 py-1">
-                <FazchLogo className="text-xl md:text-[22px]" />
-              </Link>
-            </div>
+            <Link to="/" className="flex min-w-0 items-center py-1" title={settings.storeName}>
+              <FazchLogo name={settings.storeName} className="max-w-full truncate text-xl md:text-[22px]" />
+            </Link>
 
             {/* Center: Clean Editorial Nav with Belanja Dropdown & Right-Side Moment Flyout (R1.2) */}
             <nav
               aria-label="Navigasi utama"
-              className="hidden md:flex items-center gap-8 text-[14px] font-medium text-[#4B4B4B]"
+              className="hidden md:flex items-center gap-4 min-[880px]:gap-8 text-[14px] font-medium text-[#4B4B4B]"
             >
               <Link
                 to="/"
@@ -504,11 +535,16 @@ export function Header() {
                                 {userProfile.fullName.slice(0, 2).toUpperCase()}
                               </span>
                             )}
-                            <div className="min-w-0">
-                              <p className="font-display text-sm font-semibold text-[#1F1F1F] truncate">
+                            <div className="min-w-0 flex-1">
+                              <span className="block font-display text-sm font-semibold text-[#1F1F1F] truncate">
                                 Halo, {userProfile.fullName}
-                              </p>
-                              <p className="text-xs text-[#707070] truncate">{userProfile.email}</p>
+                              </span>
+                              <span
+                                className="block text-xs text-[#707070] truncate"
+                                title={userProfile.email}
+                              >
+                                {userProfile.email}
+                              </span>
                             </div>
                           </div>
                           <div className="space-y-0.5">
@@ -573,7 +609,7 @@ export function Header() {
                   </>
                 ) : (
                   <Link
-                    to="/akun"
+                    to={signIn}
                     ariaLabel="Masuk atau Akun"
                     className="h-11 w-11 inline-flex items-center justify-center rounded-full text-[#1F1F1F] hover:bg-[#F5F5F5] transition-colors"
                   >
@@ -644,6 +680,16 @@ export function Header() {
               </button>
             </div>
           </div>
+          {showDashboard && (
+            <div className="hidden border-t border-[#EEEEEE] md:block">
+              <div className="mx-auto flex max-w-7xl justify-end px-8 lg:px-12">
+                <a href="/admin/kembali" className={`inline-flex gap-1.5 ${dashboardLinkStyle}`}>
+                  <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Kembali ke Dashboard</span>
+                </a>
+              </div>
+            </div>
+          )}
         </header>
       </div>
 
@@ -836,15 +882,16 @@ export function Header() {
                   <Link
                     to="/"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="py-1"
+                    className="min-w-0 py-1"
+                    title={settings.storeName}
                   >
-                    <FazchLogo className="text-xl" />
+                    <FazchLogo name={settings.storeName} className="block truncate text-xl" />
                   </Link>
                   <button
                     type="button"
                     aria-label="Tutup menu navigasi"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="h-11 w-11 -mr-2 rounded-full inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] cursor-pointer"
+                    className="h-11 w-11 -mr-2 shrink-0 rounded-full inline-flex items-center justify-center text-[#1F1F1F] hover:bg-[#F5F5F5] cursor-pointer"
                   >
                     <X className="h-5 w-5" aria-hidden="true" />
                   </button>
@@ -998,8 +1045,18 @@ export function Header() {
                       <span>Lacak Pesanan</span>
                     </Link>
 
+                    {showDashboard && (
+                      <a
+                        href="/admin/kembali"
+                        className="w-full min-h-[44px] px-3.5 rounded-full hover:bg-[#F5F5F5] flex items-center gap-3 text-sm font-medium text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors"
+                      >
+                        <ArrowLeft className="h-[18px] w-[18px] stroke-[1.75] shrink-0" aria-hidden="true" />
+                        <span>Kembali ke Dashboard</span>
+                      </a>
+                    )}
+
                     <Link
-                      to="/akun"
+                      to={userProfile ? '/akun' : signIn}
                       onClick={() => setMobileMenuOpen(false)}
                       className="w-full min-h-[44px] px-3.5 rounded-full hover:bg-[#F5F5F5] flex items-center justify-between text-sm font-medium text-[#1F1F1F] transition-colors"
                     >

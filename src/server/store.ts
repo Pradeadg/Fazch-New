@@ -37,6 +37,9 @@ import {
   DEFAULT_MATERIAL_HIGHLIGHT,
 } from './seedData.js';
 import { getSupabaseClient, loadStateFromSupabase, syncStateToSupabase } from './supabase.js';
+import { hostedCommerceRequired } from './hostedAuth.js';
+import type { AuthState } from './authState.js';
+import { migrateReviews, type PhotoStatus, type ReviewState } from './reviewData.js';
 
 export type StockPhase = 'reserved' | 'committed' | 'released';
 
@@ -95,6 +98,7 @@ export interface StoredUser {
   wishlistProductIds: string[];
   cartItems: LocalCartItem[];
   createdAt: string;
+  emailVerifiedAt?: number;
 }
 
 export interface AnalyticsRecord {
@@ -119,6 +123,10 @@ export interface DatabaseState {
   newsletterSubscribers: Array<{ email: string; createdAt: string }>;
   analytics: AnalyticsRecord[];
   processedWebhookKeys: string[];
+  auth?: AuthState;
+  reviewData?: Record<string, ReviewState>;
+  reviewPurchaseAccounts?: Record<string, string>;
+  reviewAudit?: Array<{ photoId: string; ownerId: string; status: PhotoStatus; at: string }>;
 }
 
 const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -130,6 +138,7 @@ const OVERRIDE_DATA_DIR = process.env.FAZCH_DATA_DIR
 const WRITABLE_DATA_DIR =
   OVERRIDE_DATA_DIR ?? (process.env.VERCEL ? path.resolve('/tmp', 'fazch-data') : BUNDLED_DATA_DIR);
 const STORE_PATH = path.resolve(WRITABLE_DATA_DIR, 'fazch-store.json');
+export const LOCAL_DATA_DIR = WRITABLE_DATA_DIR;
 export const UPLOADS_DIR = path.resolve(WRITABLE_DATA_DIR, 'uploads');
 export const AVATARS_DIR = path.resolve(UPLOADS_DIR, 'avatars');
 
@@ -217,6 +226,15 @@ export function toPublicProfile(user: StoredUser): UserProfile {
 }
 
 export function createFreshSeedState(): DatabaseState {
+  const settings = createSeedSettings();
+  const orders = createSeedOrders();
+  if (process.env.FAZCH_SYNTHETIC_SEED === '1') {
+    Object.assign(settings, { contactEmail: 'halo@toko.test', contactWhatsapp: '', contactAddress: 'Alamat demo', contactMapUrl: '' });
+    for (const order of orders) {
+      order.customerName = 'Pembeli Demo';
+      order.shippingAddress.streetAddress = 'Alamat pengiriman demo';
+    }
+  }
   return {
     categories: createSeedCategories(),
     products: createSeedProducts(),
@@ -226,8 +244,8 @@ export function createFreshSeedState(): DatabaseState {
     lookbooks: createSeedLookbooks(),
     posts: createSeedPosts(),
     faqs: createSeedFaqs(),
-    settings: createSeedSettings(),
-    orders: createSeedOrders(),
+    settings,
+    orders,
     users: [],
     adminCredentialHash: null,
     newsletterSubscribers: [],
@@ -258,6 +276,7 @@ function normalizeBanners(rawBanners: Banner[], fallbackBanners: Banner[]): Bann
       slot: b.slot ?? 'promo',
       eyebrow: b.eyebrow ?? '',
       metadata: b.metadata ?? {},
+      endsAt: b.endsAt ?? '',
       ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : { videoUrl: undefined }),
     };
   });
@@ -361,35 +380,63 @@ class FazchStore {
 
   constructor() {
     this.state = this.loadInitialState();
-    this.sweepExpiredOrders(false);
   }
 
   public isUsingSupabase(): boolean {
     return Boolean(getSupabaseClient());
   }
 
-  public async init(): Promise<void> {
+  public async init(readOnly = hostedCommerceRequired()): Promise<void> {
     if (!this.initPromise) {
-      this.initPromise = this.refresh(true);
+      if (!readOnly) this.sweepExpiredOrders(false);
+      this.initPromise = this.refresh(true, readOnly).then(() => {
+        if (readOnly || this.isUsingSupabase()) return;
+        const before = Object.keys(this.state.reviewData ?? {}).length;
+        migrateReviews(this.state);
+        if (Object.keys(this.state.reviewData ?? {}).length !== before && OVERRIDE_DATA_DIR && fs.existsSync(STORE_PATH)) {
+          const backup = `${STORE_PATH}.before-review-migration`;
+          if (!fs.existsSync(backup)) {
+            fs.writeFileSync(backup, fs.readFileSync(STORE_PATH), { flag: 'wx', mode: 0o600, flush: true });
+          }
+          this.writeLocalState();
+        }
+      });
     }
     return this.initPromise;
   }
 
-  public async refresh(force = false): Promise<void> {
+  public async refresh(force = false, readOnly = hostedCommerceRequired()): Promise<void> {
     if (!force && Date.now() - this.lastRefreshAt < 2000) return;
 
     try {
       const client = getSupabaseClient();
       if (!client) return;
-      const remote = await loadStateFromSupabase(client);
+      const remote = await loadStateFromSupabase(client, { separateAuth: readOnly, strict: readOnly });
       this.lastRefreshAt = Date.now();
       if (remote) {
         this.state = hydrateDatabaseState(remote);
         this.lastSyncedState = structuredClone(this.state);
-        this.sweepExpiredOrders();
+        if (!readOnly) this.sweepExpiredOrders();
       }
     } catch (err) {
       console.warn('[FAZCH][Supabase] refresh failed, continuing with local/memory state:', err);
+    }
+  }
+
+  public async refreshHostedAdmin(): Promise<boolean> {
+    try {
+      const client = getSupabaseClient();
+      if (!client) return false;
+      const access = await client.rpc('fazch_hosted_store_access');
+      if (access.error || access.data !== true) return false;
+      const remote = await loadStateFromSupabase(client, { separateAuth: true, strict: true });
+      if (!remote) return false;
+      this.lastRefreshAt = Date.now();
+      this.state = hydrateDatabaseState(remote);
+      this.lastSyncedState = structuredClone(this.state);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -397,7 +444,7 @@ class FazchStore {
     const candidates: Array<{ dir: string; filePath: string }> = [
       { dir: WRITABLE_DATA_DIR, filePath: STORE_PATH },
     ];
-    if (BUNDLED_STORE_PATH !== STORE_PATH) {
+    if (BUNDLED_STORE_PATH !== STORE_PATH && process.env.FAZCH_SYNTHETIC_SEED !== '1') {
       candidates.push({ dir: BUNDLED_DATA_DIR, filePath: BUNDLED_STORE_PATH });
     }
     for (const candidate of candidates) {
@@ -405,23 +452,22 @@ class FazchStore {
         if (candidate.filePath.startsWith(candidate.dir + path.sep) && fs.existsSync(candidate.filePath)) {
           const raw = fs.readFileSync(candidate.filePath, 'utf8');
           const parsed = JSON.parse(raw) as Partial<DatabaseState>;
-          return hydrateDatabaseState(parsed);
+          return hydrateDatabaseState(hostedCommerceRequired()
+            ? { ...parsed, users: [], auth: undefined, adminCredentialHash: null }
+            : parsed);
         }
-      } catch {
+      } catch (error) {
+        if (OVERRIDE_DATA_DIR && candidate.filePath === STORE_PATH) throw error;
         // Fall back to next candidate or fresh seed state if file unreadable
       }
     }
     return createFreshSeedState();
   }
 
-  public persist(): Promise<void> {
+  public async persist(): Promise<void> {
+    if (hostedCommerceRequired()) throw new Error('Hosted commerce writes require a transactional adapter');
     try {
-      if (STORE_PATH.startsWith(WRITABLE_DATA_DIR + path.sep)) {
-        if (!fs.existsSync(WRITABLE_DATA_DIR)) {
-          fs.mkdirSync(WRITABLE_DATA_DIR, { recursive: true });
-        }
-        fs.writeFileSync(STORE_PATH, JSON.stringify(this.state, null, 2), 'utf8');
-      }
+      this.writeLocalState();
     } catch {
       // Keep running in memory if filesystem is read-only (e.g. Vercel Serverless)
     }
@@ -446,8 +492,51 @@ class FazchStore {
     }
   }
 
+  private writeLocalState(): void {
+    fs.mkdirSync(WRITABLE_DATA_DIR, { recursive: true, mode: 0o700 });
+    const temporary = `${STORE_PATH}.next`;
+    fs.writeFileSync(temporary, JSON.stringify(this.state, null, 2), { mode: 0o600, flush: true });
+    fs.renameSync(temporary, STORE_PATH);
+  }
+
+  public commitLocalAuth<T>(update: (state: DatabaseState) => T): T {
+    if (process.env.VERCEL || this.isUsingSupabase()) throw new Error('Transactional auth store unavailable');
+    const previousUsers = structuredClone(this.state.users);
+    const previousAuth = structuredClone(this.state.auth);
+    const previousBootstrapHash = this.state.adminCredentialHash;
+    const previousReviewData = this.state.reviewData;
+    try {
+      const result = update(this.state);
+      this.writeLocalState();
+      return result;
+    } catch (error) {
+      this.state.users = previousUsers;
+      this.state.auth = previousAuth;
+      this.state.adminCredentialHash = previousBootstrapHash;
+      this.state.reviewData = previousReviewData;
+      throw error;
+    }
+  }
+
+  public commitLocalReviews<T>(update: (state: DatabaseState) => T): T {
+    if (process.env.VERCEL || this.isUsingSupabase()) throw new Error('Transactional review store unavailable');
+    const previousProducts = structuredClone(this.state.products);
+    const previousData = structuredClone(this.state.reviewData);
+    const previousAudit = structuredClone(this.state.reviewAudit);
+    try {
+      const result = update(this.state);
+      this.writeLocalState();
+      return result;
+    } catch (error) {
+      this.state.products = previousProducts;
+      this.state.reviewData = previousData;
+      this.state.reviewAudit = previousAudit;
+      throw error;
+    }
+  }
+
   public getState(): DatabaseState {
-    this.sweepExpiredOrders();
+    if (!hostedCommerceRequired()) this.sweepExpiredOrders();
     return this.state;
   }
 

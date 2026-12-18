@@ -19,7 +19,13 @@ function scrollToTopInstant() {
 function scrollToHashOrTop(hash: string) {
   if (typeof window === 'undefined') return;
   if (hash && hash.length > 1) {
-    const id = decodeURIComponent(hash.slice(1));
+    let id: string;
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch {
+      scrollToTopInstant();
+      return;
+    }
     window.requestAnimationFrame(() => {
       const target = document.getElementById(id);
       if (target) {

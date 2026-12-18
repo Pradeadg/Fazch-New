@@ -1,15 +1,60 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Link, useRouter } from '../context/RouterContext';
+import { useStore } from '../context/StoreContext';
 import { FazchLogo } from '../components/layout/TrustBand';
 import { Button, PasswordInput } from '../components/ui/Primitives';
-import { loginSchema } from '../utils/schemas';
+import { storefrontDestination } from '../utils/authNavigation';
+import { loginSchema, registerSchema } from '../utils/schemas';
 
+const RETURN_KEY = 'fazch:sign-in-return';
 const INPUT = 'w-full h-11 px-3.5 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors';
 const inputStyle = (error?: string) => `${INPUT} ${error ? 'border-[#C62828] focus:border-[#C62828]' : 'border-[#D9D9D9] focus:border-[#1F1F1F]'}`;
 const PASSWORD_INPUT = inputStyle() + ' pr-12';
 const ACTION = 'inline-flex min-h-11 items-center font-semibold underline underline-offset-4';
+const AUTH_TABS = [{ id: 'login', label: 'Masuk' }, { id: 'register', label: 'Buat Akun' }] as const;
+
+export function clearSignInReturn(): void {
+  try {
+    localStorage.removeItem(RETURN_KEY);
+  } catch {
+    /* Browser storage may be disabled. */
+  }
+}
+
+function returnState(next: string | null, wishlist: string | null): { destination: string; wishlistProductId?: string } {
+  const cleanWishlist = typeof wishlist === 'string' && wishlist.trim().length > 0 && wishlist.trim().length <= 160
+    ? wishlist.trim()
+    : undefined;
+  try {
+    if (next !== null) {
+      const path = storefrontDestination(next);
+      localStorage.setItem(RETURN_KEY, JSON.stringify({
+        path,
+        ...(cleanWishlist ? { wishlistProductId: cleanWishlist } : {}),
+        expiresAt: Date.now() + 30 * 60_000,
+      }));
+      return { destination: path, wishlistProductId: cleanWishlist };
+    }
+    const stored = JSON.parse(localStorage.getItem(RETURN_KEY) || 'null');
+    if (stored?.expiresAt > Date.now()) {
+      return {
+        destination: storefrontDestination(stored.path),
+        wishlistProductId: cleanWishlist ?? (typeof stored.wishlistProductId === 'string' ? stored.wishlistProductId : undefined),
+      };
+    }
+    return { destination: '/akun', wishlistProductId: cleanWishlist };
+  } catch {
+    return { destination: storefrontDestination(next), wishlistProductId: cleanWishlist };
+  }
+}
+
+function returnDestination(next: string | null): string {
+  return returnState(next, null).destination;
+}
+
 export async function authPost(endpoint: string, body: object = {}): Promise<Record<string, any>> {
-  const response = await fetch(`/api/admin-auth/${endpoint}`, {
+  const response = await fetch(`/api/auth/${endpoint}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));
@@ -18,10 +63,11 @@ export async function authPost(endpoint: string, body: object = {}): Promise<Rec
 }
 
 export function AuthCard({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+  const { settings } = useStore();
   return (
     <section className="mx-auto w-full max-w-[440px] space-y-6 px-5 py-12 sm:px-6 md:py-16">
       <div className="space-y-3">
-        <FazchLogo className="text-lg" />
+        <FazchLogo name={settings.storeName} className="text-lg" />
         <div className="space-y-1">
           <h1 className="font-display text-[28px] leading-[34px] font-semibold tracking-tight text-[#1F1F1F] sm:text-[32px] sm:leading-[38px]">{title}</h1>
           {description && <p className="text-sm text-[#707070]">{description}</p>}
@@ -152,6 +198,12 @@ function AdminFactor({ status, reauth, enrollment, onRestart }: {
 
 export function SignInPage() {
   const { searchParams, navigate } = useRouter();
+  const { loginUser, registerUser, verificationRequired } = useStore();
+  const next = searchParams.get('next');
+  const wishlistParam = searchParams.get('wishlist');
+  const [returnTarget, setReturnTarget] = useState(() => returnState(next, wishlistParam));
+  const destination = returnTarget.destination;
+  const pendingWishlistId = returnTarget.wishlistProductId;
   const [mode, setMode] = useState(searchParams.get('mode') || 'login');
   const [email, setEmail] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -162,10 +214,11 @@ export function SignInPage() {
   const expired = searchParams.get('admin') === 'expired';
   const queryMode = searchParams.get('mode');
 
+  useEffect(() => { setReturnTarget(returnState(next, wishlistParam)); }, [next, wishlistParam]);
   useEffect(() => { if (queryMode) setMode(queryMode); }, [queryMode]);
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/admin-auth/factor', { signal: controller.signal }).then((response) => response.json()).then((data) => {
+    fetch('/api/auth/factor', { signal: controller.signal }).then((response) => response.json()).then((data) => {
       setFactor(data);
       if (data.pending) setMode('factor');
     }).catch(() => {});
@@ -192,21 +245,45 @@ export function SignInPage() {
     setError('');
     setFieldErrors({});
     try {
-      if (mode === 'reset') {
-        const result = await authPost('reset/request', { email });
+      if (mode === 'reset' || mode === 'resend' || mode === 'verify') {
+        const result = await authPost(`${mode === 'reset' ? 'reset' : 'verify'}/request`, { email });
         setMessage(result.message);
       } else {
         const values = { email, password: String(form.get('password') || '') };
+        if (mode === 'register') {
+          const parsed = registerSchema.safeParse({ ...values, fullName: form.get('fullName'), phone: form.get('phone') });
+          if (!parsed.success) {
+            setFieldErrors(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message])));
+            return;
+          }
+          const result = await registerUser({ ...parsed.data, destination, pendingWishlistProductId: pendingWishlistId });
+          if (!result.ok) throw new Error(result.error);
+          if (result.destination) {
+            clearSignInReturn();
+            navigate(result.destination, { replace: true });
+          } else changeMode('verify');
+          return;
+        }
         const parsed = loginSchema.safeParse(values);
         if (!parsed.success) {
           setFieldErrors(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message])));
           return;
         }
-        await authPost('login', parsed.data);
-        const response = await fetch('/api/admin-auth/factor', { cache: 'no-store' });
-        if (!response.ok) throw new Error('Verifikasi akses admin sedang tidak tersedia.');
-        setFactor(await response.json());
-        changeMode('factor');
+        const result = await loginUser({
+          ...parsed.data,
+          remember: form.has('remember'),
+          destination,
+          pendingWishlistProductId: pendingWishlistId,
+        });
+        if (!result.ok) throw new Error(result.error);
+        if (result.status === 'customer') {
+          clearSignInReturn();
+          navigate(result.destination || '/akun', { replace: true });
+        } else if (result.status === 'factor') {
+          const response = await fetch('/api/auth/factor');
+          setFactor(await response.json());
+          changeMode('factor');
+        } else changeMode('verify');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Koneksi bermasalah. Coba lagi.');
@@ -223,31 +300,90 @@ export function SignInPage() {
     }} />
   );
 
-  const showPassword = mode !== 'reset';
+  const showPassword = mode === 'login' || mode === 'register';
+  const titles: Record<string, string> = { login: 'Masuk', register: 'Buat Akun', reset: 'Atur ulang kata sandi', verify: 'Verifikasi email kamu', resend: 'Kirim ulang verifikasi email' };
+  const descriptions: Record<string, string> = {
+    login: pendingWishlistId
+      ? 'Masuk untuk menyimpan produk pilihanmu ke wishlist dan kembali ke halaman sebelumnya.'
+      : 'Akses riwayat pesanan, alamat, dan wishlist kamu.',
+    register: pendingWishlistId
+      ? 'Buat akun agar produk pilihanmu tersimpan di wishlist dan sinkron antar-perangkat.'
+      : 'Simpan wishlist, alamat, dan riwayat pesanan di satu akun.',
+    reset: 'Masukkan email yang kamu gunakan untuk akun FAZCH.',
+    verify: 'Buka tautan di email untuk mengaktifkan akun. Tautan berlaku 24 jam.',
+  };
+  const actions: Record<string, string> = { login: 'Masuk', register: 'Buat Akun', reset: 'Kirim tautan reset', verify: 'Kirim ulang tautan', resend: 'Kirim ulang tautan' };
   return (
-    <AuthCard title={showPassword ? 'Masuk' : 'Atur ulang kata sandi'}>
+    <AuthCard title={titles[mode] || titles.login} description={descriptions[mode]}>
+      {showPassword && (
+        <div role="tablist" aria-label="Mode autentikasi" className="grid grid-cols-2 border-b border-[#E1E1E1]">
+          {AUTH_TABS.map(({ id, label }) => {
+            const active = mode === id;
+            return (
+              <button key={id} id={`auth-${id}`} type="button" role="tab" aria-selected={active}
+                aria-controls="auth-form-panel" tabIndex={active ? 0 : -1} disabled={busy} onClick={() => changeMode(id)}
+                onKeyDown={(event) => {
+                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                  event.preventDefault();
+                  const nextTab = event.key === 'Home' ? 'login' : event.key === 'End' ? 'register' : id === 'login' ? 'register' : 'login';
+                  changeMode(nextTab);
+                  document.getElementById(`auth-${nextTab}`)?.focus();
+                }}
+                className={`relative min-h-11 pb-2.5 text-sm font-semibold transition-colors cursor-pointer ${active ? 'text-[#1F1F1F]' : 'text-[#707070] hover:text-[#1F1F1F]'}`}>
+                {label}
+                {active && <motion.span layoutId="auth-mode-indicator" transition={{ duration: 0.18, ease: 'easeOut' }}
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-[#1F1F1F]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div id="auth-form-panel" role={showPassword ? 'tabpanel' : undefined} aria-labelledby={showPassword ? `auth-${mode}` : undefined}>
         <form className="space-y-4" onSubmit={submit} onInput={clearFieldError} noValidate={showPassword}>
           {mode === 'login' && expired && <p role="status" className="rounded-xl bg-[#F5F5F5] p-3 text-sm">Sesi admin berakhir. Masuk lagi untuk melanjutkan.</p>}
+          <AnimatePresence initial={false}>
+            {mode === 'register' && (
+              <motion.div key="register-fields" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}
+                className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <SignInField id="acc-name" label="Nama Lengkap" error={fieldErrors.fullName}>
+                  {(a11y) => <input {...a11y} className={inputStyle(fieldErrors.fullName)} name="fullName" autoComplete="name" placeholder="Ahmad Fauzi…" required />}
+                </SignInField>
+                <SignInField id="acc-phone" label="Nomor WhatsApp" error={fieldErrors.phone}>
+                  {(a11y) => <input {...a11y} className={`${inputStyle(fieldErrors.phone)} tabular-nums`} name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="081234567890" spellCheck={false} required />}
+                </SignInField>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <SignInField id="acc-email" label="Email" error={fieldErrors.email}>
             {(a11y) => <input {...a11y} className={inputStyle(fieldErrors.email)} name="email" type="email" autoComplete="email" placeholder="nama@email.com" spellCheck={false} required value={email} onChange={(event) => setEmail(event.target.value)} />}
           </SignInField>
           {showPassword && (
             <SignInField id="acc-password" label="Kata sandi" error={fieldErrors.password}>
-              {(a11y) => <PasswordInput {...a11y} name="password" autoComplete="current-password"
-                placeholder="Kata sandi kamu…"
+              {(a11y) => <PasswordInput {...a11y} name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                placeholder={mode === 'login' ? 'Kata sandi kamu…' : 'Min. 8 karakter…'}
                 required inputClassName={`${inputStyle(fieldErrors.password)} pr-12`} />}
             </SignInField>
           )}
-          {mode === 'login' && (
+          {mode === 'login' && verificationRequired && (
             <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <label className="flex min-h-11 items-center gap-2.5 text-sm">
+                <input type="checkbox" name="remember" className="size-4 accent-[#1F1F1F]" />Tetap masuk di perangkat ini
+              </label>
               <button type="button" className={`${ACTION} text-xs text-[#403F3F] hover:text-[#1F1F1F]`} disabled={busy} onClick={() => changeMode('reset')}>Lupa kata sandi?</button>
             </div>
           )}
           {error && <p role="alert" className="rounded-xl border border-[#C62828]/30 bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#C62828]">{error}</p>}
           {message && <p role="status" className="rounded-xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#1F1F1F]">{message}</p>}
-          <div className="pt-1"><Button type="submit" variant="primary" size="lg" fullWidth loading={busy}>{showPassword ? 'Masuk' : 'Kirim tautan reset'}</Button></div>
+          <div className="pt-1"><Button type="submit" variant="primary" size="lg" fullWidth loading={busy}>{actions[mode] || actions.login}</Button></div>
         </form>
-      {!showPassword && <button type="button" className={ACTION} disabled={busy} onClick={() => changeMode('login')}>Kembali ke Masuk</button>}
+      </div>
+      {(!showPassword || destination === '/checkout') && (
+        <div className="flex flex-wrap gap-x-5 text-sm">
+          {!showPassword && <button type="button" className={ACTION} disabled={busy} onClick={() => changeMode('login')}>Kembali ke Masuk</button>}
+          {destination === '/checkout' && <Link to="/checkout" className={ACTION}>Lanjut sebagai tamu</Link>}
+        </div>
+      )}
       {showPassword && (
         <p className="text-xs text-[#707070]">
           Dengan melanjutkan, kamu menyetujui{' '}
@@ -319,6 +455,11 @@ export function EmailLinkPage({ purpose }: { purpose: 'reset' | 'verify' }) {
         <Button type="submit" fullWidth loading={busy}>{purpose === 'reset' ? 'Simpan kata sandi' : 'Verifikasi email'}</Button>
       </form>}
       <Link className={ACTION} to="/masuk">Kembali ke Masuk</Link>
+      {destinationIsCheckout() && <Link className={`${ACTION} ml-4`} to="/checkout">Lanjut sebagai tamu</Link>}
     </AuthCard>
   );
+}
+
+function destinationIsCheckout(): boolean {
+  return returnDestination(null) === '/checkout';
 }

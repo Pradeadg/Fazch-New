@@ -7,7 +7,7 @@ import { FazchLogo } from './TrustBand';
 
 const COPYRIGHT_YEAR = new Date().getFullYear();
 
-export function Footer() {
+export function Footer({ largeMobileTargets = false }: { largeMobileTargets?: boolean }) {
   const { settings, showToast } = useStore();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -45,13 +45,17 @@ export function Footer() {
   };
 
   return (
-    <footer className="bg-white border-t border-[#E1E1E1] text-[#1F1F1F]">
+    <footer className={`bg-white border-t border-[#E1E1E1] text-[#1F1F1F] ${
+      largeMobileTargets
+        ? 'max-md:[&_a]:inline-flex max-md:[&_a]:min-h-11 max-md:[&_a]:min-w-11 max-md:[&_a]:items-center max-md:[&_a.hit-44]:after:hidden'
+        : ''
+    }`}>
       <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 pt-14 pb-8">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#E1E1E1]">
           {/* Col 1: Brand & Contact info matching Figma left column */}
           <div className="lg:col-span-4 space-y-4">
-            <Link to="/" className="inline-block">
-              <FazchLogo className="text-2xl" />
+            <Link to="/" className="inline-block max-w-full">
+              <FazchLogo name={settings.storeName} className="max-w-full text-2xl [overflow-wrap:anywhere]" />
             </Link>
             <ul className="text-sm text-[#4B4B4B]">
               <li className="flex items-start gap-2.5">
@@ -211,18 +215,10 @@ export function Footer() {
         </div>
 
         {/* Centered copyright row */}
-        <div className="relative pt-6 flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-[#707070]">
-          <p className="font-medium text-[#4B4B4B]">
-            © {COPYRIGHT_YEAR} FAZCH All Rights Reserved.
+        <div className="relative pt-6 flex flex-col md:grid md:grid-cols-[1fr_2fr_1fr] items-center justify-center gap-3 text-xs text-[#707070]">
+          <p className="text-center font-medium text-[#4B4B4B] [overflow-wrap:anywhere] md:col-start-2">
+            © {COPYRIGHT_YEAR} {settings.storeName || 'FAZCH'} All Rights Reserved.
           </p>
-          <div className="sm:absolute sm:right-0 flex items-center gap-4">
-            <Link
-              to="/admin"
-              className="relative hit-44 inline-flex items-center rounded-md hover:text-[#1F1F1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
-            >
-              Admin
-            </Link>
-          </div>
         </div>
       </div>
     </footer>

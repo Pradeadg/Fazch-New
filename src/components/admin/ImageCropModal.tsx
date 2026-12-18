@@ -14,7 +14,6 @@ interface ImageCropModalProps {
   imageSrc: string;
   initialAspect?: CropAspectPresetId;
   allowAspectSwitch?: boolean;
-  adminToken: string;
   onClose: () => void;
   onCropped: (uploadedUrl: string) => void;
 }
@@ -24,7 +23,6 @@ export function ImageCropModal({
   imageSrc,
   initialAspect = '4:3',
   allowAspectSwitch = false,
-  adminToken,
   onClose,
   onCropped,
 }: ImageCropModalProps) {
@@ -172,7 +170,7 @@ export function ImageCropModal({
       }
 
       const file = new File([blob], `fazch-crop-${Date.now()}.jpg`, { type: 'image/jpeg' });
-      const { url } = await uploadAdminMedia(file, adminToken, 'image');
+      const { url } = await uploadAdminMedia(file, 'image');
       onCropped(url);
       onClose();
     } catch (err) {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REVIEW_PHOTO_BYTES, REVIEW_PHOTO_LIMIT } from './reviews.js';
 import { isValidWhatsapp, normalizeWhatsapp } from './format.js';
 
 export const whatsappSchema = z
@@ -174,22 +175,15 @@ export const newsletterSchema = z.object({
   email: z.string().trim().email('Masukkan alamat email yang valid').toLowerCase(),
 });
 
-export const reviewCreateSchema = z.object({
-  authorName: z
-    .string()
-    .trim()
-    .min(2, 'Nama minimal 2 karakter')
-    .max(80, 'Nama maksimal 80 karakter')
-    .optional(),
-  rating: z
-    .number()
-    .int('Rating harus berupa bilangan bulat')
-    .min(1, 'Pilih rating 1–5 bintang')
-    .max(5, 'Rating maksimal 5 bintang'),
-  body: z
-    .string()
-    .trim()
-    .min(5, 'Komentar minimal 5 karakter')
-    .max(1000, 'Komentar maksimal 1000 karakter'),
-  variantLabel: z.string().trim().max(80).optional().default(''),
+const photoSchema = z.object({
+  data: z.string().max(4 * Math.ceil(REVIEW_PHOTO_BYTES / 3)).regex(/^[A-Za-z0-9+/]+={0,2}$/),
 });
+export const reviewCreateSchema = z.object({
+  preview: z.uuid(),
+  rating: z.number().int().min(1).max(5),
+  // Client-supplied topics are accepted only to be ignored; server derives canonical topics from body (R28.1).
+  topics: z.unknown().optional(),
+  body: z.string().max(2000).default('').transform((value) => value.replace(/[\0<>]/g, '').trim())
+    .refine((value) => !value.length || (value.length >= 5 && value.length <= 1000)),
+  photos: z.array(photoSchema).max(REVIEW_PHOTO_LIMIT).default([]),
+}).strict();

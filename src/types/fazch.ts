@@ -31,6 +31,13 @@ export interface ProductVariant {
   reserved: number;
 }
 
+export type ReviewTopic = 'Kualitas barang' | 'Pelayanan penjual' | 'Kemasan barang' | 'Sesuai deskripsi' | 'Pengiriman';
+
+export interface ReviewPhoto {
+  id: string;
+  url: string;
+}
+
 export interface Review {
   id: string;
   productId: string;
@@ -40,6 +47,11 @@ export interface Review {
   body: string;
   variantLabel: string;
   createdAt: string;
+  status?: 'published' | 'pending' | 'hidden';
+  topics?: ReviewTopic[];
+  photos?: ReviewPhoto[];
+  helpful?: number;
+  helped?: boolean;
 }
 
 export interface Product {
@@ -144,6 +156,7 @@ export interface Banner {
   ctaUrl: string;
   metadata?: Record<string, string>;
   startsAt: string;
+  /** Empty when the banner has no scheduled end. */
   endsAt: string;
   sortOrder: number;
   isActive: boolean;
@@ -173,6 +186,7 @@ export interface FaqItem {
 }
 
 export interface SiteSettings {
+  storeName?: string;
   freeShippingThreshold: number;
   freeShippingEnabled: boolean;
   announcementText?: string;
@@ -320,6 +334,7 @@ export interface CheckoutDraft {
   postalCode: string;
   streetAddress: string;
   shippingRateId: string;
+  shippingNeedsSelection?: boolean;
   paymentMethod: PaymentMethodId;
   remember: boolean;
 }

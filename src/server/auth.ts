@@ -1,14 +1,21 @@
+import { isLegacyAuth, legacyAdminGuard, legacySession } from './legacyAuth.js';
+import { guestReviewVoter, mergeReviewVotes } from './reviewData.js';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { parseCookie, stringifySetCookie } from 'cookie';
-import type { Express, Request, Response } from 'express';
+import type { Express, NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
-import { hashPassword, verifyPassword, type StoredUser } from './store.js';
-import { adminTab } from '../utils/authNavigation.js';
-import { expiresAt, MINUTE, RECOVERY_WINDOW, revokeSessions, type AuthState, type DeviceSession } from './authState.js';
+import { db, hashPassword, LOCAL_DATA_DIR, toPublicProfile, verifyPassword, type DatabaseState } from './store.js';
+import { loginSchema, registerSchema } from '../utils/schemas.js';
+import { mergeLocalAndServerCart, mergeLocalAndServerWishlist } from '../utils/format.js';
+import { adminTab, storefrontDestination } from '../utils/authNavigation.js';
+import { DAY, emptyAuthState, expiresAt, MINUTE, RECOVERY_WINDOW, revokeSessions, SESSION_LIMITS, type AuthState, type DeviceSession, type MailPurpose } from './authState.js';
 import { installFactorRoutes } from './authFactors.js';
-import { acknowledgeResetOnFailure, enqueueHostedMail, hostedCookie, hostedOrigin, hostedRateLimit, hostedTransaction } from './hostedAuth.js';
+import { acknowledgeResetOnFailure, enqueueHostedMail, hostedCommerceRequired, hostedCookie, hostedMode, hostedOrigin, hostedRateLimit, hostedTransaction } from './hostedAuth.js';
 import type { AuthMail } from './hostedMail.js';
 
+const COOKIE = 'fazch_session';
 export const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const emailSchema = z.string().trim().max(254).email().toLowerCase();
 const INVALID_LINK = 'Tautan ini tidak valid atau sudah kedaluwarsa.';
@@ -16,56 +23,95 @@ const DUMMY_PASSWORD = hashPassword(crypto.randomUUID());
 export const newToken = () => crypto.randomBytes(32).toString('base64url');
 export const digestToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
 
+export interface AuthRequest extends Request {
+  session?: { sub: string; role: 'user' | 'admin' };
+}
+
+function cookieName(): string {
+  if (hostedMode()) return hostedCookie;
+  const origin = configuredOrigin();
+  return origin ? `${COOKIE}_${digestToken(origin.origin).slice(0, 16)}` : COOKIE;
+}
+
 function sessionKey(req: Request): string | undefined {
-  const parsed = tokenSchema.safeParse(parseCookie(req.headers.cookie || '')[hostedCookie]);
+  const parsed = tokenSchema.safeParse(parseCookie(req.headers.cookie || '')[cookieName()]);
   return parsed.success ? digestToken(parsed.data) : undefined;
 }
 
-export const configuredOrigin = hostedOrigin;
-export const authAvailable = () => Boolean(hostedTransaction());
+export function configuredOrigin(): URL | null {
+  if (hostedMode()) return hostedOrigin();
+  try {
+    const configured = new URL(process.env.FAZCH_AUTH_ORIGIN || '');
+    const local = ['localhost', '127.0.0.1'].includes(configured.hostname);
+    const protocol = ['http:', 'https:'].includes(configured.protocol);
+    if (!local || !protocol || configured.href !== `${configured.origin}/`) return null;
+    return configured;
+  } catch {
+    return null;
+  }
+}
 
-function cookies(res: Response, token: string): void {
+export function authAvailable(): boolean {
+  if (hostedMode()) return Boolean(hostedTransaction());
+  const origin = configuredOrigin();
+  if (process.env.VERCEL || db.isUsingSupabase() || !origin || !process.env.FAZCH_DATA_DIR
+    || LOCAL_DATA_DIR === path.resolve('data')) return false;
+  const installation = db.getState().auth?.installation;
+  return !installation || installation.origin === origin.origin;
+}
+
+function cookies(res: Response, token: string, session?: DeviceSession): void {
   res.append('Set-Cookie', stringifySetCookie({
-    name: hostedCookie,
+    name: cookieName(),
     value: token,
     httpOnly: true,
     secure: configuredOrigin()?.protocol === 'https:',
     sameSite: 'lax',
     path: '/',
-    maxAge: token ? undefined : 0,
+    maxAge: !token ? 0 : session?.kind === 'persistent' ? SESSION_LIMITS.persistent.absolute / 1000 : undefined,
   }));
 }
 
-export function authChange<T>(fn: (auth: AuthState, state: OwnerState) => T): T {
-  const transaction = hostedTransaction();
-  if (!transaction) throw new Error('Hosted auth transaction unavailable');
-  const previous = structuredClone(transaction.document);
-  const outboxLength = transaction.outbox.length;
-  const state = accountState();
-  try {
-    const result = fn(state.auth!, state);
-    transaction.document.auth = state.auth!;
-    transaction.document.users = state.users;
-    return result;
-  } catch (error) {
-    transaction.document = previous;
-    transaction.outbox.length = outboxLength;
-    throw error;
+export function noStore(res: Response): void {
+  res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+}
+
+export function authChange<T>(fn: (auth: AuthState, state: DatabaseState) => T): T {
+  if (hostedMode()) {
+    const transaction = hostedTransaction();
+    if (!transaction) throw new Error('Hosted auth transaction unavailable');
+    const previous = structuredClone(transaction.document);
+    const outboxLength = transaction.outbox.length;
+    const state = accountState();
+    try {
+      const result = fn(state.auth!, state);
+      transaction.document.auth = state.auth!;
+      transaction.document.users = state.users;
+      return result;
+    } catch (error) {
+      transaction.document = previous;
+      transaction.outbox.length = outboxLength;
+      throw error;
+    }
   }
+  return db.commitLocalAuth((state) => fn(state.auth ??= emptyAuthState(), state));
 }
 
-export type OwnerUser = StoredUser & { emailVerifiedAt?: number };
-export type OwnerState = { users: OwnerUser[]; auth?: AuthState };
-
-export function accountState(): OwnerState {
+export function accountState(): DatabaseState {
+  const state = db.getState();
+  if (!hostedMode()) return state;
   const document = hostedTransaction()?.document;
-  return { users: document?.users ?? [], auth: document?.auth };
+  return { ...state, users: document?.users ?? [], auth: document?.auth, adminCredentialHash: null };
 }
 
-export function isOwner(state: OwnerState, user: OwnerUser): boolean {
+export function isOwner(state: DatabaseState, user: DatabaseState['users'][number]): boolean {
   const assignment = state.auth?.installation?.owner;
   return assignment?.userId === user.id && assignment.email === user.email.toLowerCase()
     && user.emailVerifiedAt !== undefined;
+}
+
+export function customerProfile(user: DatabaseState['users'][number]) {
+  return { ...toPublicProfile(user), role: 'user' as const };
 }
 
 export function activeSession(req: Request, at = Date.now()) {
@@ -80,7 +126,8 @@ export function activeSession(req: Request, at = Date.now()) {
   const admin = session.kind === 'admin' || session.kind === 'pending';
   const factors = state.auth?.factors[user.id];
   if (admin !== owner || (owner && (state.auth?.installation?.owner?.recovering
-    || (!factors?.totp && !factors?.passkeys.length)))) return null;
+    || (hostedMode() && !factors?.totp && !factors?.passkeys.length)))
+    || (!hostedMode() && !owner && user.role !== 'user')) return null;
   return { key, session, user, owner };
 }
 
@@ -89,11 +136,68 @@ function rememberActivity(key: string, session: DeviceSession): void {
   if (now > session.activeAt) authChange((auth) => { auth.sessions[key].activeAt = now; });
 }
 
-export function authorizeOwner(req: Request) {
+export function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction): void {
+  if (isLegacyAuth(req)) {
+    req.session = legacySession(req) ?? undefined;
+    return next();
+  }
   const active = activeSession(req);
-  if (active?.session.kind !== 'admin') return false;
-  rememberActivity(active.key, active.session);
-  return true;
+  if (active && active.session.kind !== 'pending') {
+    req.session = { sub: active.user.id, role: active.owner ? 'admin' : 'user' };
+    if (!active.owner) rememberActivity(active.key, active.session);
+  }
+  next();
+}
+
+export function requireAuth(req: AuthRequest, res: Response, next: NextFunction): void {
+  optionalAuth(req, res, () => {
+    if (req.session && (isLegacyAuth(req) || req.session.role === 'user')) next();
+    else res.status(401).json({ code: 'UNAUTHORIZED', message: 'Silakan masuk ke akun terlebih dahulu.' });
+  });
+}
+
+export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction): void {
+  if (isLegacyAuth(req)) return legacyAdminGuard(req, res, next);
+  const active = activeSession(req);
+  if (active?.session.kind === 'admin' && hostedCommerceRequired()) {
+    void db.refreshHostedAdmin().then((ready) => {
+      if (ready) authorize(activeSession(req));
+      else res.status(503).json({ message: 'Data toko sedang tidak tersedia.' });
+    }).catch(next);
+    return;
+  }
+  authorize(active);
+
+  function authorize(session: ReturnType<typeof activeSession>): void {
+    if (session?.session.kind !== 'admin') {
+      res.status(403).json({ code: 'FORBIDDEN', message: 'Akses khusus admin FAZCH.' });
+      return;
+    }
+    req.session = { sub: session.user.id, role: 'admin' };
+    rememberActivity(session.key, session.session);
+    next();
+  }
+}
+
+export function authBoundary(req: Request, res: Response, next: NextFunction): void {
+  const protectedPath = /^\/api\/(auth|admin|operator)(\/|$)/i.test(req.path);
+  if (protectedPath) noStore(res);
+  if (protectedPath && authAvailable() && req.headers.host !== configuredOrigin()?.host) {
+    res.status(403).json({ message: 'Alamat pemasangan tidak sesuai.' });
+    return;
+  }
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && (protectedPath || sessionKey(req))) {
+    if (!authAvailable()) {
+      if (!protectedPath) return next();
+      res.status(503).json({ code: 'AUTH_UNAVAILABLE', message: 'Layanan akun sedang tidak tersedia.' });
+      return;
+    }
+    if (req.headers.origin !== configuredOrigin()?.origin) {
+      res.status(403).json({ code: 'INVALID_ORIGIN', message: 'Permintaan tidak diizinkan.' });
+      return;
+    }
+  }
+  next();
 }
 
 export function issueSession(auth: AuthState, res: Response, session: DeviceSession, oldKey?: string): void {
@@ -106,7 +210,7 @@ export function issueSession(auth: AuthState, res: Response, session: DeviceSess
   const token = newToken();
   auth.sessions[digestToken(token)] = session;
   // Set the cookie only after the transaction commits and the handler responds.
-  res.locals.issueAuthCookie = () => cookies(res, token);
+  res.locals.issueAuthCookie = () => cookies(res, token, session);
 }
 
 export function sendIssuedCookie(res: Response): void {
@@ -126,37 +230,58 @@ export function revokePassword(userId: string, password: string): void {
 }
 
 export function sendAuthMail(entry: AuthMail, expiresAt: number): void {
-  enqueueHostedMail(entry, expiresAt);
+  if (hostedMode()) return enqueueHostedMail(entry, expiresAt);
+  fs.mkdirSync(LOCAL_DATA_DIR, { recursive: true, mode: 0o700 });
+  fs.appendFileSync(path.join(LOCAL_DATA_DIR, 'auth-mail.jsonl'), `${JSON.stringify(entry)}\n`, { mode: 0o600 });
 }
 
-function queueReset(email: string): void {
-  const state = accountState();
-  const user = state.users.find((entry) => entry.email.toLowerCase() === email && isOwner(state, entry));
-  if (!user) return;
-  const token = newToken();
-  const destination = new URL('/atur-ulang-sandi', configuredOrigin()!);
-  destination.hash = token;
-  const now = Date.now();
-  const expiresAt = now + 30 * MINUTE;
-  authChange((auth) => {
-    for (const [key, link] of Object.entries(auth.links)) {
-      if (link.expiresAt <= now) delete auth.links[key];
+function queueLink(email: string, purpose: MailPurpose): void {
+  if (!authAvailable()) return;
+  const origin = configuredOrigin()!;
+  const queue = () => {
+    const token = newToken();
+    const destination = new URL(purpose === 'reset' ? '/atur-ulang-sandi' : '/verifikasi-email', origin);
+    destination.hash = token;
+    const now = Date.now();
+    const expiresAt = now + (purpose === 'verify' ? DAY : 30 * MINUTE);
+    const user = accountState().users.find((entry) => entry.email.toLowerCase() === email);
+    if (!user || (purpose === 'verify' && user.emailVerifiedAt !== undefined)) return;
+    authChange((auth) => {
+      for (const [key, link] of Object.entries(auth.links)) {
+        if (link.expiresAt <= now || (purpose === 'verify' && link.userId === user.id && link.purpose === purpose)) {
+          delete auth.links[key];
+        }
+      }
+      auth.links[digestToken(token)] = { userId: user.id, purpose, expiresAt };
+    });
+    sendAuthMail({
+      email, url: destination.href,
+      subject: purpose === 'reset' ? 'Atur ulang kata sandi FAZCH' : 'Verifikasi email FAZCH',
+      message: purpose === 'reset'
+        ? 'Tautan berlaku 30 menit. Abaikan email ini jika kamu tidak meminta pengaturan ulang.'
+        : 'Buka tautan untuk mengaktifkan akun. Tautan berlaku 24 jam.',
+    }, expiresAt);
+  };
+  if (hostedMode()) return queue();
+  setImmediate(() => {
+    try {
+      queue();
+    } catch {
+      console.error('[FAZCH][Auth] Local mail sink write failed');
     }
-    auth.links[digestToken(token)] = { userId: user.id, purpose: 'reset', expiresAt };
   });
-  sendAuthMail({ email, url: destination.href, subject: 'Atur ulang kata sandi FAZCH',
-    message: 'Tautan berlaku 30 menit. Abaikan email ini jika kamu tidak meminta pengaturan ulang.' }, expiresAt);
 }
 
-function resetLink(raw: unknown) {
+function getLink(raw: unknown, purpose: MailPurpose) {
   const result = tokenSchema.safeParse(raw);
-  if (!result.success) return null;
-  const link = accountState().auth?.links[digestToken(result.data)];
-  return link?.purpose === 'reset' && link.expiresAt > Date.now() ? link : null;
+  if (!authAvailable() || !result.success) return null;
+  const key = digestToken(result.data);
+  const link = accountState().auth?.links[key];
+  return link && link.purpose === purpose && link.expiresAt > Date.now() ? { key, link } : null;
 }
 
 export function rateLimit(req: Request, res: Response, action: string, limit = 12): boolean {
-  if (hostedRateLimit(req, action, limit)) return true;
+  if (hostedMode() ? hostedRateLimit(req, action, limit) : db.checkRateLimit(`account:${action}:${req.ip}`, limit, MINUTE)) return true;
   res.status(429).json({ code: 'RATE_LIMITED', message: 'Terlalu banyak percobaan. Coba lagi nanti.' });
   return false;
 }
@@ -172,39 +297,130 @@ function expiredAdmin(req: Request) {
     && !state.auth?.installation?.owner?.recovering ? { key, session } : null;
 }
 
+export function dashboardGuard(req: Request, res: Response, next: NextFunction): void {
+  noStore(res);
+  const active = activeSession(req);
+  if (active?.session.kind === 'admin') {
+    const tab = req.query.tab;
+    const pathname = req.path.toLowerCase().replace(/\/$/, '');
+    if (tab === undefined || pathname !== '/admin') {
+      res.redirect(302, `/admin?tab=${adminTab(active.session.tab)}`);
+      return;
+    }
+    const target = adminTab(typeof tab === 'string' ? tab : undefined);
+    if (tab !== target) {
+      res.redirect(302, '/admin?tab=overview');
+      return;
+    }
+    if (target !== active.session.tab) authChange((auth) => { auth.sessions[active.key].tab = target; });
+    next();
+    return;
+  }
+  const expired = expiredAdmin(req);
+  if (expired && req.path.toLowerCase().replace(/\/$/, '') === '/admin' && typeof req.query.tab === 'string') {
+    const tab = adminTab(req.query.tab);
+    authChange((auth) => { auth.sessions[expired.key].tab = tab; });
+  }
+  if (active && !active.owner) {
+    res.status(403).send('<!doctype html><html lang="id"><meta charset="utf-8"><title>Akses ditolak</title><p>Akses khusus admin FAZCH.</p><a href="/akun">Akun Saya</a>');
+    return;
+  }
+  res.redirect(302, expired ? '/masuk?admin=expired' : active ? '/masuk?admin=factor' : '/masuk');
+}
+
 export function installAuthRoutes(app: Express): void {
-  app.post('/api/admin-auth/login', (req, res) => {
-    if (!rateLimit(req, res, 'login')) return;
-    const input = z.object({ email: emailSchema, password: z.string().min(1).max(72) }).safeParse(req.body);
-    if (!input.success) return void res.status(400).json({ message: 'Masukkan email dan kata sandi.' });
-    const state = accountState();
-    const user = state.users.find((entry) => entry.email.toLowerCase() === input.data.email && isOwner(state, entry));
-    if (!verifyPassword(input.data.password, user?.passwordHash || DUMMY_PASSWORD) || !user) {
-      return void res.status(401).json({ message: 'Email atau kata sandi salah. Coba lagi.' });
+  app.post('/api/auth/register', (req, res) => {
+    if (!rateLimit(req, res, 'register')) return;
+    const parsed = registerSchema.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ message: parsed.error.issues[0].message });
+    const { password, ...profile } = parsed.data;
+    if (accountState().users.some((user) => user.email.toLowerCase() === profile.email)) {
+      return void res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Email sudah terdaftar. Silakan masuk dengan kata sandi kamu.' });
     }
-    if (state.auth?.installation?.owner?.recovering) {
-      return void res.status(403).json({ message: 'Gunakan tautan pemulihan yang dikirim ke email pemilik.' });
-    }
-    const now = Date.now();
-    const old = expiredAdmin(req);
-    const session: DeviceSession = { userId: user.id, kind: 'pending', createdAt: now, activeAt: now, provedAt: now };
-    if (old?.session.userId === user.id) session.recoveryKey = old.key;
-    authChange((auth) => issueSession(auth, res, session, session.recoveryKey ? undefined : sessionKey(req)));
-    sendIssuedCookie(res);
-    res.json({ status: 'factor' });
+    authChange((_auth, state) => state.users.push({
+      ...profile, id: `usr-${crypto.randomUUID()}`, role: 'user', passwordHash: hashPassword(password),
+      addresses: [], wishlistProductIds: [], cartItems: [], createdAt: new Date().toISOString(),
+    }));
+    queueLink(profile.email, 'verify');
+    res.status(201).json({ status: 'verify_email' });
   });
 
-  app.get('/api/admin-auth/admin-navigation', (req, res) => {
-    const active = activeSession(req);
-    res.json({ allowed: active?.session.kind === 'admin', expired: Boolean(expiredAdmin(req)), tab: adminTab(active?.session.tab) });
+  app.post('/api/auth/login', (req, res) => {
+    if (!rateLimit(req, res, 'login')) return;
+    const parsed = loginSchema.extend({
+      email: emailSchema,
+      password: z.string().min(1).max(72),
+      remember: z.boolean().optional(),
+      destination: z.string().max(1600).optional(),
+      pendingWishlistProductId: z.string().max(160).optional(),
+      localWishlist: z.array(z.string().max(160)).max(500).optional(),
+      localCart: z.array(z.object({ variantId: z.string().max(160), qty: z.number().int().min(1).max(20) })).max(500).optional(),
+    }).safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ message: parsed.error.issues[0].message });
+    const input = parsed.data;
+    const state = accountState();
+    const user = state.users.find((entry) => entry.email.toLowerCase() === input.email);
+    if (!verifyPassword(input.password, user?.passwordHash || DUMMY_PASSWORD) || !user
+      || (!hostedMode() && user.role !== 'user' && !isOwner(state, user))) {
+      return void res.status(401).json({ message: 'Email atau kata sandi salah. Coba lagi.' });
+    }
+    if (user.emailVerifiedAt === undefined) {
+      queueLink(input.email, 'verify');
+      return void res.json({ status: 'verify_email' });
+    }
+    const now = Date.now();
+    const oldKey = sessionKey(req);
+    const old = expiredAdmin(req);
+    const isAdmin = isOwner(state, user);
+    if (isAdmin && state.auth?.installation?.owner?.recovering) {
+      return void res.status(403).json({ message: 'Pemulihan faktor sedang berlangsung. Gunakan tautan pemulihan yang dikirim ke email pemilik.' });
+    }
+    const session: DeviceSession = {
+      userId: user.id, kind: isAdmin ? 'pending' : input.remember ? 'persistent' : 'customer',
+      createdAt: now, activeAt: now, provedAt: now,
+    };
+    authChange((auth, currentState) => {
+      if (isAdmin && old?.session.userId === user.id) session.recoveryKey = old.key;
+      if (!isAdmin) {
+        if (!hostedMode()) mergeReviewVotes(currentState, guestReviewVoter(req, configuredOrigin()), user.id);
+        const validPending = input.pendingWishlistProductId
+          && currentState.products.some((p) => p.id === input.pendingWishlistProductId && p.isActive)
+          ? [input.pendingWishlistProductId]
+          : [];
+        const validLocal = (input.localWishlist ?? []).filter((id) =>
+          currentState.products.some((p) => p.id === id && p.isActive)
+        );
+        if (validLocal.length || validPending.length) {
+          user.wishlistProductIds = mergeLocalAndServerWishlist([...validLocal, ...validPending], user.wishlistProductIds);
+        }
+        if (input.localCart) user.cartItems = mergeLocalAndServerCart(input.localCart, user.cartItems);
+      }
+      issueSession(auth, res, session, session.recoveryKey ? undefined : oldKey);
+    });
+    sendIssuedCookie(res);
+    if (isAdmin) return void res.json({ status: 'factor' });
+    res.json({ status: 'customer', destination: storefrontDestination(input.destination), profile: customerProfile(user), cartItems: user.cartItems, wishlistProductIds: user.wishlistProductIds });
   });
-  app.post('/api/admin-auth/admin-tab', (req, res) => {
+
+  app.get('/api/auth/session', (req, res) => {
+    const active = activeSession(req);
+    if (active && !active.owner) {
+      const { user } = active;
+      return void res.json({ status: 'customer', profile: customerProfile(user), cartItems: user.cartItems, wishlistProductIds: user.wishlistProductIds });
+    }
+    res.json({ status: 'guest' });
+  });
+  app.get('/api/auth/admin-navigation', (req, res) => {
+    const active = activeSession(req);
+    res.json({ allowed: active?.session.kind === 'admin' });
+  });
+  app.post('/api/auth/admin-tab', (req, res) => {
     const active = activeSession(req);
     if (active?.session.kind !== 'admin') return void res.sendStatus(403);
     authChange((auth) => { auth.sessions[active.key].tab = adminTab(req.body?.tab); });
     res.sendStatus(204);
   });
-  app.post('/api/admin-auth/logout', (req, res) => {
+  app.post('/api/auth/logout', (req, res) => {
     const key = sessionKey(req);
     if (key) authChange((auth) => {
       const recoveryKey = auth.sessions[key]?.recoveryKey;
@@ -215,30 +431,42 @@ export function installAuthRoutes(app: Express): void {
     res.sendStatus(204);
   });
 
-  app.post('/api/admin-auth/reset/request', (req, res) => {
-    if (!rateLimit(req, res, 'reset-request', 6)) return;
-    const email = emailSchema.safeParse(req.body?.email);
-    if (!email.success) return void res.status(400).json({ message: 'Masukkan alamat email yang valid.' });
-    const message = 'Jika email terdaftar, kami akan mengirim tautan untuk mengatur ulang kata sandi. Periksa kotak masuk dan folder spam.';
-    acknowledgeResetOnFailure(message);
-    queueReset(email.data);
-    res.status(202).json({ message });
-  });
-  app.post('/api/admin-auth/reset/inspect', (req, res) => {
-    if (!rateLimit(req, res, 'reset-inspect')) return;
-    if (!resetLink(req.body?.token)) return void res.status(400).json({ message: INVALID_LINK });
-    res.sendStatus(204);
-  });
-  app.post('/api/admin-auth/reset/redeem', (req, res) => {
-    if (!rateLimit(req, res, 'reset-redeem')) return;
-    const link = resetLink(req.body?.token);
-    if (!link) return void res.status(400).json({ message: INVALID_LINK });
-    const password = z.string().min(8).max(72).safeParse(req.body?.password);
-    if (!password.success) return void res.status(400).json({ message: 'Kata sandi baru harus 8–72 karakter.' });
-    revokePassword(link.userId, password.data);
-    cookies(res, '');
-    res.json({ ok: true });
-  });
+  for (const purpose of ['reset', 'verify'] as const) {
+    app.post(`/api/auth/${purpose}/request`, (req, res) => {
+      if (!rateLimit(req, res, `${purpose}-request`, 6)) return;
+      const email = emailSchema.safeParse(req.body?.email);
+      if (!email.success) return void res.status(400).json({ message: 'Masukkan alamat email yang valid.' });
+      const message = purpose === 'reset'
+        ? 'Jika email terdaftar, kami akan mengirim tautan untuk mengatur ulang kata sandi. Periksa kotak masuk dan folder spam.'
+        : 'Jika email perlu diverifikasi, kami akan mengirim tautan baru. Periksa kotak masuk dan folder spam.';
+      if (purpose === 'reset') acknowledgeResetOnFailure(message);
+      queueLink(email.data, purpose);
+      res.status(202).json({ message });
+    });
+    app.post(`/api/auth/${purpose}/inspect`, (req, res) => {
+      if (!rateLimit(req, res, `${purpose}-inspect`)) return;
+      if (!getLink(req.body?.token, purpose)) return void res.status(400).json({ message: INVALID_LINK });
+      res.sendStatus(204);
+    });
+    app.post(`/api/auth/${purpose}/redeem`, (req, res) => {
+      if (!rateLimit(req, res, `${purpose}-redeem`)) return;
+      const match = getLink(req.body?.token, purpose);
+      if (!match) return void res.status(400).json({ message: INVALID_LINK });
+      if (purpose === 'reset') {
+        const password = z.string().min(8).max(72).safeParse(req.body?.password);
+        if (!password.success) return void res.status(400).json({ message: 'Kata sandi baru harus 8–72 karakter.' });
+        revokePassword(match.link.userId, password.data);
+        cookies(res, '');
+      } else {
+        authChange((auth, state) => {
+          const user = state.users.find((entry) => entry.id === match.link.userId);
+          if (user) user.emailVerifiedAt = Date.now();
+          delete auth.links[match.key];
+        });
+      }
+      res.json({ ok: true });
+    });
+  }
 
   installFactorRoutes(app);
 }

@@ -22,10 +22,35 @@ export type AdminView =
   | 'bundles'
   | 'categories'
   | 'customers'
+  | 'review-photos'
   | 'banners'
   | 'lookbooks'
   | 'blog'
   | 'settings';
+
+export type SettingsSubTab = 'store' | 'editorial' | 'faq' | 'users';
+
+export interface AdminNavigationOptions {
+  moveFocus?: boolean;
+  onNavigate?: () => void;
+}
+
+export interface AdminSubNavItem {
+  id: string;
+  label: string;
+  badge?: number;
+  active: boolean;
+  buttonId?: string;
+  onSelect: (options?: AdminNavigationOptions) => void;
+}
+
+export interface AdminSubNavConfig {
+  title: string;
+  subtitle?: string;
+  asideAriaLabel: string;
+  tablistAriaLabel: string;
+  items: AdminSubNavItem[];
+}
 
 export interface AdminOverviewData {
   categories: Category[];
@@ -93,15 +118,22 @@ export function getAspectFrameClass(aspect: '16:9' | '5:7' | '4:3' | '1:1'): str
   return 'aspect-[4/3]';
 }
 
-export const ownerCookieSession = 'owner-cookie-session';
+// Legacy Dashboard access stays in memory for the lifetime of the page.
+let legacyAdminToken: string | undefined;
 
-export function adminAuthorization(token: string): Record<string, string> {
-  return token === ownerCookieSession ? {} : { Authorization: `Bearer ${token}` };
+export function setLegacyAdminToken(token?: string): void {
+  legacyAdminToken = token;
+}
+
+export function adminFetch(url: string, options: RequestInit = {}): Promise<Response> {
+  if (!legacyAdminToken) return fetch(url, options);
+  const headers = new Headers(options.headers);
+  headers.set('Authorization', 'Bearer '+legacyAdminToken);
+  return fetch(url, { ...options, headers });
 }
 
 export async function uploadAdminMedia(
   file: File,
-  adminToken: string,
   kind: 'image' | 'video' = 'image'
 ): Promise<{ url: string; mediaType?: 'image' | 'video' }> {
   const allowedImages = ['image/jpeg', 'image/png', 'image/webp'];
@@ -130,11 +162,10 @@ export async function uploadAdminMedia(
     reader.readAsDataURL(file);
   });
 
-  const res = await fetch('/api/admin/upload', {
+  const res = await adminFetch('/api/admin/upload', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...adminAuthorization(adminToken),
     },
     body: JSON.stringify({
       filename: file.name,

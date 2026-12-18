@@ -56,9 +56,10 @@ export interface OwnerInstallation {
 
 export interface OwnerGrant {
   installationId: string;
-  purpose: 'setup' | 'recovery';
+  purpose: 'setup' | 'transfer' | 'recovery';
   email: string;
   expiresAt: number;
+  inviteExpiresAt?: number;
   fromOwner?: string;
   candidate?: { userId: string; passwordHash: string; existing: boolean };
   pendingTotp?: string;

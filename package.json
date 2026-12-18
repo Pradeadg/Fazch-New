@@ -9,9 +9,17 @@
     "build": "vite build && npm run build:api",
     "build:api": "esbuild src/server/vercelHandler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/index.js",
     "preview": "vite preview",
+    "preview:batch1": "node scripts/preview-batch1.mjs",
+    "preview:owner": "node scripts/preview-batch1.mjs --owner-preview",
+    "owner:local": "node scripts/owner-local.mjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/format.test.ts src/utils/adminMetrics.test.ts src/server/supabase.test.ts src/server/orders.integration.test.ts src/server/admin.integration.test.ts src/server/hostedAuth.test.ts"
+    "test": "tsx --test src/utils/format.test.ts src/utils/adminMetrics.test.ts src/server/supabase.test.ts src/server/orders.integration.test.ts src/server/admin.integration.test.ts src/server/auth.integration.test.ts src/server/owner.integration.test.ts src/server/reviews.integration.test.ts src/server/hostedAuth.test.ts",
+    "test:checkout": "tsx --test tests/checkout.browser.test.ts",
+    "test:auth": "tsx --test tests/auth.browser.test.ts",
+    "test:hosted-commerce": "node --test tests/hosted-commerce.test.mjs",
+    "test:mobile-layout": "tsx --test tests/mobile-layout.browser.test.ts",
+    "test:audit41": "tsx --test tests/audit-item41.browser.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -31,6 +39,7 @@
     "react-dom": "^19.0.1",
     "react-is": "^19.3.1",
     "recharts": "^3.11.3",
+    "sharp": "^0.35.6",
     "vite": "^8.3.0",
     "zod": "^4.6.7"
   },
@@ -42,6 +51,7 @@
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
+    "playwright-core": "1.66.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"

@@ -1,14 +1,14 @@
+import { customerFetch } from '../utils/customerFetch';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Camera, Copy, Heart, LogOut, MapPin, RefreshCw, Trash2 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { Camera, Copy, LogOut, MapPin, RefreshCw, Trash2 } from 'lucide-react';
+import { motion } from 'motion/react';
 import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import { formatDateIndo, formatRupiah } from '../utils/format';
-import { changePasswordSchema, IMAGE_UPLOAD_MAX_BYTES, loginSchema, registerSchema } from '../utils/schemas';
+import { changePasswordSchema, IMAGE_UPLOAD_MAX_BYTES } from '../utils/schemas';
 import type { Order, ShippingArea } from '../types/fazch';
-import { FazchLogo } from '../components/layout/TrustBand';
 import { AreaSearchInput } from '../components/shop/AreaSearchInput';
-import { ProductCard } from '../components/shop/ProductCard';
+import { WishlistCards } from '../components/shop/WishlistCards';
 import { Button, ConfirmDialog, EmptyState, PasswordInput, Skeleton } from '../components/ui/Primitives';
 
 type AccountTab = 'profile' | 'password' | 'orders' | 'wishlist';
@@ -17,11 +17,9 @@ const VALID_TABS: AccountTab[] = ['profile', 'password', 'orders', 'wishlist'];
 export function AccountPage() {
   const { navigate, searchParams, setQueryParams } = useRouter();
   const {
-    authToken,
+    sessionReady,
     userProfile,
     setUserProfile,
-    loginUser,
-    registerUser,
     logoutUser,
     wishlist,
     products,
@@ -29,19 +27,9 @@ export function AccountPage() {
   } = useStore();
 
   const initialTab = (searchParams.get('tab') as AccountTab) || 'profile';
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [tab, setTab] = useState<AccountTab>(
     VALID_TABS.includes(initialTab) ? initialTab : 'profile'
   );
-
-  // Login / Register state
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [authFieldErrors, setAuthFieldErrors] = useState<Record<string, string>>({});
-  const [authErr, setAuthErr] = useState<string | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
 
   // Profile edit + Avatar
   const [editName, setEditName] = useState(userProfile?.fullName || '');
@@ -97,12 +85,11 @@ export function AccountPage() {
   }, [userProfile]);
 
   const fetchOrders = useCallback(async () => {
-    if (!authToken) return;
+    if (!userProfile) return;
     setLoadingOrders(true);
     setOrdersError(null);
     try {
-      const res = await fetch('/api/auth/orders', {
-        headers: { Authorization: `Bearer ${authToken}` },
+      const res = await customerFetch('/api/auth/orders', {
       });
       const data = await res.json();
       if (!res.ok) {
@@ -115,64 +102,18 @@ export function AccountPage() {
     } finally {
       setLoadingOrders(false);
     }
-  }, [authToken]);
+  }, [userProfile]);
 
   useEffect(() => {
-    if (authToken && tab === 'orders') {
+    if (userProfile && tab === 'orders') {
       void fetchOrders();
     }
-  }, [authToken, tab, fetchOrders]);
-
-  const handleAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthErr(null);
-    setAuthFieldErrors({});
-
-    const collectFieldErrors = (issues: Array<{ path: PropertyKey[]; message: string }>) => {
-      const next: Record<string, string> = {};
-      for (const issue of issues) {
-        const key = String(issue.path[0] || 'form');
-        if (!next[key]) next[key] = issue.message;
-      }
-      return next;
-    };
-
-    if (authMode === 'login') {
-      const parsed = loginSchema.safeParse({ email, password });
-      if (!parsed.success) {
-        setAuthFieldErrors(collectFieldErrors(parsed.error.issues));
-        return;
-      }
-      setAuthLoading(true);
-      const res = await loginUser(parsed.data.email, parsed.data.password);
-      setAuthLoading(false);
-      if (!res.ok) setAuthErr(res.error || 'Gagal masuk.');
-    } else {
-      const parsed = registerSchema.safeParse({ fullName, email, phone, password });
-      if (!parsed.success) {
-        setAuthFieldErrors(collectFieldErrors(parsed.error.issues));
-        return;
-      }
-      setAuthLoading(true);
-      const res = await registerUser(parsed.data);
-      setAuthLoading(false);
-      if (!res.ok) setAuthErr(res.error || 'Gagal mendaftar.');
-    }
-  };
-
-  const clearAuthFieldError = (field: string) => {
-    setAuthFieldErrors((prev) => {
-      if (!prev[field]) return prev;
-      const copy = { ...prev };
-      delete copy[field];
-      return copy;
-    });
-  };
+  }, [userProfile, tab, fetchOrders]);
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !authToken) return;
+    if (!file || !userProfile) return;
 
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
     if (!allowed.includes(file.type)) {
@@ -193,11 +134,10 @@ export function AccountPage() {
         reader.readAsDataURL(file);
       });
 
-      const res = await fetch('/api/auth/avatar', {
+      const res = await customerFetch('/api/auth/avatar', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify({
           filename: file.name,
@@ -220,12 +160,11 @@ export function AccountPage() {
   };
 
   const handleRemoveAvatar = async () => {
-    if (!authToken) return;
+    if (!userProfile) return;
     setAvatarLoading(true);
     try {
-      const res = await fetch('/api/auth/avatar', {
+      const res = await customerFetch('/api/auth/avatar', {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${authToken}` },
       });
       const data = await res.json();
       if (!res.ok) {
@@ -243,14 +182,13 @@ export function AccountPage() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authToken) return;
+    if (!userProfile) return;
     setSavingProfile(true);
     try {
-      const res = await fetch('/api/auth/profile', {
+      const res = await customerFetch('/api/auth/profile', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify({ fullName: editName, phone: editPhone }),
       });
@@ -270,17 +208,16 @@ export function AccountPage() {
 
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authToken || !userProfile || !addrArea || addrStreet.trim().length < 10) {
+    if (!userProfile || !addrArea || addrStreet.trim().length < 10) {
       showToast('Pilih area dan masukkan alamat lengkap minimal 10 karakter.', 'error');
       return;
     }
     setAddingAddr(true);
     try {
-      const res = await fetch('/api/auth/addresses', {
+      const res = await customerFetch('/api/auth/addresses', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify({
           label: addrLabel || 'Rumah',
@@ -312,12 +249,11 @@ export function AccountPage() {
   };
 
   const handleConfirmDeleteAddress = async () => {
-    if (!authToken || !confirmDeleteAddrId) return;
+    if (!userProfile || !confirmDeleteAddrId) return;
     setDeletingAddr(true);
     try {
-      const res = await fetch(`/api/auth/addresses/${confirmDeleteAddrId}`, {
+      const res = await customerFetch(`/api/auth/addresses/${confirmDeleteAddrId}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${authToken}` },
       });
       const data = await res.json();
       if (res.ok && data.profile) {
@@ -336,7 +272,7 @@ export function AccountPage() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authToken) return;
+    if (!userProfile) return;
     const parsed = changePasswordSchema.safeParse({
       currentPassword: curPass,
       newPassword: newPass,
@@ -351,11 +287,10 @@ export function AccountPage() {
     setPassErrors({});
     setChangingPass(true);
     try {
-      const res = await fetch('/api/auth/password', {
+      const res = await customerFetch('/api/auth/password', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify(parsed.data),
       });
@@ -367,7 +302,8 @@ export function AccountPage() {
       setCurPass('');
       setNewPass('');
       setConfirmPass('');
-      showToast('Kata sandi berhasil diperbarui.', 'success');
+      setUserProfile(null);
+      showToast('Kata sandi berhasil diperbarui. Silakan masuk kembali.', 'success');
     } catch {
       showToast('Kata sandi belum berubah. Periksa koneksi internet lalu coba lagi.', 'error');
     } finally {
@@ -384,239 +320,17 @@ export function AccountPage() {
     }
   };
 
-  // Unauthenticated view (R14.1 — Minimal D2C sign-in/join flow)
-  if (!userProfile) {
-    const minimalInputClass = (hasError?: boolean) =>
-      `w-full h-11 px-3.5 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25 focus-visible:ring-offset-0 ${
-        hasError ? 'border-[#C62828] focus:border-[#C62828]' : 'border-[#D9D9D9] focus:border-[#1F1F1F]'
-      }`;
+  const accountTab = searchParams.get('tab');
+  useEffect(() => {
+    if (sessionReady && !userProfile) {
+      const next = accountTab ? '/akun?tab=' + encodeURIComponent(accountTab) : '/akun';
+      navigate('/masuk?next=' + encodeURIComponent(next), { replace: true });
+    }
+  }, [accountTab, navigate, sessionReady, userProfile]);
 
-    return (
-      <div className="max-w-[440px] mx-auto px-5 sm:px-6 py-12 md:py-16">
-        <div className="space-y-6">
-          {/* Brand Mark + Dynamic Concise Headline */}
-          <div className="space-y-3">
-            <FazchLogo className="text-lg" />
-            <div className="space-y-1">
-              <h1 className="font-display text-[28px] leading-[34px] sm:text-[32px] sm:leading-[38px] font-semibold tracking-tight text-[#1F1F1F]">
-                {authMode === 'login' ? 'Masuk' : 'Buat Akun'}
-              </h1>
-              <p className="text-sm text-[#707070]">
-                {authMode === 'login'
-                  ? 'Akses riwayat pesanan, alamat, dan wishlist kamu.'
-                  : 'Simpan wishlist, alamat, dan riwayat pesanan di satu akun.'}
-              </p>
-            </div>
-          </div>
+  if (!userProfile) return <div className="mx-auto max-w-md p-8"><Skeleton className="h-32" /></div>;
 
-          {/* Minimal Mode Switch */}
-          <div role="tablist" aria-label="Mode autentikasi" className="grid grid-cols-2 border-b border-[#E1E1E1]">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={authMode === 'login'}
-              onClick={() => {
-                setAuthMode('login');
-                setAuthErr(null);
-                setAuthFieldErrors({});
-              }}
-              className={`relative min-h-[44px] pb-2.5 text-sm font-semibold transition-colors cursor-pointer ${
-                authMode === 'login' ? 'text-[#1F1F1F]' : 'text-[#707070] hover:text-[#1F1F1F]'
-              }`}
-            >
-              Masuk
-              {authMode === 'login' && (
-                <motion.span
-                  layoutId="auth-mode-indicator"
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
-                  className="absolute inset-x-0 bottom-0 h-[2px] bg-[#1F1F1F]"
-                />
-              )}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={authMode === 'register'}
-              onClick={() => {
-                setAuthMode('register');
-                setAuthErr(null);
-                setAuthFieldErrors({});
-              }}
-              className={`relative min-h-[44px] pb-2.5 text-sm font-semibold transition-colors cursor-pointer ${
-                authMode === 'register' ? 'text-[#1F1F1F]' : 'text-[#707070] hover:text-[#1F1F1F]'
-              }`}
-            >
-              Buat Akun
-              {authMode === 'register' && (
-                <motion.span
-                  layoutId="auth-mode-indicator"
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
-                  className="absolute inset-x-0 bottom-0 h-[2px] bg-[#1F1F1F]"
-                />
-              )}
-            </button>
-          </div>
-
-          {/* Borderless Minimal Form */}
-          <form onSubmit={handleAuthSubmit} noValidate className="space-y-4">
-            <AnimatePresence mode="wait" initial={false}>
-              {authMode === 'register' && (
-                <motion.div
-                  key="register-fields"
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.16, ease: 'easeOut' }}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
-                >
-                  <div>
-                    <label htmlFor="acc-name" className="block text-xs font-medium text-[#403F3F] mb-1.5">
-                      Nama Lengkap
-                    </label>
-                    <input
-                      id="acc-name"
-                      name="fullName"
-                      type="text"
-                      autoComplete="name"
-                      value={fullName}
-                      onChange={(e) => {
-                        setFullName(e.target.value);
-                        clearAuthFieldError('fullName');
-                      }}
-                      placeholder="Ahmad Fauzi…"
-                      aria-invalid={Boolean(authFieldErrors.fullName)}
-                      aria-describedby={authFieldErrors.fullName ? 'acc-name-err' : undefined}
-                      className={minimalInputClass(Boolean(authFieldErrors.fullName))}
-                    />
-                    {authFieldErrors.fullName && (
-                      <p id="acc-name-err" role="alert" className="mt-1.5 text-xs text-[#C62828] font-medium">
-                        {authFieldErrors.fullName}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label htmlFor="acc-phone" className="block text-xs font-medium text-[#403F3F] mb-1.5">
-                      Nomor WhatsApp
-                    </label>
-                    <input
-                      id="acc-phone"
-                      name="phone"
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      spellCheck={false}
-                      value={phone}
-                      onChange={(e) => {
-                        setPhone(e.target.value);
-                        clearAuthFieldError('phone');
-                      }}
-                      placeholder="081234567890"
-                      aria-invalid={Boolean(authFieldErrors.phone)}
-                      aria-describedby={authFieldErrors.phone ? 'acc-phone-err' : undefined}
-                      className={`${minimalInputClass(Boolean(authFieldErrors.phone))} tabular-nums`}
-                    />
-                    {authFieldErrors.phone && (
-                      <p id="acc-phone-err" role="alert" className="mt-1.5 text-xs text-[#C62828] font-medium">
-                        {authFieldErrors.phone}
-                      </p>
-                    )}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <div>
-              <label htmlFor="acc-email" className="block text-xs font-medium text-[#403F3F] mb-1.5">
-                Email
-              </label>
-              <input
-                id="acc-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                spellCheck={false}
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  clearAuthFieldError('email');
-                }}
-                placeholder="nama@email.com"
-                aria-invalid={Boolean(authFieldErrors.email)}
-                aria-describedby={authFieldErrors.email ? 'acc-email-err' : undefined}
-                className={minimalInputClass(Boolean(authFieldErrors.email))}
-              />
-              {authFieldErrors.email && (
-                <p id="acc-email-err" role="alert" className="mt-1.5 text-xs text-[#C62828] font-medium">
-                  {authFieldErrors.email}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="acc-password" className="block text-xs font-medium text-[#403F3F] mb-1.5">
-                Kata Sandi
-              </label>
-              <PasswordInput
-                id="acc-password"
-                name="password"
-                autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  clearAuthFieldError('password');
-                }}
-                placeholder={authMode === 'login' ? 'Kata sandi kamu…' : 'Min. 8 karakter…'}
-                toggleLabel="kata sandi"
-                aria-invalid={Boolean(authFieldErrors.password)}
-                aria-describedby={authFieldErrors.password ? 'acc-password-err' : undefined}
-                inputClassName={`w-full h-11 pl-3.5 pr-12 rounded-xl bg-white border text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]/25 focus-visible:ring-offset-0 ${
-                  authFieldErrors.password
-                    ? 'border-[#C62828] focus:border-[#C62828]'
-                    : 'border-[#D9D9D9] focus:border-[#1F1F1F]'
-                }`}
-              />
-              {authFieldErrors.password && (
-                <p id="acc-password-err" role="alert" className="mt-1.5 text-xs text-[#C62828] font-medium">
-                  {authFieldErrors.password}
-                </p>
-              )}
-            </div>
-
-            {authErr && (
-              <div
-                role="alert"
-                className="px-4 py-3 rounded-xl bg-[#FDECEC] border border-[#C62828]/30 text-xs text-[#C62828] font-medium"
-              >
-                {authErr}
-              </div>
-            )}
-
-            <div className="pt-1">
-              <Button type="submit" variant="primary" size="lg" fullWidth loading={authLoading}>
-                {authMode === 'login' ? 'Masuk' : 'Buat Akun'}
-              </Button>
-            </div>
-          </form>
-
-          <p className="text-xs text-[#707070]">
-            Dengan melanjutkan, kamu menyetujui{' '}
-            <Link to="/privasi" className="text-[#1F1F1F] underline underline-offset-2 hover:opacity-75">
-              Kebijakan Privasi
-            </Link>
-            .
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  const initials = userProfile.fullName
-    .split(' ')
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+  const initials = userProfile.fullName.split(' ').map((word) => word[0]).slice(0, 2).join('').toUpperCase();
 
   // Authenticated view (Profil, Ubah Kata Sandi, Pesanan Saya, Wishlist Saya, Keluar)
   const mobileTabItems: Array<{ id: AccountTab; label: string }> = [
@@ -1161,21 +875,7 @@ export function AccountPage() {
                     : 'Simpan busana favorit kamu untuk dibeli kapan saja.'}
                 </p>
               </div>
-              {savedWishlistProducts.length === 0 ? (
-                <EmptyState
-                  icon={<Heart className="h-9 w-9 stroke-[1.5]" aria-hidden="true" />}
-                  title="Wishlist Masih Kosong"
-                  description="Ketuk ikon hati pada produk yang kamu sukai agar mudah ditemukan kembali nanti."
-                  actionLabel="Jelajahi Koleksi"
-                  onAction={() => navigate('/katalog')}
-                />
-              ) : (
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7">
-                  {savedWishlistProducts.map((product) => (
-                    <ProductCard key={product.id} product={product} />
-                  ))}
-                </div>
-              )}
+              <WishlistCards products={savedWishlistProducts} className="grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7" />
             </div>
           )}
         </div>

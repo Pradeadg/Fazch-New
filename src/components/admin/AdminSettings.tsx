@@ -1,37 +1,46 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useFormDirtySnapshot, useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 import { Edit3, Shield, Trash2 } from 'lucide-react';
-import { formatDateIndo } from '../../utils/format';
+import { formatDateIndo, isValidContactMapUrl } from '../../utils/format';
 import type { AdminUserSummary, FaqItem, SiteSettings } from '../../types/fazch';
-import { IMAGE_PRESETS } from './adminTypes';
+import { IMAGE_PRESETS, type SettingsSubTab } from './adminTypes';
 import { AdminMediaUploader } from './AdminMediaUploader';
+import { AdminOwnerTransfer } from './AdminOwnerTransfer';
 import { Button, ConfirmDialog } from '../ui/Primitives';
 
 interface AdminSettingsProps {
+  activeSubTab: SettingsSubTab;
   settings: SiteSettings;
   faqs: FaqItem[];
   users: AdminUserSummary[];
-  adminToken: string;
   onSaveSettings: (patch: Partial<SiteSettings>) => Promise<boolean>;
   onSaveFaq: (
     payload: { question: string; answer: string; sortOrder: number; isActive: boolean },
     existingId?: string
   ) => Promise<boolean>;
   onDeleteFaq: (id: string) => Promise<void>;
-  onUpdateUserRole: (userId: string, role: 'user' | 'admin') => Promise<void>;
+  onUpdateUserRole?: (id: string, role: 'user' | 'admin') => Promise<void>;
 }
 
+const SUBTAB_LABELS: Record<SettingsSubTab, string> = {
+  store: 'Toko & Ongkir',
+  editorial: 'Pengumuman & Bahan',
+  faq: 'Tanya Jawab',
+  users: 'Akses Pemilik',
+};
+
 export function AdminSettings({
+  activeSubTab,
   settings,
   faqs,
   users,
-  adminToken,
   onSaveSettings,
   onSaveFaq,
   onDeleteFaq,
   onUpdateUserRole,
 }: AdminSettingsProps) {
-  const [subTab, setSubTab] = useState<'store' | 'editorial' | 'faq' | 'users'>('store');
+  const subTab = activeSubTab;
+  const prevSubTabRef = useRef<SettingsSubTab>(activeSubTab);
   const [deleteFaqTarget, setDeleteFaqTarget] = useState<FaqItem | null>(null);
   const [deletingFaq, setDeletingFaq] = useState(false);
 
@@ -72,6 +81,7 @@ export function AdminSettings({
   const [contactAddress, setContactAddress] = useState(settings.contactAddress);
   const [contactHours, setContactHours] = useState(settings.contactHours);
   const [contactMapUrl, setContactMapUrl] = useState(settings.contactMapUrl || '');
+  const [mapUrlError, setMapUrlError] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
 
   // FAQ state
@@ -101,7 +111,7 @@ export function AdminSettings({
     },
     storeVersion
   );
-  useUnsavedChangesGuard({ isDirty: isStoreDirty });
+  useUnsavedChangesGuard({ isDirty: subTab === 'store' && isStoreDirty });
 
   const [editorialVersion, setEditorialVersion] = useState(0);
   const isEditorialDirty = useFormDirtySnapshot(
@@ -118,18 +128,63 @@ export function AdminSettings({
     },
     editorialVersion
   );
-  useUnsavedChangesGuard({ isDirty: isEditorialDirty });
+  useUnsavedChangesGuard({ isDirty: subTab === 'editorial' && isEditorialDirty });
 
   const [faqVersion, setFaqVersion] = useState(0);
   const isFaqDirty = useFormDirtySnapshot({ faqQ, faqA, faqOrder, faqActive }, faqVersion);
   const { confirmDiscard: confirmDiscardFaq, DiscardDialog: FaqDiscardDialog } =
     useUnsavedChangesGuard({
-      isDirty: isFaqDirty,
+      isDirty: subTab === 'faq' && isFaqDirty,
       confirmBody: 'Tanya jawab ini belum disimpan. Buang perubahan?',
     });
 
+  useEffect(() => {
+    const prev = prevSubTabRef.current;
+    if (prev === activeSubTab) return;
+    if (prev === 'store') {
+      setFreeEnabled(settings.freeShippingEnabled);
+      setFreeThreshold(String(settings.freeShippingThreshold));
+      setExchangeEnabled(settings.exchangePolicyEnabled);
+      setExchangeDays(String(settings.exchangePolicyDays));
+      setExchangeSummary(settings.exchangePolicySummary);
+      setExchangeTerms(settings.exchangePolicyTerms);
+      setShippingMode(settings.shippingProviderMode ?? 'mock');
+      setContactWhatsapp(settings.contactWhatsapp);
+      setContactEmail(settings.contactEmail);
+      setContactAddress(settings.contactAddress);
+      setContactHours(settings.contactHours);
+      setContactMapUrl(settings.contactMapUrl || '');
+      setMapUrlError('');
+      setStoreVersion((v) => v + 1);
+    } else if (prev === 'editorial') {
+      setAnnouncementText(settings.announcementText || '');
+      setMatEyebrow(settings.materialHighlight?.eyebrow || 'Material & Jahitan Studio FAZCH');
+      setMatTitle(settings.materialHighlight?.title || 'Serat Alami Bernapas untuk Iklim Tropis');
+      setMatSubtitle(settings.materialHighlight?.subtitle || '');
+      setMatBody(settings.materialHighlight?.body || '');
+      setMatImageUrl(settings.materialHighlight?.imageUrl || IMAGE_PRESETS[3].url);
+      setMatHighlightsText((settings.materialHighlight?.highlights || []).join('\n'));
+      setMatCtaLabel(settings.materialHighlight?.ctaLabel || 'Pelajari Filosofi Bahan');
+      setMatCtaUrl(settings.materialHighlight?.ctaUrl || '/tentang');
+      setEditorialVersion((v) => v + 1);
+    } else if (prev === 'faq') {
+      setFaqVersion((v) => v + 1);
+      setEditingFaqId(null);
+      setFaqQ('');
+      setFaqA('');
+      setFaqOrder(String(faqs.length + 1));
+      setFaqActive(true);
+    }
+    prevSubTabRef.current = activeSubTab;
+  }, [activeSubTab, settings, faqs.length]);
+
   const handleSaveStore = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isValidContactMapUrl(contactMapUrl)) {
+      setMapUrlError('Tautan Google Maps harus memakai https:// dari domain Google Maps yang valid.');
+      return;
+    }
+    setMapUrlError('');
     setSavingSettings(true);
     try {
       const ok = await onSaveSettings({
@@ -184,44 +239,24 @@ export function AdminSettings({
     <div className="space-y-5">
       {FaqDiscardDialog}
       <div>
-        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pengaturan Toko</h1>
-        <p className="text-xs sm:text-sm text-[#707070]">
-          Atur promo gratis ongkir, kebijakan tukar ukuran, pengiriman, pengumuman, tanya jawab, dan tim admin.
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Pengaturan Toko</h1>
+          <span className="rounded-full border border-[#E1E1E1] bg-white px-3 py-0.5 text-xs font-semibold text-[#403F3F]">
+            {subTab === 'users' && onUpdateUserRole ? 'Akses Admin' : SUBTAB_LABELS[subTab]}
+          </span>
+        </div>
+        <p className="text-xs sm:text-sm text-[#707070] mt-0.5">
+          Atur promo ongkir, kebijakan tukar ukuran, pengumuman, tanya jawab, dan akses pemilik.
         </p>
-      </div>
-
-      {/* Sub-tabs */}
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Bagian pengaturan">
-        {[
-          { id: 'store' as const, label: 'Toko & Ongkir' },
-          { id: 'editorial' as const, label: 'Pengumuman & Bahan' },
-          { id: 'faq' as const, label: `Tanya Jawab (${faqs.length})` },
-          { id: 'users' as const, label: `Tim Admin (${users.length})` },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={subTab === t.id}
-            onClick={() => setSubTab(t.id)}
-            className={`min-h-11 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none ${
-              subTab === t.id
-                ? 'bg-[#1F1F1F] text-[#FAFAFA]'
-                : 'bg-white border border-[#E1E1E1] text-[#4B4B4B] hover:border-[#1F1F1F]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
       </div>
 
       {/* 1. Store Settings */}
       {subTab === 'store' && (
         <form
           onSubmit={handleSaveStore}
-          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+          className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
         >
-          <div className="lg:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          <div className="xl:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               Ongkos Kirim &amp; Tukar Ukuran
             </h2>
@@ -335,12 +370,12 @@ export function AdminSettings({
             </div>
           </div>
 
-          <div className="lg:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          <div className="xl:col-span-6 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               Kontak &amp; Lokasi Toko
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
                 <label
                   htmlFor="set-wa"
@@ -406,10 +441,22 @@ export function AdminSettings({
               <input
                 id="set-map"
                 value={contactMapUrl}
-                onChange={(e) => setContactMapUrl(e.target.value)}
+                onChange={(e) => {
+                  setContactMapUrl(e.target.value);
+                  if (mapUrlError) setMapUrlError('');
+                }}
+                aria-invalid={Boolean(mapUrlError)}
+                aria-describedby={mapUrlError ? 'set-map-err' : undefined}
                 placeholder="https://maps.google.com/?q=…"
-                className="w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs text-[#1F1F1F]"
+                className={`w-full h-10 px-3 rounded-lg bg-[#EEEEEE] text-xs text-[#1F1F1F] ${
+                  mapUrlError ? 'border border-[#C62828]' : ''
+                }`}
               />
+              {mapUrlError && (
+                <p id="set-map-err" role="alert" className="mt-1 text-xs font-medium text-[#C62828]">
+                  {mapUrlError}
+                </p>
+              )}
             </div>
 
             <Button type="submit" variant="primary" size="md" fullWidth loading={savingSettings}>
@@ -449,9 +496,9 @@ export function AdminSettings({
               setSavingEditorial(false);
             }
           }}
-          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+          className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
         >
-          <div className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          <div className="xl:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
                 Bilah Pengumuman Atas
@@ -483,18 +530,17 @@ export function AdminSettings({
                 allowAspectSwitch
                 imageUrl={matImageUrl}
                 onChangeImageUrl={setMatImageUrl}
-                adminToken={adminToken}
                 required
               />
             </div>
           </div>
 
-          <div className="lg:col-span-7 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
+          <div className="xl:col-span-7 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               Sorotan Bahan &amp; Jahitan (Halaman Tentang Kami)
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
                 <label
                   htmlFor="mat-eyebrow"
@@ -572,7 +618,7 @@ export function AdminSettings({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
                 <label
                   htmlFor="mat-cta-label"
@@ -614,10 +660,10 @@ export function AdminSettings({
 
       {/* 2. FAQ CRUD */}
       {subTab === 'faq' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleFaqSubmit}
-            className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-3.5"
+            className="xl:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-3.5"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
@@ -690,7 +736,7 @@ export function AdminSettings({
             </Button>
           </form>
 
-          <div className="lg:col-span-7 space-y-2.5">
+          <div className="xl:col-span-7 space-y-2.5">
             {faqs.map((f) => (
               <div
                 key={f.id}
@@ -747,14 +793,12 @@ export function AdminSettings({
             <Shield className="h-4 w-4 text-[#1F1F1F]" aria-hidden="true" />
             <div>
               <h2 className="font-display text-base font-semibold text-[#1F1F1F]">
-                Kelola Tim &amp; Peran Akun
+                {onUpdateUserRole ? 'Akses Admin Toko' : 'Akses Pemilik Toko'}
               </h2>
-              <p className="text-xs text-[#707070]">
-                Akun yang mendaftar di toko tampil di sini dan dapat diberi atau dicabut akses pengelola toko.
-              </p>
             </div>
           </div>
 
+          {!onUpdateUserRole && <AdminOwnerTransfer />}
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-[#F5F5F5] border-b border-[#E1E1E1]">
@@ -763,15 +807,13 @@ export function AdminSettings({
                   <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Email &amp; WA</th>
                   <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Terdaftar</th>
                   <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Peran</th>
-                  <th className="py-3 px-4 text-xs font-semibold text-[#403F3F] text-right">
-                    Ubah Akses
-                  </th>
+                  {onUpdateUserRole && <th className="py-3 px-4 text-xs font-semibold text-[#403F3F]">Tindakan</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E1E1]">
                 {users.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-10 text-center text-sm text-[#707070]">
+                    <td colSpan={onUpdateUserRole ? 5 : 4} className="py-10 text-center text-sm text-[#707070]">
                       Belum ada akun terdaftar (pembeli tanpa akun tetap tercatat di menu Pelanggan).
                     </td>
                   </tr>
@@ -794,20 +836,10 @@ export function AdminSettings({
                               : 'bg-[#F5F5F5] text-[#4B4B4B] border-[#E1E1E1]'
                           }`}
                         >
-                          {u.role === 'admin' ? 'Admin' : 'Pelanggan'}
+                          {u.role === 'admin' ? (onUpdateUserRole ? 'Admin' : 'Pemilik Toko') : 'Pelanggan'}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            void onUpdateUserRole(u.id, u.role === 'admin' ? 'user' : 'admin')
-                          }
-                        >
-                          {u.role === 'admin' ? 'Jadikan Pelanggan' : 'Jadikan Admin'}
-                        </Button>
-                      </td>
+                      {onUpdateUserRole && <td className="py-3 px-4"><Button variant="secondary" size="sm" onClick={() => void onUpdateUserRole(u.id, u.role === 'admin' ? 'user' : 'admin')}>{u.role === 'admin' ? 'Jadikan Pelanggan' : 'Jadikan Admin'}</Button></td>}
                     </tr>
                   ))
                 )}

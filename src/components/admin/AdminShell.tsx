@@ -21,18 +21,22 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { Link } from '../../context/RouterContext';
 import { formatRupiah } from '../../utils/format';
 import { formatOrderStatusLabel } from '../../utils/adminHelpers';
 import { useFocusTrap } from '../ui/Primitives';
-import type { AdminOverviewData, AdminView } from './adminTypes';
+import type { AdminNavigationOptions, AdminOverviewData, AdminSubNavConfig, AdminView } from './adminTypes';
 
 interface AdminShellProps {
   activeView: AdminView;
-  onSelectView: (view: AdminView) => void;
+  onSelectView: (view: AdminView, options?: AdminNavigationOptions) => void;
+  navigationPending: boolean;
+  subNavsByView?: Partial<Record<AdminView, AdminSubNavConfig>>;
   onQuickCreateProduct: () => void;
   onInspectOrder: (orderId: string) => void;
   onLogout: () => void;
+  onViewStore: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+  onManageFactors?: () => void;
+  reviewModeration: boolean;
   overview: AdminOverviewData | null;
   children: React.ReactNode;
 }
@@ -53,9 +57,14 @@ interface NavGroup {
 export function AdminShell({
   activeView,
   onSelectView,
+  navigationPending,
+  subNavsByView,
   onQuickCreateProduct,
   onInspectOrder,
   onLogout,
+  onViewStore,
+  onManageFactors,
+  reviewModeration,
   overview,
   children,
 }: AdminShellProps) {
@@ -68,6 +77,10 @@ export function AdminShell({
     content: true,
     settings: true,
   });
+  const [expandedMobileSubnav, setExpandedMobileSubnav] = useState<Record<string, boolean>>({
+    banners: true,
+    settings: true,
+  });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
@@ -77,6 +90,17 @@ export function AdminShell({
   const paletteInputRef = useRef<HTMLInputElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+
+  const closeDrawerAfterNavigation = () => {
+    setMobileOpen(false);
+    mobileMenuButtonRef.current?.focus({ preventScroll: true });
+  };
+
+  const drawerNavigationOptions = (button: HTMLButtonElement): AdminNavigationOptions => {
+    button.closest('nav')?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
+    return { onNavigate: closeDrawerAfterNavigation };
+  };
 
   useFocusTrap(paletteOpen, paletteContainerRef, () => setPaletteOpen(false));
 
@@ -114,6 +138,7 @@ export function AdminShell({
             badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
           },
           { id: 'customers', label: 'Pelanggan', icon: Users },
+          ...(reviewModeration ? [{ id: 'review-photos' as const, label: 'Foto Ulasan', icon: Camera }] : []),
         ],
       },
       {
@@ -140,7 +165,7 @@ export function AdminShell({
         items: [{ id: 'settings', label: 'Pengaturan Toko', icon: Settings }],
       },
     ],
-    [pendingOrdersCount]
+    [pendingOrdersCount, reviewModeration]
   );
 
   // Global Cmd+K / Ctrl+K shortcut for Quick Search
@@ -153,12 +178,12 @@ export function AdminShell({
         setPaletteOpen(false);
         setNotifOpen(false);
         setProfileOpen(false);
-        setMobileOpen(false);
+        if (!navigationPending) setMobileOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [navigationPending]);
 
   useEffect(() => {
     if (paletteOpen) {
@@ -191,13 +216,14 @@ export function AdminShell({
       { id: 'overview', title: 'Ringkasan Toko', subtitle: 'Pendapatan, pesanan masuk, alur belanja, dan wilayah' },
       { id: 'orders', title: 'Pesanan', subtitle: 'Periksa pesanan, input resi, cetak faktur, dan kirim pesan WhatsApp' },
       { id: 'customers', title: 'Pelanggan', subtitle: 'Daftar pembeli tamu dan pelanggan terdaftar' },
+      { id: 'review-photos', title: 'Foto Ulasan', subtitle: 'Moderasi foto pembeli' },
       { id: 'products', title: 'Produk', subtitle: 'Tambah atau ubah produk, foto, warna, ukuran, dan stok' },
       { id: 'bundles', title: 'Paket Hemat', subtitle: 'Kelola paket pasangan Ayah & Anak serta diskon paket' },
       { id: 'categories', title: 'Kategori', subtitle: 'Atur kategori busana pria, anak, dan keluarga' },
       { id: 'banners', title: 'Hero & Banner', subtitle: 'Ubah foto, video, dan teks halaman depan toko' },
       { id: 'lookbooks', title: 'Inspirasi Gaya', subtitle: 'Kelola galeri gaya berpakaian dan produk terkait' },
       { id: 'blog', title: 'Artikel Blog', subtitle: 'Tulis artikel panduan bahan, jadwal terbit, dan info pencarian' },
-      { id: 'settings', title: 'Pengaturan Toko', subtitle: 'Ongkir gratis, tukar ukuran, pengumuman, FAQ, dan tim admin' },
+      { id: 'settings', title: 'Pengaturan Toko', subtitle: 'Ongkir gratis, tukar ukuran, pengumuman, FAQ, dan akses pemilik' },
     ];
 
     for (const p of pages) {
@@ -300,8 +326,36 @@ export function AdminShell({
       }
     }
 
+    if (subNavsByView) {
+      for (const [viewKey, cfg] of Object.entries(subNavsByView)) {
+        if (!cfg) continue;
+        for (const sub of cfg.items) {
+          if (!q || sub.label.toLowerCase().includes(q) || cfg.title.toLowerCase().includes(q)) {
+            entries.push({
+              id: `sub-${viewKey}-${sub.id}`,
+              group: cfg.title,
+              title: sub.label,
+              subtitle: `Subbagian ${cfg.title}`,
+              onRun: () => {
+                setPaletteOpen(false);
+                sub.onSelect();
+              },
+            });
+          }
+        }
+      }
+    }
+
     return entries.slice(0, 12);
-  }, [paletteQuery, overview, onSelectView, onQuickCreateProduct, onInspectOrder]);
+  }, [paletteQuery, overview, subNavsByView, onSelectView, onQuickCreateProduct, onInspectOrder]);
+
+  const activeSubNav = subNavsByView?.[activeView] ?? null;
+
+  useEffect(() => {
+    if (subNavsByView?.[activeView]) {
+      setExpandedMobileSubnav((prev) => ({ ...prev, [activeView]: true }));
+    }
+  }, [activeView, subNavsByView]);
 
   const renderSidebarNav = (isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col bg-white text-[#1F1F1F]">
@@ -325,7 +379,7 @@ export function AdminShell({
             type="button"
             onClick={() => setMobileOpen(false)}
             aria-label="Tutup menu"
-            className="h-10 w-10 rounded-lg inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+            className="h-11 w-11 rounded-lg inline-flex items-center justify-center text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -333,7 +387,7 @@ export function AdminShell({
       </div>
 
       {/* Nav Groups */}
-      <nav aria-label="Menu Pengelola Toko" className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
+      <nav aria-label="Menu Pengelola Toko" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
         {navGroups.map((group) => {
           const isOpen = openGroups[group.key] !== false;
           return (
@@ -344,7 +398,7 @@ export function AdminShell({
                   onClick={() =>
                     setOpenGroups((prev) => ({ ...prev, [group.key]: !isOpen }))
                   }
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-semibold text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                  className="flex min-h-11 w-full items-center justify-between rounded-md px-2.5 py-2 text-xs font-semibold text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
                 >
                   <span>{group.label}</span>
                   <ChevronDown
@@ -357,49 +411,102 @@ export function AdminShell({
               )}
 
               {(isOpen || (collapsed && !isMobileDrawer)) && (
-                <div className="mt-1 space-y-0.5">
+                <div className="mt-0.5 space-y-0.5">
                   {group.items.map((item) => {
                     const Icon = item.icon;
                     const active = activeView === item.id;
+                    const itemSubNav = isMobileDrawer ? subNavsByView?.[item.id] : undefined;
+                    const subOpen = Boolean(itemSubNav && (expandedMobileSubnav[item.id] ?? active));
                     return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          onSelectView(item.id);
-                          setMobileOpen(false);
-                        }}
-                        title={collapsed && !isMobileDrawer ? item.label : undefined}
-                        aria-current={active ? 'page' : undefined}
-                        className={`group relative w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
-                          active
-                            ? 'bg-[#1F1F1F] text-[#FAFAFA]'
-                            : 'text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
-                        } ${collapsed && !isMobileDrawer ? 'justify-center px-2' : ''}`}
-                      >
-                        <Icon
-                          className={`h-[18px] w-[18px] shrink-0 ${
-                            active ? 'text-[#FAFAFA]' : 'text-[#707070] group-hover:text-[#1F1F1F]'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        {(!collapsed || isMobileDrawer) && (
-                          <>
-                            <span className="flex-1 text-left truncate">{item.label}</span>
-                            {item.badge !== undefined && (
-                              <span
-                                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${
-                                  active
-                                    ? 'bg-white text-[#1F1F1F]'
-                                    : 'bg-[#1F1F1F] text-[#FAFAFA]'
+                      <div key={item.id} className="space-y-0.5">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => onSelectView(item.id, isMobileDrawer ? drawerNavigationOptions(e.currentTarget) : undefined)}
+                            title={collapsed && !isMobileDrawer ? item.label : undefined}
+                            aria-current={active && !itemSubNav ? 'page' : undefined}
+                            className={`group relative flex-1 min-h-11 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
+                              active
+                                ? 'bg-[#1F1F1F] text-[#FAFAFA]'
+                                : 'text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
+                            } ${collapsed && !isMobileDrawer ? 'justify-center px-2' : ''}`}
+                          >
+                            <Icon
+                              className={`h-[18px] w-[18px] shrink-0 ${
+                                active ? 'text-[#FAFAFA]' : 'text-[#707070] group-hover:text-[#1F1F1F]'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            {(!collapsed || isMobileDrawer) && (
+                              <>
+                                <span className="flex-1 text-left truncate">{item.label}</span>
+                                {item.badge !== undefined && (
+                                  <span
+                                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${
+                                      active
+                                        ? 'bg-white text-[#1F1F1F]'
+                                        : 'bg-[#1F1F1F] text-[#FAFAFA]'
+                                    }`}
+                                  >
+                                    {item.badge}
+                                  </span>
+                                )}
+                              </>
+                            )}
+                          </button>
+
+                          {itemSubNav && (
+                            <button
+                              type="button"
+                              aria-expanded={subOpen}
+                              aria-label={`${subOpen ? 'Tutup' : 'Buka'} subbagian ${item.label}`}
+                              onClick={() =>
+                                setExpandedMobileSubnav((prev) => ({
+                                  ...prev,
+                                  [item.id]: !subOpen,
+                                }))
+                              }
+                              className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-lg text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                            >
+                              <ChevronDown
+                                className={`h-4 w-4 transition-transform duration-150 ${
+                                  subOpen ? 'rotate-0' : '-rotate-90'
+                                }`}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          )}
+                        </div>
+
+                        {itemSubNav && subOpen && (
+                          <div
+                            role="group"
+                            aria-label={itemSubNav.tablistAriaLabel}
+                            className="ml-4 space-y-0.5 border-l border-[#E1E1E1] pl-2.5 py-0.5"
+                          >
+                            {itemSubNav.items.map((sub) => (
+                              <button
+                                key={sub.id}
+                                type="button"
+                                aria-current={active && sub.active ? 'page' : undefined}
+                                onClick={(e) => sub.onSelect(drawerNavigationOptions(e.currentTarget))}
+                                className={`w-full min-h-11 flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer ${
+                                  active && sub.active
+                                    ? 'bg-[#EEEEEE] text-[#1F1F1F]'
+                                    : 'text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F]'
                                 }`}
                               >
-                                {item.badge}
-                              </span>
-                            )}
-                          </>
+                                <span className="truncate">{sub.label}</span>
+                                {sub.badge !== undefined && (
+                                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white border border-[#E1E1E1] px-1.5 text-[11px] font-semibold tabular-nums text-[#403F3F]">
+                                    {sub.badge}
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
                         )}
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -408,18 +515,6 @@ export function AdminShell({
           );
         })}
 
-        <div className="my-2 border-t border-[#E1E1E1]" />
-
-        <Link
-          to="/"
-          className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#1F1F1F] ${
-            collapsed && !isMobileDrawer ? 'justify-center px-2' : ''
-          }`}
-          title="Lihat Toko"
-        >
-          <ExternalLink className="h-[18px] w-[18px] shrink-0 text-[#707070]" aria-hidden="true" />
-          {(!collapsed || isMobileDrawer) && <span>Lihat Toko</span>}
-        </Link>
       </nav>
 
       {/* Sidebar Footer */}
@@ -440,7 +535,7 @@ export function AdminShell({
               onClick={onLogout}
               aria-label="Keluar dari Pengelola Toko"
               title="Keluar"
-              className="rounded-lg p-2 text-[#707070] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#707070] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -452,9 +547,10 @@ export function AdminShell({
 
   return (
     <div className="min-h-screen flex bg-[#F5F5F5] text-[#1F1F1F]">
-      {/* Desktop Collapsible Sidebar */}
+      {/* Desktop Collapsible Primary Sidebar */}
       <aside
-        className={`no-print hidden lg:flex fixed left-0 top-0 z-40 h-screen flex-col border-r border-[#E1E1E1] bg-white transition-all duration-200 ${
+        aria-label="Navigasi utama pengelola toko"
+        className={`no-print hidden lg:flex sticky left-0 top-0 z-40 h-screen shrink-0 flex-col border-r border-[#E1E1E1] bg-white transition-all duration-200 ${
           collapsed ? 'w-[76px]' : 'w-[260px]'
         }`}
       >
@@ -463,15 +559,92 @@ export function AdminShell({
           type="button"
           onClick={() => setCollapsed((v) => !v)}
           aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-          className="hit-44 absolute -right-3 top-20 flex h-6 w-6 items-center justify-center rounded-full border border-[#E1E1E1] bg-white text-[#403F3F] shadow-sm hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+          className="group absolute -right-[22px] top-[10px] z-20 flex h-11 w-11 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
         >
-          {collapsed ? (
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
+          <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#E1E1E1] bg-white text-[#403F3F] shadow-sm group-hover:bg-[#F5F5F5]">
+            {collapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </span>
         </button>
       </aside>
+
+      {/* Desktop Contextual Sub-Navbar (flush right of primary navbar, full shell height) */}
+      {activeSubNav && (
+        <aside
+          aria-label={activeSubNav.asideAriaLabel}
+          className="no-print hidden lg:flex sticky top-0 z-30 h-screen w-[220px] xl:w-[244px] shrink-0 flex-col border-r border-[#E1E1E1] bg-[#FAFAFA]"
+        >
+          <div className="flex h-16 flex-col justify-center border-b border-[#E1E1E1] pl-6 pr-4">
+            {activeSubNav.subtitle && (
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#707070]">
+                {activeSubNav.subtitle}
+              </span>
+            )}
+            <p className="font-display text-sm font-semibold text-[#1F1F1F] truncate">
+              {activeSubNav.title}
+            </p>
+          </div>
+          <div className="flex-1 overflow-y-auto overscroll-contain p-3">
+            <div
+              role="tablist"
+              aria-orientation="vertical"
+              aria-label={activeSubNav.tablistAriaLabel}
+              className="space-y-1"
+            >
+              {activeSubNav.items.map((sub, index) => (
+                <button
+                  key={sub.id}
+                  id={sub.buttonId}
+                  type="button"
+                  role="tab"
+                  aria-selected={sub.active}
+                  tabIndex={sub.active ? 0 : -1}
+                  onClick={(e) => {
+                    e.currentTarget.closest('[role="tablist"]')
+                      ?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
+                    sub.onSelect({ moveFocus: true });
+                  }}
+                  onKeyDown={(e) => {
+                    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+                    e.preventDefault();
+                    const count = activeSubNav.items.length;
+                    const nextIndex =
+                      e.key === 'Home'
+                        ? 0
+                        : e.key === 'End'
+                          ? count - 1
+                          : e.key === 'ArrowDown'
+                            ? (index + 1) % count
+                            : (index - 1 + count) % count;
+                    activeSubNav.items[nextIndex]?.onSelect({ moveFocus: true });
+                  }}
+                  className={`w-full min-h-11 flex items-center justify-between gap-2 rounded-xl px-3.5 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:outline-none ${
+                    sub.active
+                      ? 'bg-[#1F1F1F] text-[#FAFAFA]'
+                      : 'text-[#4B4B4B] hover:bg-white hover:text-[#1F1F1F]'
+                  }`}
+                >
+                  <span className="truncate">{sub.label}</span>
+                  {sub.badge !== undefined && (
+                    <span
+                      className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums shrink-0 ${
+                        sub.active
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#EEEEEE] text-[#403F3F]'
+                      }`}
+                    >
+                      {sub.badge}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        </aside>
+      )}
 
       {/* Mobile Sidebar Drawer */}
       {mobileOpen && (
@@ -488,19 +661,16 @@ export function AdminShell({
       )}
 
       {/* Main Content Column */}
-      <div
-        className={`flex min-w-0 flex-1 flex-col transition-all duration-200 ${
-          collapsed ? 'lg:pl-[76px]' : 'lg:pl-[260px]'
-        }`}
-      >
+      <div className="flex min-w-0 flex-1 flex-col">
         {/* Sticky Topbar */}
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#E1E1E1] bg-white/95 backdrop-blur px-4 sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-[#E1E1E1] bg-white/95 backdrop-blur px-3 sm:px-4 xl:px-6">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             <button
               type="button"
+              ref={mobileMenuButtonRef}
               onClick={() => setMobileOpen(true)}
               aria-label="Buka menu navigasi"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] lg:hidden cursor-pointer"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] lg:hidden cursor-pointer"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -509,24 +679,28 @@ export function AdminShell({
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="Buka pencarian cepat"
-              className="relative flex h-9 w-48 sm:w-72 items-center rounded-lg border border-[#E1E1E1] bg-[#F5F5F5] pl-9 pr-3 text-left text-xs sm:text-sm text-[#707070] hover:border-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
+              className="relative flex h-11 w-11 sm:w-44 lg:w-36 xl:w-64 items-center rounded-lg border border-[#E1E1E1] bg-[#F5F5F5] sm:pl-9 sm:pr-3 text-left text-xs sm:text-sm text-[#707070] hover:border-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
             >
               <Search
-                className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#707070]"
+                className="absolute left-1/2 -translate-x-1/2 sm:left-3 sm:translate-x-0 top-1/2 -translate-y-1/2 h-4 w-4 text-[#707070]"
                 aria-hidden="true"
               />
-              <span className="truncate">Cari pesanan, produk, menu…</span>
-              <kbd className="hidden sm:inline-block ml-auto rounded border border-[#E1E1E1] bg-white px-1.5 py-0.5 text-xs font-semibold text-[#403F3F]">
+              <span className="hidden truncate sm:inline">Cari pesanan, produk, menu…</span>
+              <kbd className="hidden xl:inline-block ml-auto rounded border border-[#E1E1E1] bg-white px-1.5 py-0.5 text-xs font-semibold text-[#403F3F]">
                 ⌘K
               </kbd>
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <a href="/" onClick={onViewStore} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#4B4B4B] transition-colors hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F]">
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+              Lihat toko
+            </a>
             <button
               type="button"
               onClick={onQuickCreateProduct}
-              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-[#1F1F1F] text-[#FAFAFA] text-xs font-semibold hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 transition-colors cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Tambah Produk</span>
@@ -539,16 +713,16 @@ export function AdminShell({
                 onClick={() => setNotifOpen((v) => !v)}
                 aria-label="Notifikasi Toko"
                 aria-expanded={notifOpen}
-                className="relative flex h-10 w-10 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                className="relative flex h-11 w-11 items-center justify-center rounded-lg text-[#403F3F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
                 {(pendingOrdersCount > 0 || lowStockCount > 0) && (
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#C62828]" />
+                  <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[#C62828]" />
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#E1E1E1] bg-white p-4 fazch-popover z-50 space-y-3">
+                <div className="absolute -right-12 sm:right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-[#E1E1E1] bg-white p-4 fazch-popover z-50 space-y-3">
                   <div className="flex items-center justify-between">
                     <p className="font-display text-sm font-semibold text-[#1F1F1F]">
                       Perlu Tindakan
@@ -590,7 +764,7 @@ export function AdminShell({
                           setNotifOpen(false);
                           onSelectView('products');
                         }}
-                        className="w-full text-left p-2.5 rounded-xl border border-[#E1E1E1] hover:bg-[#F5F5F5] text-xs text-[#B26A00] font-medium cursor-pointer"
+                        className="w-full min-h-11 flex items-center text-left p-2.5 rounded-xl border border-[#E1E1E1] hover:bg-[#F5F5F5] text-xs text-[#B26A00] font-medium cursor-pointer"
                       >
                         {lowStockCount} varian memiliki stok ≤ 3 unit. Periksa stok produk
                       </button>
@@ -607,9 +781,11 @@ export function AdminShell({
                 onClick={() => setProfileOpen((v) => !v)}
                 aria-label="Menu Profil Admin"
                 aria-expanded={profileOpen}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-bold text-[#FAFAFA] hover:bg-black focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 cursor-pointer"
+                className="group flex h-11 w-11 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2 cursor-pointer"
               >
-                AD
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-xs font-bold text-[#FAFAFA] group-hover:bg-black transition-colors">
+                  AD
+                </span>
               </button>
               {profileOpen && (
                 <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-[#E1E1E1] bg-white p-2 fazch-popover z-50">
@@ -623,17 +799,21 @@ export function AdminShell({
                       setProfileOpen(false);
                       onSelectView('settings');
                     }}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] cursor-pointer"
+                    className="w-full min-h-11 flex items-center text-left px-3 rounded-lg text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
                   >
-                    Pengaturan &amp; Tim Admin
+                    Pengaturan Toko
                   </button>
+                  {onManageFactors && <button type="button" onClick={() => { setProfileOpen(false); onManageFactors(); }}
+                    className="w-full min-h-11 flex items-center rounded-lg px-3 text-left text-xs font-medium text-[#4B4B4B] hover:bg-[#F5F5F5] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer">
+                    Kelola faktor admin
+                  </button>}
                   <button
                     type="button"
                     onClick={() => {
                       setProfileOpen(false);
                       onLogout();
                     }}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#C62828] hover:bg-[#F5F5F5] cursor-pointer"
+                    className="w-full min-h-11 flex items-center text-left px-3 rounded-lg text-xs font-medium text-[#C62828] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
                   >
                     Keluar
                   </button>
@@ -686,7 +866,7 @@ export function AdminShell({
               <button
                 type="button"
                 onClick={() => setPaletteOpen(false)}
-                className="text-xs font-medium px-2 py-1 rounded border border-[#E1E1E1] text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center text-xs font-medium px-2.5 rounded border border-[#E1E1E1] text-[#707070] hover:text-[#1F1F1F] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] cursor-pointer"
               >
                 ESC
               </button>
@@ -702,7 +882,7 @@ export function AdminShell({
                     key={item.id}
                     type="button"
                     onClick={item.onRun}
-                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
+                    className="w-full min-h-11 flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-[#1F1F1F] truncate">{item.title}</p>

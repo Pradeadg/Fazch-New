@@ -20,7 +20,7 @@ export function useFocusTrap(
 
     const focusTimer = window.setTimeout(() => {
       const root = containerRef.current;
-      if (!root) return;
+      if (!root || root.contains(document.activeElement)) return;
       const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
         (el) => el.offsetParent !== null || el === document.activeElement
       );
@@ -520,16 +520,14 @@ export function Modal({
           <motion.div
             ref={panelRef}
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.98, y: 8 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{
               opacity: 1,
-              scale: 1,
               y: 0,
               transition: { duration: 0.18, ease: EASE_DECEL },
             }}
             exit={{
               opacity: 0,
-              scale: 0.98,
               y: 6,
               transition: { duration: 0.12, ease: 'easeOut' },
             }}
@@ -541,7 +539,7 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label={`Tutup ${title}`}
-                className="h-11 w-11 -mr-2 inline-flex items-center justify-center rounded-full text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
+                className="h-11 w-11 shrink-0 -mr-2 inline-flex items-center justify-center rounded-full text-[#403F3F] hover:bg-[#F5F5F5] cursor-pointer"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -701,6 +699,7 @@ export function ToastViewport({
               className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-medium fazch-popover ${bg}`}
             >
               <span>{t.text}</span>
+              {t.retry && <button type="button" className="min-h-11 shrink-0 underline" onClick={() => { t.retry?.(); onDismiss(t.id); }}>Coba lagi</button>}
               <button
                 type="button"
                 onClick={() => onDismiss(t.id)}

@@ -43,6 +43,7 @@
     font-family: var(--font-body);
     color: var(--text-primary);
     background-color: var(--surface-canvas);
+    scroll-padding-bottom: var(--pdp-action-height, 0px);
   }
 
   h1, h2, h3, h4, .font-display {
@@ -150,4 +151,15 @@ p {
     padding: 0 !important;
     margin: 0 !important;
   }
+}
+
+@keyframes wishlist-save {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.24); }
+}
+
+.wishlist-heart-saved { color: #c62828; fill: #c62828; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wishlist-heart-saved { animation: wishlist-save 160ms ease-out; }
 }

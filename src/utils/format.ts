@@ -1,3 +1,4 @@
+import { reviewSummary } from './reviews.js';
 import type {
   AppliedBundleSummary,
   Bundle,
@@ -348,7 +349,7 @@ export function mergeLocalAndServerCart(
 ): LocalCartItem[] {
   const map = new Map<string, number>();
   for (const item of serverItems) {
-    if (item.qty > 0) map.set(item.variantId, item.qty);
+    if (item.qty > 0) map.set(item.variantId, Math.max(map.get(item.variantId) ?? 0, item.qty));
   }
   for (const item of localItems) {
     if (item.qty <= 0) continue;
@@ -399,14 +400,8 @@ export function getProductAvailableStock(product: Product): number {
 }
 
 export function getProductAverageRating(product: Product): { avg: number; count: number } {
-  if (!product.reviews || product.reviews.length === 0) {
-    return { avg: 0, count: 0 };
-  }
-  const total = product.reviews.reduce((sum, r) => sum + r.rating, 0);
-  return {
-    avg: Number((total / product.reviews.length).toFixed(1)),
-    count: product.reviews.length,
-  };
+  const { avg, count } = reviewSummary(product.reviews ?? []);
+  return { avg, count };
 }
 
 export function formatDateIndo(isoString: string, includeTime = false): string {
@@ -438,4 +433,113 @@ export function recommendSizeFromFit(heightCm: number, weightKg: number, isKids:
   if (score < 156) return 'M';
   if (score < 171) return 'L';
   return 'XL';
+}
+
+const EMBED_MAP_HOSTS = new Set([
+  'google.com',
+  'www.google.com',
+  'maps.google.com',
+  'maps.google.co.id',
+  'www.google.co.id',
+]);
+
+const SHORT_MAP_HOSTS = new Set(['maps.app.goo.gl', 'goo.gl']);
+
+function parseGoogleMapsUrl(raw: string): { url: URL; kind: 'full' | 'short' } | null {
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (EMBED_MAP_HOSTS.has(host)) {
+      if (host === 'google.com' || host === 'www.google.com' || host === 'www.google.co.id') {
+        if (!parsed.pathname.startsWith('/maps')) return null;
+      }
+      return { url: parsed, kind: 'full' };
+    }
+    if (SHORT_MAP_HOSTS.has(host)) {
+      if (host === 'goo.gl' && !parsed.pathname.startsWith('/maps')) return null;
+      if (host === 'maps.app.goo.gl' && (!parsed.pathname || parsed.pathname === '/')) return null;
+      return { url: parsed, kind: 'short' };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function isValidContactMapUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  return parseGoogleMapsUrl(trimmed) !== null;
+}
+
+export function resolveContactMapEmbed(
+  contactMapUrl?: string,
+  contactAddress?: string
+): { embedUrl: string | null; openUrl: string | null; isInvalidUrl: boolean } {
+  const rawUrl = (contactMapUrl ?? '').trim();
+  const address = (contactAddress ?? '').trim();
+  const addressLink = address ? `https://maps.google.com/?q=${encodeURIComponent(address)}` : null;
+  const addressEmbed = address
+    ? `https://www.google.com/maps?q=${encodeURIComponent(address)}&output=embed`
+    : null;
+
+  if (!rawUrl) {
+    return {
+      embedUrl: addressEmbed,
+      openUrl: addressLink,
+      isInvalidUrl: false,
+    };
+  }
+
+  const parsed = parseGoogleMapsUrl(rawUrl);
+  if (!parsed) {
+    return {
+      embedUrl: null,
+      openUrl: addressLink,
+      isInvalidUrl: true,
+    };
+  }
+
+  if (parsed.kind === 'short') {
+    return {
+      embedUrl: addressEmbed,
+      openUrl: parsed.url.toString(),
+      isInvalidUrl: false,
+    };
+  }
+
+  const { url } = parsed;
+  if (url.pathname.startsWith('/maps/embed') || url.searchParams.get('output') === 'embed') {
+    return {
+      embedUrl: url.toString(),
+      openUrl: addressLink ?? url.toString(),
+      isInvalidUrl: false,
+    };
+  }
+
+  const coordMatch = url.pathname.match(/@(-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?)/);
+  const placeMatch = url.pathname.match(/\/maps\/place\/([^/]+)/);
+  let decodedPlace = '';
+  if (placeMatch) {
+    try {
+      decodedPlace = decodeURIComponent(placeMatch[1]).replace(/\+/g, ' ').trim();
+    } catch {
+      decodedPlace = '';
+    }
+  }
+  const query =
+    url.searchParams.get('q')?.trim() ||
+    url.searchParams.get('query')?.trim() ||
+    url.searchParams.get('destination')?.trim() ||
+    url.searchParams.get('ll')?.trim() ||
+    coordMatch?.[1] ||
+    decodedPlace ||
+    address;
+
+  return {
+    embedUrl: query ? `https://www.google.com/maps?q=${encodeURIComponent(query)}&output=embed` : null,
+    openUrl: url.toString(),
+    isInvalidUrl: false,
+  };
 }

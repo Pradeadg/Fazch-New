@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { parseVersionedPayload } from '../utils/format';
 
 const STORAGE_VERSION = 1;
@@ -42,12 +42,12 @@ export function useLocalStore<T>(
 
   const timerRef = useRef<number | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof window === 'undefined') return;
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
     }
-    timerRef.current = window.setTimeout(() => {
+    const persist = () => {
       try {
         const envelope = {
           version: STORAGE_VERSION,
@@ -58,7 +58,12 @@ export function useLocalStore<T>(
       } catch {
         // Ignore quota / private browsing errors (R11.7)
       }
-    }, debounceMs);
+    };
+    if (debounceMs === 0) {
+      persist();
+      return;
+    }
+    timerRef.current = window.setTimeout(persist, debounceMs);
 
     return () => {
       if (timerRef.current !== null) {

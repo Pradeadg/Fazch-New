@@ -81,14 +81,10 @@ function signWebhook(orderId: string, statusCode: string, grossAmount: string, k
   return crypto.createHash('sha512').update(`${orderId}${statusCode}${grossAmount}${key}`).digest('hex');
 }
 
-async function adminLogin(base: string, ip: string): Promise<string> {
-  const res = await fetch(`${base}/api/admin/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
-    body: JSON.stringify({ password: 'test-admin-password' }),
-  });
-  assert.equal(res.status, 200);
-  return (await json<{ token: string }>(res)).token;
+async function adminLogin(base: string): Promise<string> {
+  process.env.FAZCH_AUTH_ORIGIN = base;
+  const { createAdminTestSession } = await import('./authTestFixture.js');
+  return createAdminTestSession(base);
 }
 
 async function adminPatchStatus(
@@ -99,7 +95,7 @@ async function adminPatchStatus(
 ): Promise<Response> {
   return fetch(`${base}/api/admin/orders/${orderId}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    headers: { 'Content-Type': 'application/json', Cookie: token, Origin: base },
     body: JSON.stringify({ status }),
   });
 }
@@ -380,10 +376,8 @@ test('POST /api/payments/notify rejects bad signatures and settles idempotently'
 
 test('PATCH /api/admin/orders/:id applies every stock transition and blocks closed orders', async () => {
   const server = await startTestServer();
-  const previousPassword = process.env.ADMIN_PASSWORD;
-  process.env.ADMIN_PASSWORD = 'test-admin-password';
   try {
-    const token = await adminLogin(server.base, '10.9.1.1');
+    const token = await adminLogin(server.base);
 
     // --- reserved -> committed via jump pending_payment -> shipped
     const jump = await createOrder(server.base, 'var-bilal-ivr-4t', '10.9.1.2');
@@ -440,8 +434,6 @@ test('PATCH /api/admin/orders/:id applies every stock transition and blocks clos
     res = await adminPatchStatus(server.base, token, 'ord-does-not-exist', 'paid');
     assert.equal(res.status, 404);
   } finally {
-    if (previousPassword === undefined) delete process.env.ADMIN_PASSWORD;
-    else process.env.ADMIN_PASSWORD = previousPassword;
     await server.close();
   }
 });

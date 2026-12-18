@@ -6,12 +6,12 @@ import { slugifyIndonesian } from '../../utils/adminHelpers';
 import type { Bundle, BundleItem, Product } from '../../types/fazch';
 import { IMAGE_PRESETS } from './adminTypes';
 import { AdminMediaUploader, AdvancedSettingsAccordion } from './AdminMediaUploader';
+import { AdminViewToggle, type AdminViewMode } from './AdminViewToggle';
 import { Button, ConfirmDialog, SafeImage } from '../ui/Primitives';
 
 interface AdminBundlesProps {
   bundles: Bundle[];
   products: Product[];
-  adminToken: string;
   onSaveBundle: (
     payload: {
       title: string;
@@ -34,7 +34,6 @@ interface AdminBundlesProps {
 export function AdminBundles({
   bundles,
   products,
-  adminToken,
   onSaveBundle,
   onDeleteBundle,
   onToggleBundle,
@@ -60,6 +59,8 @@ export function AdminBundles({
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Bundle | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [viewMode, setViewMode] = useState<AdminViewMode>('list');
+  const [cardFormOpen, setCardFormOpen] = useState(false);
 
   // Unsaved-changes guard (R22.10, EC-10): baseline resets on every resetForm / startEdit
   const [formVersion, setFormVersion] = useState(0);
@@ -102,11 +103,13 @@ export function AdminBundles({
     setSortOrder(String(bundles.length + 1));
     setIsActive(true);
     setError(null);
+    setCardFormOpen(false);
   };
 
   const startEdit = (b: Bundle) => {
     setFormVersion((v) => v + 1);
     setEditingId(b.id);
+    setCardFormOpen(true);
     setTitle(b.title);
     setSlug(b.slug);
     setSlugTouched(true);
@@ -195,27 +198,18 @@ export function AdminBundles({
     }
   };
 
-  return (
-    <div className="space-y-5">
-      {DiscardDialog}
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Paket Hemat</h1>
-        <p className="text-xs sm:text-sm text-[#707070]">
-          Buat paket pasangan Ayah &amp; Anak atau paket hemat agar potongan harga otomatis terhitung saat pembeli membayar.
-        </p>
-      </div>
+  const showFormInCard = viewMode === 'card' && (cardFormOpen || Boolean(editingId) || isDirty);
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Media-First Composer Form */}
+  const renderForm = (extraClassName: string) => (
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4"
+          className={`${extraClassName} rounded-2xl border border-[#E1E1E1] bg-white p-5 space-y-4`}
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold text-[#1F1F1F]">
               {editingId ? 'Ubah Paket Hemat' : 'Buat Paket Hemat'}
             </h2>
-            {(editingId || isDirty) && (
+            {(editingId || isDirty || viewMode === 'card') && (
               <Button
                 type="button"
                 variant="ghost"
@@ -239,7 +233,6 @@ export function AdminBundles({
             allowAspectSwitch
             imageUrl={imageUrl}
             onChangeImageUrl={setImageUrl}
-            adminToken={adminToken}
             required
           />
 
@@ -488,6 +481,122 @@ export function AdminBundles({
             {editingId ? 'Simpan Perubahan' : 'Simpan Paket Hemat'}
           </Button>
         </form>
+  );
+
+  return (
+    <div className="space-y-5">
+      {DiscardDialog}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-semibold text-[#1F1F1F]">Paket Hemat</h1>
+          <p className="text-xs sm:text-sm text-[#707070]">
+            Buat paket pasangan Ayah &amp; Anak atau paket hemat agar potongan harga otomatis terhitung saat pembeli membayar.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {viewMode === 'card' && !showFormInCard && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() =>
+                confirmDiscard(() => {
+                  resetForm();
+                  setCardFormOpen(true);
+                })
+              }
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Buat Paket Hemat
+            </Button>
+          )}
+          <AdminViewToggle value={viewMode} onChange={setViewMode} label="Tampilan daftar atau kartu paket hemat" />
+        </div>
+      </div>
+
+      {viewMode === 'card' ? (
+        <div className="space-y-6">
+          {showFormInCard && renderForm('max-w-2xl')}
+          {bundles.length === 0 ? (
+            <div className="rounded-2xl border border-[#E1E1E1] bg-white p-10 text-center text-sm text-[#707070]">
+              Belum ada paket hemat.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+              {bundles.map((b) => {
+                const summary = computeBundlePricingSummary(b, products);
+                return (
+                  <article
+                    key={b.id}
+                    className="flex flex-col rounded-2xl border border-[#E1E1E1] bg-white p-3.5 transition-shadow hover:fazch-media-shadow"
+                  >
+                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-[#F5F5F5] mb-3.5">
+                      <SafeImage
+                        src={b.imageUrl}
+                        alt={b.title}
+                        className={`h-full w-full object-cover object-top ${b.isActive ? '' : 'opacity-65 grayscale'}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void onToggleBundle(b)}
+                        aria-pressed={b.isActive}
+                        className="absolute top-1.5 left-2 min-h-11 min-w-11 inline-flex items-center justify-start rounded-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F1F1F]"
+                      >
+                        <span
+                          className={`inline-flex items-center min-h-8 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
+                            b.isActive
+                              ? 'bg-[#E9F6EF] text-[#2E7D5B] border-[#B6E0C9]'
+                              : 'bg-white text-[#707070] border-[#E1E1E1]'
+                          }`}
+                        >
+                          {b.isActive ? 'Aktif' : 'Disembunyikan'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(b)}
+                        aria-label={`Hapus ${b.title}`}
+                        className="absolute top-2 right-2 h-11 w-11 rounded-full border border-[#E1E1E1] bg-white/95 text-[#C62828] hover:bg-[#FDECEC] inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-1 flex-col space-y-1.5 px-0.5">
+                      <h2 className="font-display text-base font-semibold text-[#1F1F1F] leading-snug line-clamp-2">
+                        {b.title}
+                      </h2>
+                      <p className="text-xs text-[#707070] line-clamp-2">{b.subtitle}</p>
+                      <div className="flex flex-wrap items-baseline gap-2 pt-0.5">
+                        <span className="inline-flex items-center gap-1 text-sm font-semibold text-[#1F1F1F] tabular-nums">
+                          <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                          {formatRupiah(summary.finalPrice)}
+                        </span>
+                        <span className="text-xs text-[#707070] line-through tabular-nums">
+                          {formatRupiah(summary.normalTotal)}
+                        </span>
+                      </div>
+                      <p className="text-xs font-medium text-[#2E7D5B] tabular-nums">
+                        Hemat {formatRupiah(summary.savings)} ({summary.discountPct}%)
+                      </p>
+                    </div>
+
+                    <div className="mt-3 pt-3 border-t border-[#EEEEEE]">
+                      <Button variant="secondary" size="sm" fullWidth onClick={() => confirmDiscard(() => startEdit(b))}>
+                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Ubah
+                      </Button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Media-First Composer Form */}
+        {renderForm('lg:col-span-5')}
 
         {/* List */}
         <div className="lg:col-span-7 space-y-3">
@@ -553,6 +662,7 @@ export function AdminBundles({
           })}
         </div>
       </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

@@ -3,10 +3,11 @@ import { Button, PasswordInput } from '../components/ui/Primitives';
 import { Link } from '../context/RouterContext';
 import { AuthCard, authPost } from './SignInPage';
 
-type Purpose = 'setup' | 'recovery';
-const TITLES = { setup: 'Aktivasi Pemilik Toko', recovery: 'Pemulihan faktor Pemilik Toko' };
+type Purpose = 'setup' | 'transfer' | 'recovery';
+const TITLES = { setup: 'Aktivasi Pemilik Toko', transfer: 'Persiapan serah terima', recovery: 'Pemulihan faktor Pemilik Toko' };
 const COMPLETE = {
   setup: 'Akun Pemilik Toko aktif. Masuk dengan kata sandi dan faktor yang baru didaftarkan.',
+  transfer: 'Faktor sudah terdaftar. Pemilik saat ini perlu mengonfirmasi serah terima. Setelah dikonfirmasi, masuk seperti biasa.',
   recovery: 'Faktor pengganti sudah terdaftar. Masuk kembali untuk membuka Dashboard.',
 };
 const INPUT = 'mt-1.5 block h-11 w-full rounded-xl border border-[#D9D9D9] bg-white px-3.5 text-sm text-[#1F1F1F] placeholder:text-[#707070] transition-colors focus:border-[#1F1F1F]';
@@ -77,7 +78,7 @@ export function OwnerInvitationPage({ purpose }: { purpose: Purpose }) {
       {complete ? (
         <>
           <p role="status" className="rounded-xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#1F1F1F]">{COMPLETE[purpose]}</p>
-          <p className="text-sm text-[#4B4B4B]">Jika memakai aplikasi autentikator, tunggu kode berikutnya sebelum masuk.</p>
+          {purpose !== 'transfer' && <p className="text-sm text-[#4B4B4B]">Jika memakai aplikasi autentikator, tunggu kode berikutnya sebelum masuk.</p>}
           <Link className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4" to="/masuk">Kembali ke Masuk</Link>
         </>
       ) : info && (
