@@ -21,6 +21,24 @@ import { AboutPage, ContactPage, NotFoundPage, PrivacyPage } from './pages/InfoP
 const AdminPage = React.lazy(() =>
   import('./pages/AdminPage').then((module) => ({ default: module.AdminPage }))
 );
+const SignInPage = React.lazy(() => import('./pages/SignInPage').then((module) => ({ default: module.SignInPage })));
+const EmailLinkPage = React.lazy(() => import('./pages/SignInPage').then((module) => ({ default: module.EmailLinkPage })));
+const OwnerInvitationPage = React.lazy(() => import('./pages/OwnerInvitationPage').then((module) => ({ default: module.OwnerInvitationPage })));
+
+function OwnerAuthRoute({ children }: { children: React.ReactNode }) {
+  const [enabled, setEnabled] = React.useState<boolean | null>(null);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/admin/status', { signal: controller.signal, cache: 'no-store' })
+      .then((response) => response.json())
+      .then((status) => setEnabled(status.ownerMode === true))
+      .catch(() => { if (!controller.signal.aborted) setEnabled(false); });
+    return () => controller.abort();
+  }, []);
+  if (enabled === null) return <AdminLoadingSkeleton />;
+  if (!enabled) return <NotFoundPage />;
+  return <React.Suspense fallback={<AdminLoadingSkeleton />}>{children}</React.Suspense>;
+}
 
 function AdminLoadingSkeleton() {
   return (
@@ -60,6 +78,11 @@ function PageView() {
   } else if (clean === '/tentang') content = <AboutPage />;
   else if (clean === '/kontak') content = <ContactPage />;
   else if (clean === '/privasi') content = <PrivacyPage />;
+  else if (clean === '/masuk') content = <OwnerAuthRoute><SignInPage /></OwnerAuthRoute>;
+  else if (clean === '/atur-ulang-sandi') content = <OwnerAuthRoute><EmailLinkPage purpose="reset" /></OwnerAuthRoute>;
+  else if (clean === '/setup-pemilik' || clean === '/pemulihan-pemilik') {
+    content = <OwnerAuthRoute><OwnerInvitationPage purpose={clean === '/setup-pemilik' ? 'setup' : 'recovery'} /></OwnerAuthRoute>;
+  }
   else if (clean === '/admin') {
     content = (
       <React.Suspense fallback={<AdminLoadingSkeleton />}>

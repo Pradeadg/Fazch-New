@@ -1,11 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createApp } from '../../server.js';
+import { configureHostedAuth, hostedAdminPreview } from './hostedAuth.js';
 
 let appPromise: ReturnType<typeof createApp> | null = null;
 
 function getApp() {
   if (!appPromise) {
-    appPromise = createApp({ attachFrontend: false }).catch((err) => {
+    appPromise = createApp({ attachFrontend: false, hostedAdminPreview: hostedAdminPreview(), hostedAuth: configureHostedAuth() }).catch((err) => {
       appPromise = null;
       throw err;
     });
