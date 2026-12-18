@@ -4,7 +4,7 @@ import { Link, useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import type { AnalyticsPeriod, Banner, Bundle, LookbookItem, OrderStatus, Product } from '../types/fazch';
 import { Button, PasswordInput, Skeleton } from '../components/ui/Primitives';
-import type { AdminOverviewData, AdminView } from '../components/admin/adminTypes';
+import { adminAuthorization, ownerCookieSession, type AdminOverviewData, type AdminView } from '../components/admin/adminTypes';
 import { AdminShell } from '../components/admin/AdminShell';
 import { AdminOverview } from '../components/admin/AdminOverview';
 import { AdminOrders } from '../components/admin/AdminOrders';
@@ -39,10 +39,11 @@ function parseAdminView(raw: string | null): AdminView {
 
 export function AdminPage() {
   const { refreshBootstrap, showToast } = useStore();
-  const { searchParams, setQueryParams } = useRouter();
+  const { searchParams, setQueryParams, navigate } = useRouter();
 
   // Keep admin token strictly in React memory (never localStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [ownerMode, setOwnerMode] = useState(false);
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
@@ -97,21 +98,43 @@ export function AdminPage() {
   );
 
   useEffect(() => {
-    fetch('/api/admin/status')
+    const controller = new AbortController();
+    fetch('/api/admin/status', { signal: controller.signal, cache: 'no-store' })
       .then((r) => r.json())
-      .then((d) => setNeedsSetup(Boolean(d.needsSetup)))
-      .catch(() => setNeedsSetup(false));
-  }, []);
+      .then(async (status) => {
+        if (status.ownerMode !== true) {
+          setNeedsSetup(Boolean(status.needsSetup));
+          return;
+        }
+        setOwnerMode(true);
+        const response = await fetch('/api/admin-auth/admin-navigation', { signal: controller.signal, cache: 'no-store' });
+        const session = await response.json();
+        if (session.allowed) {
+          if (!new URLSearchParams(window.location.search).has('tab')) setQueryParams({ tab: session.tab });
+          setAdminToken(ownerCookieSession);
+        } else navigate(session.expired ? '/masuk?admin=expired' : '/masuk', { replace: true });
+      })
+      .catch(() => { if (!controller.signal.aborted) setNeedsSetup(false); });
+    return () => controller.abort();
+  }, [navigate, setQueryParams]);
+
+  useEffect(() => {
+    if (!ownerMode || !adminToken) return;
+    void fetch('/api/admin-auth/admin-tab', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tab: activeView }),
+    }).catch(() => undefined);
+  }, [ownerMode, adminToken, activeView]);
 
   const loadOverview = useCallback(
     async (token: string, nextPeriod: AnalyticsPeriod = period) => {
       setLoadingData(true);
       try {
         const res = await fetch(`/api/admin/overview?period=${nextPeriod}`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: adminAuthorization(token),
         });
         if (!res.ok) {
           setAdminToken(null);
+          if (token === ownerCookieSession) navigate('/masuk?admin=expired', { replace: true });
           return;
         }
         const data = (await res.json()) as AdminOverviewData;
@@ -120,7 +143,7 @@ export function AdminPage() {
         setLoadingData(false);
       }
     },
-    [period]
+    [period, navigate]
   );
 
   useEffect(() => {
@@ -166,7 +189,7 @@ export function AdminPage() {
         method,
         headers: {
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-          Authorization: `Bearer ${adminToken}`,
+          ...adminAuthorization(adminToken),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
@@ -189,6 +212,7 @@ export function AdminPage() {
   };
 
   // Auth Gate (Monochrome Studio Login / First-Run Setup)
+  if (ownerMode && !adminToken) return <Skeleton className="mx-auto my-12 h-64 w-full max-w-md" />;
   if (!adminToken) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12 bg-[#F5F5F5]">
@@ -284,6 +308,17 @@ export function AdminPage() {
         }}
         onLogout={() => {
           confirmNavigate(() => {
+            if (ownerMode) {
+              void fetch('/api/admin-auth/logout', { method: 'POST' })
+                .then((response) => {
+                  if (!response.ok) throw new Error('Logout failed');
+                  setAdminToken(null);
+                  setOverview(null);
+                  navigate('/masuk', { replace: true });
+                })
+                .catch(() => showToast('Belum berhasil keluar. Coba lagi.', 'error'));
+              return;
+            }
             setAdminToken(null);
             setOverview(null);
           });

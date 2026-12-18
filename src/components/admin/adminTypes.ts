@@ -93,6 +93,12 @@ export function getAspectFrameClass(aspect: '16:9' | '5:7' | '4:3' | '1:1'): str
   return 'aspect-[4/3]';
 }
 
+export const ownerCookieSession = 'owner-cookie-session';
+
+export function adminAuthorization(token: string): Record<string, string> {
+  return token === ownerCookieSession ? {} : { Authorization: `Bearer ${token}` };
+}
+
 export async function uploadAdminMedia(
   file: File,
   adminToken: string,
@@ -128,7 +134,7 @@ export async function uploadAdminMedia(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${adminToken}`,
+      ...adminAuthorization(adminToken),
     },
     body: JSON.stringify({
       filename: file.name,

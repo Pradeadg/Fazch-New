@@ -47,6 +47,9 @@ import {
   uploadAvatarToSupabaseStorage,
 } from './src/server/supabase.js';
 import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, Review, ValidatedCartItem } from './src/types/fazch.js';
+import { authorizeOwner, installAuthRoutes } from './src/server/auth.js';
+import { hostedAuthMiddleware, type HostedAuthConfig } from './src/server/hostedAuth.js';
+import { installOwnerRoutes } from './src/server/owner.js';
 
 interface AuthedRequest extends Request {
   session?: SessionPayload;
@@ -200,7 +203,7 @@ function getSafeAdminConfigured(): { envConfigured: boolean; claimed: boolean } 
   return { envConfigured, claimed };
 }
 
-export async function createApp(options: { attachFrontend?: boolean } = {}): Promise<express.Express> {
+export async function createApp(options: { attachFrontend?: boolean; hostedAuth?: HostedAuthConfig | null; hostedAdminPreview?: boolean } = {}): Promise<express.Express> {
   const { attachFrontend = true } = options;
   await db.init();
 
@@ -221,6 +224,20 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
+
+  const ownerMode = options.hostedAdminPreview === true;
+  const hostedAdminGuard = hostedAuthMiddleware(options.hostedAuth ?? null, authorizeOwner);
+  const protectAdmin: express.RequestHandler = ownerMode ? hostedAdminGuard : requireAdmin;
+  if (ownerMode) {
+    app.get('/api/admin/status', (_req, res) => {
+      res.set('Cache-Control', 'no-store').json({ needsSetup: false, ownerMode: true });
+    });
+    app.post(['/api/admin/bootstrap', '/api/admin/login'], (_req, res) => res.sendStatus(403));
+    app.use(hostedAuthMiddleware(options.hostedAuth ?? null));
+    installAuthRoutes(app);
+    installOwnerRoutes(app);
+    app.patch('/api/admin/users/:id/role', (_req, res) => res.sendStatus(403));
+  }
 
   app.use('/api', async (req, _res, next) => {
     try {
@@ -623,7 +640,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
       return;
     }
 
-    const isOwner = req.session && (req.session.role === 'admin' || req.session.sub === order.userId);
+    const isOwner = req.session && ((!ownerMode && req.session.role === 'admin') || req.session.sub === order.userId);
     const phoneMatches = phoneParam.length >= 10 && normalizeWhatsapp(order.customerPhone) === phoneParam;
     if (!isOwner && !phoneMatches) {
       res.status(403).json({ code: 'FORBIDDEN', message: 'Nomor WhatsApp tidak sesuai dengan pesanan.' });
@@ -1332,7 +1349,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   });
 
   // --- Admin Protected Endpoints (R18, R21) ---
-  app.get('/api/admin/overview', requireAdmin, (req, res) => {
+  app.get('/api/admin/overview', protectAdmin, (req, res) => {
     const state = db.getState();
     const rawPeriod = String(req.query.period || '30d');
     const period: AnalyticsPeriod =
@@ -1353,15 +1370,15 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     });
   });
 
-  app.get('/api/admin/customers', requireAdmin, (_req, res) => {
+  app.get('/api/admin/customers', protectAdmin, (_req, res) => {
     res.json({ customers: db.getCustomerSummaries() });
   });
 
-  app.get('/api/admin/users', requireAdmin, (_req, res) => {
+  app.get('/api/admin/users', protectAdmin, (_req, res) => {
     res.json({ users: db.getAdminUsers() });
   });
 
-  app.patch('/api/admin/users/:id/role', requireAdmin, async (req: AuthedRequest, res) => {
+  app.patch('/api/admin/users/:id/role', protectAdmin, async (req: AuthedRequest, res) => {
     const schema = z.object({
       role: z.enum(['user', 'admin']),
     });
@@ -1400,7 +1417,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   });
 
   // Validated Media Upload (R18.4 — MIME, magic bytes & max 5MB image / 15MB video -> generated filename)
-  app.post('/api/admin/upload', requireAdmin, async (req, res) => {
+  app.post('/api/admin/upload', protectAdmin, async (req, res) => {
     const schema = z.object({
       filename: z.string().trim().min(1).max(160),
       mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm']),
@@ -1472,7 +1489,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   });
 
   // Categories CRUD (R18.3)
-  app.post('/api/admin/categories', requireAdmin, async (req, res) => {
+  app.post('/api/admin/categories', protectAdmin, async (req, res) => {
     const schema = z.object({
       name: z.string().trim().min(2).max(80),
       slug: z.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/).optional(),
@@ -1515,7 +1532,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.status(201).json({ category });
   });
 
-  app.patch('/api/admin/categories/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/categories/:id', protectAdmin, async (req, res) => {
     const schema = z.object({
       name: z.string().trim().min(2).max(80).optional(),
       slug: z.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/).optional(),
@@ -1557,7 +1574,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ category });
   });
 
-  app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/admin/categories/:id', protectAdmin, async (req, res) => {
     const state = db.getState();
     const category = state.categories.find((c) => c.id === req.params.id);
     if (!category) {
@@ -1594,7 +1611,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     sortOrder: z.number().int().min(0).optional(),
   });
 
-  app.post('/api/admin/products', requireAdmin, async (req, res) => {
+  app.post('/api/admin/products', protectAdmin, async (req, res) => {
     const schema = z.object({
       name: z.string().trim().min(3).max(120),
       slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
@@ -1721,7 +1738,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.status(201).json({ product });
   });
 
-  app.patch('/api/admin/products/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/products/:id', protectAdmin, async (req, res) => {
     const schema = z.object({
       name: z.string().trim().min(3).max(120).optional(),
       slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
@@ -1816,7 +1833,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ product });
   });
 
-  app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/admin/products/:id', protectAdmin, async (req, res) => {
     const state = db.getState();
     const exists = state.products.some((p) => p.id === req.params.id);
     if (!exists) {
@@ -1834,7 +1851,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     qty: z.number().int().min(1).max(10).default(1),
   });
 
-  app.post('/api/admin/bundles', requireAdmin, async (req, res) => {
+  app.post('/api/admin/bundles', protectAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(3).max(120),
       slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
@@ -1891,7 +1908,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.status(201).json({ bundle });
   });
 
-  app.patch('/api/admin/bundles/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/bundles/:id', protectAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(3).max(120).optional(),
       slug: z.string().trim().min(2).max(120).regex(/^[a-z0-9-]+$/).optional(),
@@ -1926,7 +1943,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ bundle });
   });
 
-  app.delete('/api/admin/bundles/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/admin/bundles/:id', protectAdmin, async (req, res) => {
     const state = db.getState();
     if (!state.bundles.some((b) => b.id === req.params.id)) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Bundle tidak ditemukan.' });
@@ -1938,7 +1955,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
   });
 
   // Lookbooks CRUD (R5.4, R18.4)
-  app.post('/api/admin/lookbooks', requireAdmin, async (req, res) => {
+  app.post('/api/admin/lookbooks', protectAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(3).max(120),
       caption: z.string().trim().min(3).max(320),
@@ -1970,7 +1987,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.status(201).json({ lookbook: item });
   });
 
-  app.patch('/api/admin/lookbooks/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/lookbooks/:id', protectAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(3).max(120).optional(),
       caption: z.string().trim().min(3).max(320).optional(),
@@ -2001,7 +2018,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ lookbook: item });
   });
 
-  app.delete('/api/admin/lookbooks/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/admin/lookbooks/:id', protectAdmin, async (req, res) => {
     const state = db.getState();
     if (!state.lookbooks.some((l) => l.id === req.params.id)) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Item lookbook tidak ditemukan.' });
@@ -2012,7 +2029,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ ok: true });
   });
 
-  app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/orders/:id', protectAdmin, async (req, res) => {
     const schema = z.object({
       status: z.enum([
         'pending_payment',
@@ -2099,7 +2116,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ order });
   });
 
-  app.post('/api/admin/banners', requireAdmin, async (req, res) => {
+  app.post('/api/admin/banners', protectAdmin, async (req, res) => {
     const schema = z.object({
       slot: z.enum(['hero', 'promo', 'category_tile']).default('promo'),
       eyebrow: z.string().trim().max(80).optional(),
@@ -2135,7 +2152,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.status(201).json({ banner });
   });
 
-  app.patch('/api/admin/banners/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/banners/:id', protectAdmin, async (req, res) => {
     const schema = z.object({
       slot: z.enum(['hero', 'promo', 'category_tile']).optional(),
       eyebrow: z.string().trim().max(80).optional(),
@@ -2172,7 +2189,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ banner });
   });
 
-  app.delete('/api/admin/banners/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/admin/banners/:id', protectAdmin, async (req, res) => {
     const state = db.getState();
     if (!state.banners.some((b) => b.id === req.params.id)) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Banner tidak ditemukan.' });
@@ -2183,7 +2200,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/posts', requireAdmin, async (req, res) => {
+  app.post('/api/admin/posts', protectAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(5).max(140),
       slug: z.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/).optional(),
@@ -2233,7 +2250,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.status(201).json({ post });
   });
 
-  app.patch('/api/admin/posts/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/posts/:id', protectAdmin, async (req, res) => {
     const schema = z.object({
       title: z.string().trim().min(5).max(140).optional(),
       slug: z.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/).optional(),
@@ -2269,7 +2286,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ post });
   });
 
-  app.delete('/api/admin/posts/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/admin/posts/:id', protectAdmin, async (req, res) => {
     const state = db.getState();
     if (!state.posts.some((p) => p.id === req.params.id)) {
       res.status(404).json({ code: 'NOT_FOUND', message: 'Artikel tidak ditemukan.' });
@@ -2280,7 +2297,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/faqs', requireAdmin, async (req, res) => {
+  app.post('/api/admin/faqs', protectAdmin, async (req, res) => {
     const schema = z.object({
       question: z.string().trim().min(5).max(200),
       answer: z.string().trim().min(10).max(1000),
@@ -2305,7 +2322,7 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.status(201).json({ faq });
   });
 
-  app.patch('/api/admin/faqs/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/faqs/:id', protectAdmin, async (req, res) => {
     const schema = z.object({
       question: z.string().trim().min(5).max(200).optional(),
       answer: z.string().trim().min(10).max(1000).optional(),
@@ -2327,13 +2344,13 @@ export async function createApp(options: { attachFrontend?: boolean } = {}): Pro
     res.json({ faq });
   });
 
-  app.delete('/api/admin/faqs/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/admin/faqs/:id', protectAdmin, async (req, res) => {
     db.getState().faqs = db.getState().faqs.filter((f) => f.id !== req.params.id);
     await db.persist();
     res.json({ ok: true });
   });
 
-  app.patch('/api/admin/settings', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/settings', protectAdmin, async (req, res) => {
     const schema = z.object({
       freeShippingThreshold: z.number().int().min(0).max(5000000).optional(),
       freeShippingEnabled: z.boolean().optional(),
