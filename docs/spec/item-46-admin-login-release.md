@@ -1,0 +1,9 @@
+# Item 46 · Admin login release candidate
+
+The release starts from `origin/main` at `f9e0de2`. The R23 owner flow and OA2 decisions on `f7d386e` are references. This patch covers Masuk with the verified owner’s email and password, proof of a registered factor, and entry to the existing Dashboard. The candidate gives exactly one verified account owner access. Customer accounts and their bearer sessions continue to use the existing API.
+
+The candidate may be enabled in a local fixture or an explicitly configured Vercel Preview on the existing project. Production retains the current Admin login until a separately approved cutover. When the candidate is enabled, only an active owner session that completed the factor can use Dashboard data APIs. The Admin login mode applies only to Admin authentication and its owner setup. Guest and customer checkout, payment notifications, stock, and existing Admin data handlers keep their current commerce adapter and configuration.
+
+Reuse the reviewed transactional auth storage and factor verification where possible. Keep credentials, proof of email, challenges, sessions, and mail outbox in the private auth store. Test valid and rejected owner access, concurrent or repeated proofs, legacy compatibility with the candidate disabled, and successful synthetic checkout, payment webhook, and Admin reads and writes with candidate authentication enabled. The synthetic fixture must never use a real payment provider or hosted credentials.
+
+Before production cutover, require an approved owner identity and legacy access inventory, Preview acceptance on the existing Vercel and Supabase projects, and a reviewed plan to revoke all legacy Admin paths while preserving customer and order identity. The reference commerce gate is excluded. Its concern about atomic commerce writes across instances remains an acceptance dependency if OA2 requires that guarantee for production. Resolving it requires a separate commerce change.
