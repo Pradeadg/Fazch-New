@@ -9,7 +9,7 @@ export const REVIEW_SORTS = {
   helpful: 'Paling membantu',
   newest: 'Terbaru',
   highest: 'Rating tertinggi',
-  lowest: 'Rating rendah',
+  lowest: 'Rating terendah',
 };
 export type ReviewSort = keyof typeof REVIEW_SORTS;
 

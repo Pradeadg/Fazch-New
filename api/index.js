@@ -21,7 +21,7 @@ var REVIEW_SORTS = {
   helpful: "Paling membantu",
   newest: "Terbaru",
   highest: "Rating tertinggi",
-  lowest: "Rating rendah"
+  lowest: "Rating terendah"
 };
 var TOPIC_RULES = [
   {
