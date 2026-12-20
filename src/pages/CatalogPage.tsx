@@ -5,7 +5,7 @@ import { useRouter } from '../context/RouterContext';
 import { useStore } from '../context/StoreContext';
 import { OCCASION_LABELS } from '../utils/format';
 import type { OccasionTag } from '../types/fazch';
-import { ProductCard } from '../components/shop/ProductCard';
+import { CatalogPreview, ProductCard } from '../components/shop/ProductCard';
 import { TrustBand } from '../components/layout/TrustBand';
 import { Button, EmptyState, Skeleton, useFocusTrap } from '../components/ui/Primitives';
 
@@ -24,6 +24,7 @@ export function CatalogPage() {
   const { loading, categories, products } = useStore();
   const [desktopFilterOpen, setDesktopFilterOpen] = useState(false);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
   const mobileFilterRef = useRef<HTMLDivElement>(null);
 
   useFocusTrap(mobileFilterOpen, mobileFilterRef, () => setMobileFilterOpen(false));
@@ -424,10 +425,12 @@ export function CatalogPage() {
             ) : (
               <>
                 <div
+                  ref={gridRef}
                   className={`grid grid-cols-2 md:grid-cols-3 gap-x-5 gap-y-10 md:gap-x-7 md:gap-y-12 ${
                     desktopFilterOpen ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
                   }`}
                 >
+                  <CatalogPreview grid={gridRef} key={JSON.stringify(pageItems.map(p => [p.id, p.images[0]?.url]))} />
                   {pageItems.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}

@@ -953,3 +953,7 @@ Kasus baru dan perubahan ekspektasi untuk model Pemilik Toko berstatus **NOT RUN
 
 ### Item 57
 Header mengikuti izin admin-navigation dan memakai logout sesi server. Formulir reset dan ingat perangkat menunggu konfirmasi dukungan dari auth/session. Rute permintaan mempertahankan tujuan Masuk. Galeri PhotoGallery tetap mengikuti R27.1. Rilis legacy tidak mengaktifkan mode pemilik.
+
+### Item 58
+Portal fixed di sisi foto dalam viewport, rasio 5:7, object-contain, sudut dan bayangan kartu. Tanpa animasi, interaksi pointer, fokus atau pergeseran tata letak.
+Hitung posisi mouse terhadap foto, celah dan pratinjau tanpa lapisan penangkap klik. Abaikan pemicu kartu di balik pratinjau aktif. Fokus tidak berpindah.

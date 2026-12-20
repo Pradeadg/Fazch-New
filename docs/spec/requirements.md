@@ -439,3 +439,7 @@ Menindaklanjuti audit UI/UX Fazch-New (Item 41) dengan tetap mempertahankan pale
 - Dalam mode pemilik, satu Masuk mengikuti peran dari server dan faktor kedua R23.2. Tetap masuk hanya untuk pelanggan sesuai R23.4.
 - Lupa kata sandi membuka halaman khusus /masuk?mode=reset dengan pesan generik, tautan sekali pakai 30 menit dan jalan kembali ke Masuk. Legacy tetap memakai akses admin terpisah tanpa menawarkan reset atau persistensi R23 sebelum cutover.
 - R27.1 berlaku lewat klik, tap dan keyboard dengan kontrol galeri desktop/mobile. Tidak ada zoom hover tambahan.
+
+### Item 58
+Hover mouse pada foto kartu katalog desktop menampilkan foto saja. Escape atau keluar menutupnya. Touch, keyboard, Lihat cepat dan galeri PDP tetap memakai jalur eksplisit Item 57.
+WCAG 1.4.13 - Pratinjau tetap terlihat tanpa batas waktu selama mouse di foto, melintasi celah atau di atas pratinjau. Keluar dari area ini atau Escape menutupnya. Setelah Escape perlu masuk ulang ke foto.

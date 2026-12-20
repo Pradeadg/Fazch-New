@@ -328,3 +328,7 @@ Item 46 mengotorisasi kesiapan hosted untuk 20.17–20.20 melalui kode, migrasi 
 - [ ] Verifikasi persiapan dan cutover hosted sintetis dengan pemeriksaan ulang inventaris, audit, relasi akun/pesanan dan rollback drain sesuai T23.6.
 - [ ] Verifikasi penolakan write commerce kandidat dan regresi checkout lokal. Pembukaan produksi bergantung pada penyelesaian transaksi commerce lintas instance dan keputusan OA2.
 - [ ] Verifikasi bootstrap dua toko, status dan metadata gagal email, serta respons reset generik ketika insert outbox gagal. Penerimaan API hosted dan inbox nyata mengikuti staging yang diotorisasi.
+
+### Item 58
+- [x] Uji hover katalog, Escape, keluar, navigasi, keyboard dan touch dengan fixture lokal.
+- [x] Uji Chrome dengan gerakan mouse melalui celah ke popup, keluar, Escape dan masuk ulang, pergantian kartu, tepi viewport, klik, keyboard dan touch.
