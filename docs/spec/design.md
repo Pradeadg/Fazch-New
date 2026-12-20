@@ -950,3 +950,6 @@ Kasus baru dan perubahan ekspektasi untuk model Pemilik Toko berstatus **NOT RUN
 | T23.3 delivery | Fixture memaksa insert outbox gagal. Status dan body reset untuk dua kelas alamat tetap identik, token yang gagal tidak dapat dipakai, dan server mencatat kegagalan tanpa payload. |
 | T23.10 bootstrap | Dua binding toko menyajikan nama dan katalog masing-masing lewat API storefront. Email, ID pemasangan dan state auth tidak diproyeksikan. |
 | T23.11–T23.13 email dan rollback | Penerbit undangan hosted mengembalikan queued. Worker menyimpan kode gagal terminal yang tidak mengandung alamat atau token dan membuang payload gagal. Prosedur rollback menutup ingress dan worker, menunggu request/pengiriman yang telah berjalan, memeriksa sesi/faktor dan membuka kembali hanya jalur hosted. |
+
+### Item 57
+Header mengikuti izin admin-navigation dan memakai logout sesi server. Formulir reset dan ingat perangkat menunggu konfirmasi dukungan dari auth/session. Rute permintaan mempertahankan tujuan Masuk. Galeri PhotoGallery tetap mengikuti R27.1. Rilis legacy tidak mengaktifkan mode pemilik.

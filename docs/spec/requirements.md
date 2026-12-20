@@ -433,3 +433,9 @@ Menindaklanjuti audit UI/UX Fazch-New (Item 41) dengan tetap mempertahankan pale
 - R23.6 mensyaratkan persiapan terisolasi sebelum cutover. Cutover hanya boleh menutup akses legacy setelah verifikasi email, pembuktian faktor, pemetaan terhadap inventaris DB terkini, dan audit yang merujuk persetujuan. ID profil dan pesanan lama dipertahankan. Bukti hilang atau berubah harus membatalkan seluruh cutover.
 - R23.10 hanya memublikasikan nama toko dari binding hosted pada bootstrap. Konfigurasi privat pemasangan tetap privat.
 - Mutasi commerce hosted hanya boleh melaporkan sukses setelah commit atomik. Sampai adapter transaksi yang mengunci reservasi stok lintas instance tersedia, kandidat hosted menolak mutasi commerce dan aktivasi produksi tetap tertahan. Checkout lokal tetap mengikuti R23.1.
+
+### Item 57 ? keputusan R23 dan R27
+- Sesi pemilik terverifikasi mendapat Kembali ke Dashboard dan Keluar langsung di header desktop atau menu mobile. Profil tetap untuk pelanggan.
+- Dalam mode pemilik, satu Masuk mengikuti peran dari server dan faktor kedua R23.2. Tetap masuk hanya untuk pelanggan sesuai R23.4.
+- Lupa kata sandi membuka halaman khusus /masuk?mode=reset dengan pesan generik, tautan sekali pakai 30 menit dan jalan kembali ke Masuk. Legacy tetap memakai akses admin terpisah tanpa menawarkan reset atau persistensi R23 sebelum cutover.
+- R27.1 berlaku lewat klik, tap dan keyboard dengan kontrol galeri desktop/mobile. Tidak ada zoom hover tambahan.

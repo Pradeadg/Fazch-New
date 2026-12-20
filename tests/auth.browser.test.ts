@@ -156,6 +156,8 @@ test('T23.3/5 verification and reset email use the sink and redeem on user confi
     await page.getByText('Email berhasil diverifikasi.').waitFor();
     await page.getByRole('link', { name: 'Kembali ke Masuk' }).click();
     await page.getByRole('button', { name: 'Lupa kata sandi?' }).click();
+    await page.waitForURL(base + '/masuk?mode=reset');
+    await page.getByText(/berlaku 30 menit/).waitFor();
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
     await page.getByRole('button', { name: 'Kirim tautan reset' }).click();
     await page.getByText(/Jika email terdaftar/).waitFor();
@@ -245,6 +247,8 @@ test('T23.2/7–9/11–13 WebAuthn setup, navigation, transfer and recovery work
     await desktop.getByRole('link', { name: 'Lihat toko' }).click();
     await desktop.waitForURL(base + '/');
     const goBack = desktop.getByRole('link', { name: 'Kembali ke Dashboard', exact: true });
+    await desktop.getByRole('button', { name: 'Keluar', exact: true }).waitFor();
+    assert.equal(await desktop.getByRole('link', { name: 'Masuk atau Akun' }).count(), 0);
     await goBack.focus();
     await desktop.keyboard.press('Enter');
     await desktop.waitForURL(base + '/admin?tab=orders');
@@ -258,6 +262,7 @@ test('T23.2/7–9/11–13 WebAuthn setup, navigation, transfer and recovery work
     const menu = mobile.getByRole('button', { name: /Buka menu navigasi/ });
     await menu.tap();
     const mobileBack = mobile.getByRole('link', { name: 'Kembali ke Dashboard', exact: true });
+    await mobile.getByRole('button', { name: 'Keluar', exact: true }).waitFor();
     await mobileBack.tap();
     await mobile.waitForURL(base + '/admin?tab=orders');
 
@@ -323,6 +328,10 @@ test('T23.2/7–9/11–13 WebAuthn setup, navigation, transfer and recovery work
     await signIn(candidate, nextEmail, admin.password);
     await candidate.getByRole('button', { name: 'Gunakan passkey' }).click();
     await candidate.waitForURL(base + '/admin?tab=overview');
+    await candidate.getByRole('link', { name: 'Lihat toko' }).click();
+    await candidate.getByRole('button', { name: 'Keluar', exact: true }).click();
+    await candidate.getByRole('link', { name: 'Masuk atau Akun' }).waitFor();
+    assert.equal((await candidate.request.get(base + '/api/admin/overview')).status(), 403);
   } finally {
     await desktop.close();
     await mobile?.close();
@@ -653,6 +662,21 @@ test('T26.1/3 quick view stays available on sold-out Home cards and preserves la
     assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H1');
   } finally {
     state.products = original;
+    await page.close();
+  }
+});
+
+test('Legacy session hides unsupported reset and persistent login', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route('**/api/auth/session', route => route.fulfill({ json: { status: 'guest', verificationRequired: false } }));
+    await page.goto(base + '/masuk?mode=reset');
+    await page.getByRole('heading', { name: 'Masuk', exact: true }).waitFor();
+    assert.equal(await page.getByText(/Lupa kata sandi|Kirim tautan reset|Tetap masuk/).count(), 0);
+    await page.goto(base + '/atur-ulang-sandi');
+    await page.getByText('Tautan ini tidak tersedia.').waitFor();
+    assert.equal(await page.getByText('Minta tautan baru').count(), 0);
+  } finally {
     await page.close();
   }
 });

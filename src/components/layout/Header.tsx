@@ -52,6 +52,17 @@ export function Header() {
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [showDashboard, setShowDashboard] = useState(false);
+  const [logoutAttempt, setLogoutAttempt] = useState(0);
+  const ownerLogout = (
+    <button type="button" className="flex min-h-11 items-center gap-2 rounded-full px-3.5 text-sm font-medium hover:bg-[#F5F5F5] focus-visible:ring-2"
+      onClick={async () => {
+        await logoutUser();
+        setMobileMenuOpen(false);
+        setLogoutAttempt(value => value + 1);
+      }}>
+      <LogOut className="size-4" aria-hidden="true" />Keluar
+    </button>
+  );
   const signIn = `/masuk?next=${encodeURIComponent(pathname + search + hash)}`;
   const dashboardLinkStyle = 'min-h-11 items-center rounded-full px-3.5 text-sm font-medium text-[#1F1F1F] hover:bg-[#F5F5F5] focus-visible:ring-2 focus-visible:ring-[#1F1F1F] transition-colors';
 
@@ -82,7 +93,7 @@ export function Header() {
       window.removeEventListener('pageshow', refresh);
       document.removeEventListener('visibilitychange', checkVisible);
     };
-  }, [pathname, search, mobileMenuOpen, userProfile?.id]);
+  }, [pathname, search, mobileMenuOpen, userProfile?.id, logoutAttempt]);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const searchDialogRef = useRef<HTMLDivElement>(null);
@@ -483,7 +494,7 @@ export function Header() {
 
               {/* Account Icon + Floating Dropdown (Desktop > 768px) */}
               <div ref={accountRef} className="relative hidden md:block">
-                {userProfile ? (
+                {showDashboard ? ownerLogout : userProfile ? (
                   <>
                     <button
                       type="button"
@@ -1055,7 +1066,7 @@ export function Header() {
                       </a>
                     )}
 
-                    <Link
+                    {showDashboard ? ownerLogout : <Link
                       to={userProfile ? '/akun' : signIn}
                       onClick={() => setMobileMenuOpen(false)}
                       className="w-full min-h-[44px] px-3.5 rounded-full hover:bg-[#F5F5F5] flex items-center justify-between text-sm font-medium text-[#1F1F1F] transition-colors"
@@ -1067,7 +1078,7 @@ export function Header() {
                         </span>
                       </span>
                       <ArrowRight className="h-4 w-4 text-[#707070] shrink-0" aria-hidden="true" />
-                    </Link>
+                    </Link>}
                   </div>
                 </div>
               </div>

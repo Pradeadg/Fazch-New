@@ -142,7 +142,7 @@ interface StoreContextValue {
   setActiveOrder: (order: Order | null) => void;
 
   sessionReady: boolean;
-  verificationRequired: boolean;
+  verificationRequired: boolean | null;
   userProfile: UserProfile | null;
   loginUser: (input: { email: string; password: string; remember: boolean; destination?: string; pendingWishlistProductId?: string }) => Promise<{ ok: boolean; error?: string; status?: string; destination?: string }>;
   registerUser: (input: { fullName: string; email: string; phone: string; password: string; destination?: string; pendingWishlistProductId?: string }) => Promise<{ ok: boolean; error?: string; fields?: Record<string, string>; destination?: string }>;
@@ -204,7 +204,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
-  const [verificationRequired, setVerificationRequired] = useState(true);
+  const [verificationRequired, setVerificationRequired] = useState<boolean | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 

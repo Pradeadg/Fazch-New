@@ -204,7 +204,8 @@ export function SignInPage() {
   const [returnTarget, setReturnTarget] = useState(() => returnState(next, wishlistParam));
   const destination = returnTarget.destination;
   const pendingWishlistId = returnTarget.wishlistProductId;
-  const [mode, setMode] = useState(searchParams.get('mode') || 'login');
+  const [selectedMode, setMode] = useState(searchParams.get('mode') || 'login');
+  const mode = !verificationRequired && ['reset', 'verify', 'resend'].includes(selectedMode) ? 'login' : selectedMode;
   const [email, setEmail] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -215,7 +216,7 @@ export function SignInPage() {
   const queryMode = searchParams.get('mode');
 
   useEffect(() => { setReturnTarget(returnState(next, wishlistParam)); }, [next, wishlistParam]);
-  useEffect(() => { if (queryMode) setMode(queryMode); }, [queryMode]);
+  useEffect(() => { setMode(queryMode || 'login'); setMessage(''); setError(''); }, [queryMode]);
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/auth/factor', { signal: controller.signal }).then((response) => response.json()).then((data) => {
@@ -229,6 +230,12 @@ export function SignInPage() {
     setError('');
     setMessage('');
     setFieldErrors({});
+    if (value === 'reset' || queryMode === 'reset') {
+      const params = new URLSearchParams(searchParams);
+      if (value === 'reset') params.set('mode', value);
+      else params.delete('mode');
+      navigate('/masuk' + (params.size ? '?' + params : ''));
+    }
     setMode(value);
   }
 
@@ -309,7 +316,7 @@ export function SignInPage() {
     register: pendingWishlistId
       ? 'Buat akun agar produk pilihanmu tersimpan di wishlist dan sinkron antar-perangkat.'
       : 'Simpan wishlist, alamat, dan riwayat pesanan di satu akun.',
-    reset: 'Masukkan email yang kamu gunakan untuk akun FAZCH.',
+    reset: 'Masukkan email akun kamu. Tautan reset hanya bisa dipakai sekali dan berlaku 30 menit.',
     verify: 'Buka tautan di email untuk mengaktifkan akun. Tautan berlaku 24 jam.',
   };
   const actions: Record<string, string> = { login: 'Masuk', register: 'Buat Akun', reset: 'Kirim tautan reset', verify: 'Kirim ulang tautan', resend: 'Kirim ulang tautan' };
@@ -395,6 +402,7 @@ export function SignInPage() {
 }
 
 export function EmailLinkPage({ purpose }: { purpose: 'reset' | 'verify' }) {
+  const { verificationRequired } = useStore();
   const [link, setLink] = useState(() => ({ token: window.location.hash.slice(1) }));
   const { token } = link;
   const [status, setStatus] = useState<'loading' | 'invalid' | 'ready' | 'done'>('loading');
@@ -416,11 +424,12 @@ export function EmailLinkPage({ purpose }: { purpose: 'reset' | 'verify' }) {
 
   useEffect(() => {
     window.history.replaceState(null, '', window.location.pathname);
+    if (!verificationRequired) return;
     let relevant = true;
     authPost(`${purpose}/inspect`, link).then(() => { if (relevant) setStatus('ready'); })
       .catch(() => { if (relevant) setStatus('invalid'); });
     return () => { relevant = false; };
-  }, [purpose, link]);
+  }, [purpose, link, verificationRequired]);
 
   async function redeem(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -443,8 +452,9 @@ export function EmailLinkPage({ purpose }: { purpose: 'reset' | 'verify' }) {
 
   return (
     <AuthCard title={purpose === 'reset' ? 'Buat kata sandi baru' : 'Verifikasi email'}>
-      {status === 'loading' && <p role="status" className="text-sm text-[#707070]">Memeriksa tautan…</p>}
-      {status === 'invalid' && <><p role="alert" className="rounded-xl border border-[#C62828]/30 bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#C62828]">Tautan ini tidak valid atau sudah kedaluwarsa.</p><Link className={ACTION} to={`/masuk?mode=${purpose === 'reset' ? 'reset' : 'resend'}`}>Minta tautan baru</Link></>}
+      {verificationRequired !== false && status === 'loading' && <p role="status" className="text-sm text-[#707070]">Memeriksa tautan…</p>}
+      {verificationRequired === false && <p role="status">Tautan ini tidak tersedia.</p>}
+      {verificationRequired && status === 'invalid' && <><p role="alert" className="rounded-xl border border-[#C62828]/30 bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#C62828]">Tautan ini tidak valid atau sudah kedaluwarsa.</p><Link className={ACTION} to={`/masuk?mode=${purpose === 'reset' ? 'reset' : 'resend'}`}>Minta tautan baru</Link></>}
       {status === 'done' && <p role="status" className="rounded-xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#1F1F1F]">{purpose === 'reset' ? 'Kata sandi berhasil diperbarui. Silakan masuk kembali.' : 'Email berhasil diverifikasi.'}</p>}
       {status === 'ready' && <form className="space-y-4" onSubmit={redeem}>
         {purpose === 'reset' && <>
