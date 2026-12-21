@@ -1,3 +1,4 @@
+import { completeCustomerOtp } from './customerOtpFixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -50,7 +51,7 @@ test('legacy admin access is closed and all admin routes require email, password
     assert.equal((await overview({ Authorization: 'Bearer not-a-real-token' })).status, 403);
     const user = addTestAccount('user');
     const userLogin = await authRequest(server.base, '/api/auth/login', { email: user.email, password: FIXTURE_PASSWORD });
-    const customer = readCookie(userLogin);
+    const customer = readCookie(await completeCustomerOtp(userLogin, dataDir, user.email, body => authRequest(server.base, '/api/auth/customer-otp/verify', body)));
     assert.equal((await overview({ Cookie: customer })).status, 403);
     assert.equal((await fetch(server.base + '/admin', { headers: { Cookie: customer } })).status, 403);
     const admin = addTestAccount('admin');

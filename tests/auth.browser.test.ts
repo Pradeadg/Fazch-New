@@ -57,7 +57,16 @@ async function signIn(page: Page, email: string, password = fixture.FIXTURE_PASS
   const checkbox = page.getByRole('checkbox', { name: 'Tetap masuk di perangkat ini' });
   assert.equal(await checkbox.isChecked(), false);
   if (remember) await checkbox.check();
+  const login = page.waitForResponse(res => res.url().endsWith('/api/auth/login'));
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
+  if ((await (await login).json()).status === 'otp') {
+    if (remember) {
+      await page.getByRole('button', { name: 'Kirim ulang kode' }).click();
+      await page.getByText('Kode baru dikirim. Gunakan kode terbaru.').waitFor();
+    }
+    await page.getByLabel('Kode masuk').fill(await latestMail(email, 'Kode masuk FAZCH'));
+    await page.getByRole('button', { name: 'Verifikasi kode' }).click();
+  }
 }
 
 async function latestMail(email: string, subject: string): Promise<string> {
@@ -66,7 +75,7 @@ async function latestMail(email: string, subject: string): Promise<string> {
     if (fs.existsSync(file)) {
       const rows = fs.readFileSync(file, 'utf8').trim().split('\n').reverse();
       const match = rows.map((row) => JSON.parse(row)).find((row) => row.email === email && row.subject === subject);
-      if (match) return match.url;
+      if (match) return match.url ?? match.message;
     }
     await setTimeout(25);
   }
@@ -139,24 +148,44 @@ test('T23.1/4 checkout login merges each variant once, preserves draft, asks for
   }
 });
 
-test('T23.3/5 verification and reset email use the sink and redeem on user confirmation', async () => {
+test('T23.3/5 verification opens account and reset requires confirmation', async () => {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
+  page.setDefaultTimeout(6000);
   const email = 'browser-new@fazch.test';
   try {
     await page.goto(base + '/masuk');
     await page.getByRole('tab', { name: 'Buat Akun', exact: true }).click();
     await page.getByRole('textbox', { name: 'Nama Lengkap' }).fill('Pembeli Browser');
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
-    await page.getByRole('textbox', { name: 'Nomor WhatsApp' }).fill('081234567890');
+    assert.equal(await page.locator('input[name=phone]').count(), 0);
     await page.locator('input[name=password]').fill(fixture.FIXTURE_PASSWORD);
     await page.getByRole('button', { name: 'Buat Akun', exact: true }).click();
     await page.getByRole('heading', { name: 'Verifikasi email kamu' }).waitFor();
-    await page.goto(await latestMail(email, 'Verifikasi email FAZCH'));
-    await page.getByRole('button', { name: 'Verifikasi email', exact: true }).click();
-    await page.getByText('Email berhasil diverifikasi.').waitFor();
-    await page.getByRole('link', { name: 'Kembali ke Masuk' }).click();
+    const activation = await latestMail(email, 'Verifikasi email FAZCH');
+    await page.goto(activation);
+    await page.waitForURL(base + '/akun');
+    await page.goto(activation);
+    await page.waitForURL(base + '/akun');
+    const other = 'browser-other@fazch.test';
+    const registration = await page.request.post(base + '/api/auth/register', {
+      headers: { Origin: base }, data: { email: other, password: fixture.FIXTURE_PASSWORD, fullName: 'Pembeli Lain' },
+    });
+    assert.equal(registration.status(), 201);
+    const alternate = await latestMail(other, 'Verifikasi email FAZCH');
+    await page.goto(alternate);
+    await page.getByText(/Akun lain sedang aktif/).waitFor();
+    assert.equal((await (await page.request.get(base + '/api/auth/session')).json()).profile.email, email);
+    await page.getByText('Buka akun aktif').click();
+    await page.getByRole('button', { name: 'Keluar', exact: true }).first().click();
+    await page.getByRole('tab', { name: 'Buat Akun' }).click();
+    await page.getByRole('textbox', { name: 'Nama Lengkap' }).waitFor();
+    assert.equal(await page.locator('input[name=phone]').count(), 0);
+    await page.goto(alternate);
+    await page.waitForURL(base + '/akun');
+    await page.getByRole('button', { name: 'Keluar', exact: true }).first().click();
+    await page.getByRole('tab', { name: 'Masuk', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Lupa kata sandi?' }).click();
-    await page.waitForURL(base + '/masuk?mode=reset');
+    await page.waitForURL(url => url.pathname === '/masuk' && url.searchParams.get('mode') === 'reset');
     await page.getByText(/berlaku 30 menit/).waitFor();
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
     await page.getByRole('button', { name: 'Kirim tautan reset' }).click();
@@ -192,7 +221,7 @@ test('T23.1 guest checkout completes a mock payment without entering Masuk', asy
     await page.getByText('Simulasi Pembayaran (Mode Sandbox)', { exact: true }).click();
     await page.getByRole('button', { name: 'Simulasi Berhasil' }).click();
     await page.getByText('Pembayaran Terverifikasi', { exact: true }).waitFor();
-    assert.deepEqual(await (await page.request.get(base + '/api/auth/session')).json(), { status: 'guest' });
+    assert.deepEqual(await (await page.request.get(base + '/api/auth/session')).json(), { status: 'guest', customerOtp: true });
   } finally {
     await page.close();
   }
@@ -484,7 +513,14 @@ test('T-INT filtered catalog, quick view, login, sandbox checkout, review and ow
   }
 });
 
-test('T25.1 and T26.1–3 responsive quick view, unavailable and changed stock, and wishlist retry', async () => {
+async function assertRestricted(page: Page, role: 'guest' | 'customer') {
+  const dashboard = await page.request.get(base + '/admin', { maxRedirects: 0 });
+  assert.equal(dashboard.status(), role === 'guest' ? 302 : 403);
+  if (role === 'guest') assert.match(dashboard.headers().location, /^\/masuk(?:\?|$)/);
+  assert.equal((await page.request.get(base + '/api/admin/overview')).status(), 403);
+}
+
+test('T23.1/2 Home Masuk and Dashboard guards, T25.1 and T26.1–3 responsive quick view, unavailable and changed stock, and wishlist retry', async () => {
   const { db } = await import('../src/server/store');
   fixture.addTestAccount('admin');
   const storeName = 'Toko Demo Batch 2 dan 3 dengan Nama Panjang';
@@ -538,9 +574,13 @@ test('T25.1 and T26.1–3 responsive quick view, unavailable and changed stock, 
     const page = await browser.newPage();
     const account = fixture.addTestAccount('user');
     try {
-      await page.goto(base + '/masuk');
+      await page.goto(base + '/');
+      await assertRestricted(page, 'guest');
+      await page.getByRole('link', { name: 'Masuk atau Akun' }).click();
       await signIn(page, account.email);
-      await page.waitForURL(base + '/akun');
+      await page.waitForURL(base + '/', { timeout: 5000 });
+      assert.equal((await (await page.request.get(base + '/api/auth/session')).json()).status, 'customer');
+      await assertRestricted(page, 'customer');
       await page.goto(base + '/produk/koko-kurta-linen-arkan');
       let mockFailure = true;
       await page.route('**/api/auth/sync', (route) => mockFailure ? route.fulfill({ status: 503 }) : route.continue());
@@ -678,5 +718,109 @@ test('Legacy session hides unsupported reset and persistent login', async () => 
     assert.equal(await page.getByText('Minta tautan baru').count(), 0);
   } finally {
     await page.close();
+  }
+});
+
+test('T23.3/5 email links distinguish service failures from invalid tokens', async () => {
+  for (const [path, endpoint, width] of [
+    ['/atur-ulang-sandi', 'session', 390],
+    ['/verifikasi-email', 'verify/inspect', 1280],
+  ] as const) {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    try {
+      await page.route('**/api/auth/' + endpoint, route => route.fulfill({ status: 503 }));
+      await page.goto(base + path + '#fixture');
+      await page.getByText(/Tautan belum bisa diperiksa/).waitFor({ timeout: 5000 });
+      assert.equal(page.url(), base + path);
+      assert.equal(await page.getByText(/Memeriksa tautan|Minta tautan baru/).count(), 0);
+      await page.getByRole('link', { name: 'Kembali ke Masuk' }).click();
+      await page.waitForURL(base + '/masuk');
+    } finally {
+      await page.close();
+    }
+  }
+});
+
+test('Item 62 Arkan PDP lens follows the mouse and preserves gallery activation', async () => {
+  for (const mobile of [false, true]) {
+    const page = await browser.newPage({ hasTouch: mobile, isMobile: mobile,
+      viewport: { width: mobile ? 390 : 1440, height: 1050 }, reducedMotion: 'reduce' });
+    page.setDefaultTimeout(6000);
+    try {
+      // A wide second photo makes an incorrect horizontal cover crop visible.
+      await page.route('**/cat_muslim_pria_*.jpg', route => route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400"><rect x="500" width="200" height="400" fill="red"/></svg>',
+      }));
+      await page.goto(base + '/katalog?q=Arkan');
+      const link = page.locator('article a[href="/produk/koko-kurta-linen-arkan"]').first();
+      if (mobile) await link.tap();
+      else {
+        await link.hover();
+        assert.equal(await page.locator('body > div.fazch-media-shadow, article canvas').count(), 0);
+        await link.click();
+      }
+      const gallery = page.getByRole('button', { name: 'Buka galeri foto' });
+      const lens = gallery.locator('canvas');
+      const close = page.getByRole('button', { name: 'Tutup galeri' });
+      await gallery.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const scroll = await page.evaluate(() => scrollY);
+      if (mobile) {
+        await gallery.dispatchEvent('pointermove', { pointerType: 'touch' });
+        assert.equal(await lens.isVisible(), false);
+        await gallery.tap();
+      } else {
+        const photo = gallery.locator('img');
+        await photo.evaluate(img => (img as HTMLImageElement).decode());
+        const box = (await gallery.boundingBox())!;
+        const move = (f: number) => page.mouse.move(box.x + f * box.width, box.y + f * box.height);
+        for (const fraction of [.03, .5, .97]) {
+          await move(fraction);
+          await lens.waitFor();
+          await page.waitForFunction(f => {
+            const canvas = document.querySelector('button canvas')!;
+            const r = canvas.getBoundingClientRect();
+            const p = canvas.parentElement!.getBoundingClientRect();
+            return r.width > 0 && Math.abs(r.width - r.height) < 1 &&
+              Math.abs(r.left - p.left - Math.min(p.width - r.width, Math.max(0, f * p.width - r.width / 2))) < 2 &&
+              Math.abs(r.top - p.top - Math.min(p.height - r.height, Math.max(0, f * p.height - r.height / 2))) < 2;
+          }, fraction);
+        }
+        await page.keyboard.press('Escape');
+        await move(.5);
+        await lens.waitFor({ state: 'hidden' });
+        await page.mouse.move(0, 0);
+        for (const type of ['blur', 'scroll']) {
+          for (const f of [.2, .7, .5]) await move(f);
+          await lens.waitFor();
+          await page.evaluate(name => window.dispatchEvent(new Event(name)), type);
+          await lens.waitFor({ state: 'hidden' });
+        }
+        await move(.45);
+        await lens.waitFor();
+        await page.mouse.move(0, 0);
+        await lens.waitFor({ state: 'hidden' });
+        await gallery.press('Enter');
+      }
+      await close.waitFor();
+      if (mobile) await close.tap();
+      else await page.keyboard.press('Escape');
+      await close.waitFor({ state: 'hidden' });
+      assert.ok(await gallery.evaluate(el => el === document.activeElement));
+      assert.equal(await page.evaluate(() => scrollY), scroll);
+      if (!mobile) {
+        await page.getByRole('button', { name: 'Pilih warna Cokelat Tanah' }).click();
+        await gallery.locator('img[src*="cat_muslim"]').evaluate(img => (img as HTMLImageElement).decode());
+        const box = (await gallery.boundingBox())!;
+        await gallery.hover({ position: { x: box.width * .25, y: box.height / 2 } });
+        await lens.waitFor();
+        assert.deepEqual(await lens.evaluate(c => {
+          const canvas = c as HTMLCanvasElement;
+          return [...canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data];
+        }), [255, 0, 0, 255]);
+        await gallery.click();
+        await close.waitFor();
+      }
+    } finally { await page.close(); }
   }
 });

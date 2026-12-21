@@ -1,3 +1,4 @@
+import { completeCustomerOtp } from './customerOtpFixture.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -39,7 +40,7 @@ after(async () => {
 
 const post = (endpoint: string, body: unknown, cookie?: string) => authRequest(base, '/api/auth/' + endpoint, body, cookie);
 const get = (endpoint: string, cookie?: string) => fetch(base + endpoint, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
-const login = (email: string, input: object = {}) => post('login', { email, password: FIXTURE_PASSWORD, ...input });
+const login = async (email: string, input: object = {}) => completeCustomerOtp(await post('login', { email, password: FIXTURE_PASSWORD, ...input }), dir, email, body => post('customer-otp/verify', body));
 const sessionDigest = (cookie: string) => digestToken(cookie.split('=')[1]);
 const storedSession = (cookie: string) => db.getState().auth!.sessions[sessionDigest(cookie)];
 
@@ -76,12 +77,18 @@ test('T23.1/5 verifies new accounts on explicit POST; resend replaces links and 
   now += DAY - 1;
   assert.equal((await post('verify/inspect', { token: fresh })).status, 204);
   assert.equal((await post('verify/inspect', { token: fresh })).status, 204);
-  assert.equal((await post('verify/redeem', { token: fresh })).status, 200);
+  const onboarding = readCookie(await post('verify/redeem', { token: fresh }));
+  assert.equal(storedSession(onboarding).customerProof, 'onboarding');
+  assert.equal(storedSession(onboarding).provedAt, 0);
+  assert.equal((await (await get('/api/auth/session', onboarding)).json()).status, 'customer');
+  assert.equal((await post('password', {}, onboarding)).status, 403);
+  await post('logout', {}, onboarding);
   assert.equal((await post('verify/redeem', { token: fresh })).status, 400);
   const signedIn = await login(email, { destination: '/katalog?momen=formal&unused=1', localCart: [{ variantId: 'one', qty: 2 }, { variantId: 'one', qty: 3 }] });
   const result = await signedIn.json();
   assert.equal(result.destination, '/katalog?momen=formal');
   assert.deepEqual(result.cartItems, [{ variantId: 'one', qty: 3 }]);
+  now += 11 * MINUTE;
   for (const destination of ['https://example.test/', '//example.test', '/admin', '/masuk', '/unknown']) {
     assert.equal((await (await login(email, { destination })).json()).destination, '/akun');
   }
@@ -251,4 +258,82 @@ test('Vercel adapter serves public API and denies admin pages and writes without
     delete process.env.VERCEL_ENV;
     await new Promise<void>((resolve) => worker.close(() => resolve()));
   }
+});
+
+test('Item 62 customer challenge, resend, expiry, attempts and logout', async () => {
+  const { email } = addTestAccount('user');
+  const start = () => post('login', { email, password: FIXTURE_PASSWORD, remember: true });
+  const latest = () => JSON.parse(fs.readFileSync(path.join(dir, 'auth-mail.jsonl'), 'utf8').trim().split('\n').at(-1)!).message;
+  const verify = (challenge: string, code: string) => post('customer-otp/verify', { challenge, code });
+  const first = await start();
+  assert.equal(first.headers.get('set-cookie'), null);
+  const pending = await first.json();
+  assert.deepEqual(Object.keys(pending).sort(), ['challenge', 'status']);
+  assert.equal((await get('/api/auth/me')).status, 401);
+  const original = latest();
+  now += 5 * MINUTE;
+  assert.equal((await verify(pending.challenge, original)).status, 400);
+  const replacement = await (await post('customer-otp/resend', pending)).json();
+  assert.equal((await verify(pending.challenge, original)).status, 400);
+  assert.equal((await verify(replacement.challenge, original)).status, 400);
+  const verified = await verify(replacement.challenge, latest());
+  assert.equal(storedSession(readCookie(verified)).kind, 'persistent');
+  assert.equal((await verify(replacement.challenge, latest())).status, 400);
+  assert.equal(storedSession(readCookie(verified)).customerProof, 'email-otp');
+  now += 5 * MINUTE;
+  assert.equal((await post('password', {}, readCookie(verified))).status, 403);
+  await post('logout', {}, readCookie(verified));
+  const retry = await (await start()).json();
+  assert.equal(retry.status, 'otp');
+  const wrong = latest() === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) assert.equal((await verify(retry.challenge, wrong)).status, 400);
+  assert.equal((await verify(retry.challenge, latest())).status, 400);
+  for (let i = 0; i < 4; i++) assert.equal((await start()).status, 200);
+  assert.equal((await start()).status, 429);
+});
+
+test('Item 62 resend preserves remaining attempts and absolute deadline', async () => {
+  const { email } = addTestAccount('user');
+  const start = async () => (await post('login', { email, password: FIXTURE_PASSWORD })).json();
+  const resend = async (body: object) => (await post('customer-otp/resend', body)).json();
+  const verify = (body: object, code: string) => post('customer-otp/verify', { ...body, code });
+  const latest = () => JSON.parse(fs.readFileSync(path.join(dir, 'auth-mail.jsonl'), 'utf8').trim().split('\n').at(-1)!).message;
+  const first = await start();
+  const wrong = () => latest() === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 4; i++) assert.equal((await verify(first, wrong())).status, 400);
+  const lastTry = await resend(first);
+  assert.match((await (await verify(lastTry, wrong())).json()).message, /Batas percobaan/);
+  assert.equal((await verify(lastTry, latest())).status, 400);
+  const second = await start();
+  now += 9 * MINUTE;
+  const nearEnd = await resend(second);
+  assert.equal(nearEnd.status, 'otp');
+  now += MINUTE;
+  assert.equal((await verify(nearEnd, latest())).status, 400);
+  assert.equal((await post('customer-otp/resend', nearEnd)).status, 400);
+});
+
+test('Item 62 local delivery and commit failures require restart without issuing a session', async () => {
+  const { email, id } = addTestAccount('user');
+  const start = async () => (await post('login', { email, password: FIXTURE_PASSWORD })).json();
+  const latest = () => JSON.parse(fs.readFileSync(path.join(dir, 'auth-mail.jsonl'), 'utf8').trim().split('\n').at(-1)!).message;
+  const checkFailure = async (response: Response) => {
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('set-cookie'), null);
+    assert.match((await response.json()).message, /Kembali ke Masuk/);
+    assert.ok(!Object.values(db.getState().auth!.sessions).some(session => session.userId === id));
+  };
+  const first = await start();
+  const delivery = mock.method(fs, 'appendFileSync', () => { throw Error('fixture'); });
+  try {
+    await checkFailure(await post('customer-otp/resend', first));
+  } finally { delivery.mock.restore(); }
+  assert.equal((await post('customer-otp/verify', { ...first, code: latest() })).status, 400);
+  const next = { ...await start(), code: latest() };
+  const commit = mock.method(fs, 'renameSync', () => { throw Error('fixture'); });
+  try {
+    await checkFailure(await post('customer-otp/verify', next));
+  } finally { commit.mock.restore(); }
+  assert.equal((await post('customer-otp/verify', next)).status, 400);
+  assert.equal((await login(email)).status, 200);
 });

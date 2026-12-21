@@ -42,7 +42,7 @@ import {
 import type { AnalyticsPeriod, Order, OrderStatus, PaymentMethodId, ValidatedCartItem } from './src/types/fazch.js';
 
 import {
-  accountState, authBoundary, authChange, configuredOrigin, customerProfile, dashboardGuard, installAuthRoutes, isOwner, noStore,
+  accountState, activeSession, authBoundary, authChange, configuredOrigin, customerProfile, dashboardGuard, installAuthRoutes, isOwner, noStore,
   optionalAuth, requireAdmin, requireAuth, revokePassword, type AuthRequest as AuthedRequest,
 } from './src/server/auth.js';
 import { configureHostedAuth, hostedAuthMiddleware, hostedMode, isGuardedPreview, publicHostedStoreName, type HostedAuthConfig } from './src/server/hostedAuth.js';
@@ -998,6 +998,14 @@ export async function createApp(options: { attachFrontend?: boolean; hostedAuth?
   });
 
   app.post('/api/auth/password', requireAuth, async (req: AuthedRequest, res) => {
+    if (!legacyAuth && !hosted) {
+      const session = activeSession(req)?.session;
+      if (session?.customerProof !== 'email-otp' || Date.now() - session.provedAt >= 5 * 60_000) {
+        return void res.status(403).json({
+          code: 'OTP_REQUIRED', message: 'Keluar lalu masuk lagi dengan kode email untuk mengubah kata sandi.',
+        });
+      }
+    }
     const parsed = changePasswordSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json(formatZodError(parsed.error));

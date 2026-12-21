@@ -142,10 +142,11 @@ interface StoreContextValue {
   setActiveOrder: (order: Order | null) => void;
 
   sessionReady: boolean;
+  customerOtp: boolean;
   verificationRequired: boolean | null;
   userProfile: UserProfile | null;
-  loginUser: (input: { email: string; password: string; remember: boolean; destination?: string; pendingWishlistProductId?: string }) => Promise<{ ok: boolean; error?: string; status?: string; destination?: string }>;
-  registerUser: (input: { fullName: string; email: string; phone: string; password: string; destination?: string; pendingWishlistProductId?: string }) => Promise<{ ok: boolean; error?: string; fields?: Record<string, string>; destination?: string }>;
+  loginUser: (input: { email: string; password: string; remember: boolean; destination?: string; pendingWishlistProductId?: string } | { challenge: string; code: string }) => Promise<{ ok: boolean; error?: string; status?: string; challenge?: string; destination?: string }>;
+  registerUser: (input: { fullName: string; email: string; phone?: string; password: string; destination?: string; pendingWishlistProductId?: string }) => Promise<{ ok: boolean; error?: string; fields?: Record<string, string>; destination?: string }>;
   logoutUser: () => void;
   setUserProfile: (profile: UserProfile | null) => void;
 
@@ -204,6 +205,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [customerOtp, setCustomerOtp] = useState(false);
   const [verificationRequired, setVerificationRequired] = useState<boolean | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -640,9 +642,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [resetCart, resetCheckoutDraft, resetLegacyWishlist, resetRecent, showToast]);
 
   const loginUser = useCallback(
-    async (input: { email: string; password: string; remember: boolean; destination?: string; pendingWishlistProductId?: string }) => {
+    async (input: { email: string; password: string; remember: boolean; destination?: string; pendingWishlistProductId?: string } | { challenge: string; code: string }) => {
       try {
-        const res = await fetch('/api/auth/login', {
+        const res = await fetch('challenge' in input ? '/api/auth/customer-otp/verify' : '/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -658,7 +660,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             setUserProfile(null);
             setAccountWishlist([]);
           }
-          return { ok: true, status: data.status };
+          return { ok: true, status: data.status, challenge: data.challenge };
         }
         setCustomerToken(data.token);
         setUserProfile(data.profile);
@@ -682,7 +684,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const registerUser = useCallback(
-    async (input: { fullName: string; email: string; phone: string; password: string; destination?: string; pendingWishlistProductId?: string }) => {
+    async (input: { fullName: string; email: string; phone?: string; password: string; destination?: string; pendingWishlistProductId?: string }) => {
       try {
         const res = await fetch('/api/auth/register', {
           method: 'POST',
@@ -720,6 +722,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!reply.ok) throw new Error('Session status unavailable');
         const data = await reply.json();
         if (controller.signal.aborted || request !== latest) return;
+        setCustomerOtp(data.customerOtp === true);
         setVerificationRequired(data.verificationRequired !== false);
         if (data.status === 'customer') {
           setUserProfile((current) => current?.id === data.profile.id ? current : data.profile);
@@ -852,7 +855,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activeOrder,
         setActiveOrder,
         sessionReady,
-        verificationRequired,
+        customerOtp, verificationRequired,
         userProfile,
         loginUser,
         registerUser,

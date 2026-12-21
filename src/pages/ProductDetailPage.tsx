@@ -10,6 +10,7 @@ import {
 import { track } from '../utils/analytics';
 import { ProductReviews } from '../components/shop/ProductReviews';
 import { WishlistButton } from '../components/shop/WishlistButton';
+import { PhotoLens } from '../components/shop/PhotoLens';
 import { PhotoGallery } from '../components/shop/PhotoGallery';
 import { ProductCard } from '../components/shop/ProductCard';
 import { SizeGuideModal } from '../components/shop/SizeGuideModal';
@@ -276,12 +277,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           <div className="min-w-0 lg:col-span-6 lg:sticky lg:top-24 space-y-3.5">
             <button type="button" aria-label="Buka galeri foto" disabled={!product.images.length}
               onClick={(event) => setGalleryTrigger(event.currentTarget)}
-              className="block w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA] enabled:cursor-zoom-in focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2">
+              className="relative block w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[#EAEAEA] enabled:cursor-zoom-in focus-visible:ring-2 focus-visible:ring-[#1F1F1F] focus-visible:ring-offset-2">
               <SafeImage
                 src={product.images[activeImageIdx]?.url || product.images[0]?.url}
                 alt={product.images[activeImageIdx]?.alt || product.name}
                 className="h-full w-full object-cover object-top"
               />
+              {!galleryTrigger && <PhotoLens key={product.images[activeImageIdx]?.url} />}
             </button>
 
             {/* Minimalist dot indicators (>= 44px hit targets) */}

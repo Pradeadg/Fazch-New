@@ -17,6 +17,8 @@ export interface DeviceSession {
   createdAt: number;
   activeAt: number;
   provedAt: number;
+  onboardingLink?: { digest: string; expiresAt: number };
+  customerProof?: 'onboarding' | 'email-otp';
   tab?: string;
   recoveryKey?: string;
   webauthn?: { challenge: string; purpose: 'login' | 'enroll' | 'reauth'; expiresAt: number; passwordAt: number };

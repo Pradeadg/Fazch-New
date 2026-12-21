@@ -241,6 +241,7 @@ Batch 1 disetujui untuk implementasi dan pengujian lokal pada `842df77a7383e7d58
 
 - [x] 20.1 **Putuskan prasyarat dan simulasi migrasi lokal.** Default OA1–OA2 dan batas pembuktian Batch 1 dicatat di §15.2.2 berdasarkan persetujuan item 30 atas `d5a3658c996ed9f034fbcb1514fa6b03ad17e026`. Keputusan itu berlaku untuk fixture lokal. — _Req: R23.2–R23.6 versi baseline_
 - [x] 20.2 **Bangun lifecycle autentikasi dan email lokal.** Sesi pelanggan biasa/persisten, revokasi, autentikasi ulang, verifikasi email dan reset bertoken dengan sink lokal. Dep. 20.1. — _Req: R23.3–R23.5; T23.3–T23.5_
+  - Item 60. Uji kegagalan sesi dan inspeksi, pembersihan fragmen serta navigasi kembali pada tautan reset dan verifikasi.
 - [x] 20.3 **Guard admin, faktor dan transisi lokal.** Cek server pada rute langsung/API, passkey dan TOTP, enrollment/recovery, pencabutan sesi, dan penghentian akses legacy pada fixture. Dep. 20.1–20.2. — _Req: R23.2–R23.4, R23.6 versi baseline_
 - [x] 20.4 **Satukan Masuk dan tujuan kembali.** Hubungkan header/checkout, pertahankan keranjang dan draf, terapkan form dan copy email/reset sesuai desain, serta integrasikan alur faktor admin. Hubungkan **Lihat toko** dan **Kembali ke Dashboard** pada desktop/mobile dengan status sesi dari server, penyimpanan tujuan yang terbatas dan fallback Ringkasan. Tambahkan copy kedaluwarsa dan pemulihan melalui alur Masuk yang sama. Dep. 20.2–20.3. — _Req: R23.1–R23.5, R23.7–R23.9; T23.1–T23.5, T23.7–T23.9_
 - [ ] 20.5 **Review Batch 1 lokal.** Tinjau baseline memakai fixture Batch 1, termasuk regresi checkout dan navigasi Dashboard ↔ toko pada sesi aktif, kedaluwarsa, logout serta role fixture dicabut. Minta pemilik meninjau copy, alur serta bukti guard, email dan recovery lokal. Dep. 20.3–20.4. Penerimaan target satu Pemilik Toko mengikuti 20.20. — _Req: R23.1–R23.9 versi baseline_
@@ -272,7 +273,7 @@ Item 46 mengotorisasi kesiapan hosted untuk 20.17–20.20 melalui kode, migrasi 
 ### Integrasi & review akhir
 
 - [ ] 20.14 **Integrasi lintas batch.** Jalankan T-INT, suite unit/API dan browser yang relevan (`npm run lint`, `npm test`, `npm run test:checkout`, `npm run test:mobile-layout`). Verifikasi build dan adapter Vercel di lingkungan implementasi terisolasi, termasuk regresi akses admin, media publik dan checkout. Dep. review 20.5, 20.9, 20.13 dan penerimaan target 20.20. — _Req: R23–R27; design §15.5_
-- [ ] 20.15 **Review akhir pemilik.** Serahkan hasil per batch, bukti integrasi, keputusan OA1–OA4 dan kasus tertunda. Putuskan hover zoom desktop PDP sebagai pekerjaan lanjutan tersendiri. Dep. 20.14. — _Req: R23–R27_
+- [ ] 20.15 **Review akhir pemilik.** Serahkan hasil per batch, bukti integrasi, keputusan OA1–OA4 dan kasus tertunda. Keputusan hover zoom PDP tercatat pada Item 62. Dep. 20.14. — _Req: R23–R27_
 
 ## Fase 9L — Audit Fazch-New UI & Alur Item 41 (R28)
 
@@ -329,6 +330,7 @@ Item 46 mengotorisasi kesiapan hosted untuk 20.17–20.20 melalui kode, migrasi 
 - [ ] Verifikasi penolakan write commerce kandidat dan regresi checkout lokal. Pembukaan produksi bergantung pada penyelesaian transaksi commerce lintas instance dan keputusan OA2.
 - [ ] Verifikasi bootstrap dua toko, status dan metadata gagal email, serta respons reset generik ketika insert outbox gagal. Penerimaan API hosted dan inbox nyata mengikuti staging yang diotorisasi.
 
-### Item 58
-- [x] Uji hover katalog, Escape, keluar, navigasi, keyboard dan touch dengan fixture lokal.
-- [x] Uji Chrome dengan gerakan mouse melalui celah ke popup, keluar, Escape dan masuk ulang, pergantian kartu, tepi viewport, klik, keyboard dan touch.
+## Item 62
+- [x] Implementasi lokal onboarding dan OTP, uji siklus sesi, checkout dan Owner.
+- [x] Uji Arkan dari katalog ke PDP, Quick View, lensa pada rasio berbeda dan tepi, gerak cepat, scroll, blur, Escape, keyboard, reduced motion serta lightbox sentuh.
+- [ ] Review provider, skema dan acceptance hosted terpisah sebelum aktivasi.

@@ -1,3 +1,4 @@
+import { completeCustomerOtp } from './customerOtpFixture.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -156,7 +157,7 @@ test('T23.5/10/11 two installations isolate data and first owner activation stay
   const verify = a.lastMail(alice, 'Verifikasi email FAZCH');
   assert.equal((await a.post('/api/auth/verify/redeem', { token: verify })).status, 200);
   assert.equal((await a.post('/api/auth/owner/setup/inspect', { token: verify })).status, 400);
-  const account = await a.post('/api/auth/login', { email: alice, password: PASSWORD });
+  const account = await completeCustomerOtp(await a.post('/api/auth/login', { email: alice, password: PASSWORD }), a.dir, alice, body => a.post('/api/auth/customer-otp/verify', body));
   assert.equal((await account.clone().json()).status, 'customer');
   assert.equal((await a.get('/api/admin/overview', cookie(account))).status, 403);
   assert.equal((await b.post('/api/auth/login', { email: alice, password: PASSWORD })).status, 401);
@@ -331,7 +332,7 @@ test('T23.6/12/13 validates legacy mapping, atomically transfers and independent
   assert.equal((await transfer('/complete')).status, 409);
   const candidate = await a.beginTotp('transfer', await a.prepare('transfer', invite, candidateEmail, SECOND));
   assert.equal((await a.finish('transfer', candidate)).status, 200);
-  const customerSignIn = await a.post('/api/auth/login', { email: candidateEmail, password: SECOND });
+  const customerSignIn = await completeCustomerOtp(await a.post('/api/auth/login', { email: candidateEmail, password: SECOND }), a.dir, candidateEmail, body => a.post('/api/auth/customer-otp/verify', body));
   assert.equal((await customerSignIn.clone().json()).status, 'customer');
   const customerSession = cookie(customerSignIn);
   assert.equal((await a.get('/api/admin/overview', customerSession)).status, 403);

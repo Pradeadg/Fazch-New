@@ -331,14 +331,14 @@ export function dashboardGuard(req: Request, res: Response, next: NextFunction):
 export function installAuthRoutes(app: Express): void {
   app.post('/api/auth/register', (req, res) => {
     if (!rateLimit(req, res, 'register')) return;
-    const parsed = registerSchema.safeParse(req.body);
+    const parsed = (hostedMode() ? registerSchema : registerSchema.extend({ phone: registerSchema.shape.phone.optional() })).safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ message: parsed.error.issues[0].message });
     const { password, ...profile } = parsed.data;
     if (accountState().users.some((user) => user.email.toLowerCase() === profile.email)) {
       return void res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Email sudah terdaftar. Silakan masuk dengan kata sandi kamu.' });
     }
     authChange((_auth, state) => state.users.push({
-      ...profile, id: `usr-${crypto.randomUUID()}`, role: 'user', passwordHash: hashPassword(password),
+      phone: '', ...profile, id: `usr-${crypto.randomUUID()}`, role: 'user', passwordHash: hashPassword(password),
       addresses: [], wishlistProductIds: [], cartItems: [], createdAt: new Date().toISOString(),
     }));
     queueLink(profile.email, 'verify');
@@ -368,6 +368,88 @@ export function installAuthRoutes(app: Express): void {
       queueLink(input.email, 'verify');
       return void res.json({ status: 'verify_email' });
     }
+    if (!hostedMode() && !isOwner(state, user)) {
+      const { password, email, ...options } = input;
+      return startChallenge(res, user, options);
+    }
+    completeLogin(req, res, user, input);
+  });
+
+  type Customer = DatabaseState['users'][number];
+  type Options = {
+    destination?: string; remember?: boolean; pendingWishlistProductId?: string;
+    localWishlist?: string[]; localCart?: { variantId: string; qty: number }[];
+  };
+  // Local single-process inbox only. A restart invalidates every pending login.
+  type Challenge = {
+    id: string; userId: string; email: string; version: string; options: Options;
+    deadline: number; expires: number; tries: number; code: Buffer;
+  };
+  const challenges = new Map<string, Challenge>();
+  function startChallenge(res: Response, user: Customer, options: Options, prior?: Challenge) {
+    const now = Date.now();
+    if (!db.checkRateLimit('customer-login-mail:' + user.id, 5, 10 * MINUTE)) {
+      res.status(429).json({ message: 'Batas kirim tercapai. Coba lagi dalam 10 menit.' });
+      return;
+    }
+    for (const [id, item] of challenges) {
+      if (item.userId === user.id || item.deadline <= now) challenges.delete(id);
+    }
+    const id = newToken();
+    const deadline = prior?.deadline ?? now + 10 * MINUTE;
+    let code: Buffer;
+    do {
+      code = Buffer.from(String(crypto.randomInt(1_000_000)).padStart(6, '0'));
+    } while (prior?.code.equals(code));
+    const expires = Math.min(deadline, now + 5 * MINUTE);
+    try {
+      sendAuthMail({ email: user.email, subject: 'Kode masuk FAZCH', message: code.toString() }, expires);
+    } catch {
+      return void res.status(503).json({ message: 'Kode gagal dikirim. Kembali ke Masuk dan mulai lagi.' });
+    }
+    challenges.set(id, {
+      id, userId: user.id, email: user.email, version: digestToken(user.passwordHash),
+      deadline, expires, tries: prior?.tries ?? 5, code, options,
+    });
+    res.json({ status: 'otp', challenge: id });
+  }
+
+  for (const action of ['verify', 'resend']) {
+    app.post('/api/auth/customer-otp/' + action, (req, res) => {
+      if (hostedMode() || !authAvailable()) return void res.sendStatus(404);
+      if (!rateLimit(req, res, 'customer-otp-' + action)) return;
+      const item = challenges.get(req.body?.challenge);
+      const state = accountState();
+      const user = state.users.find(entry => entry.id === item?.userId);
+      if (!item || !user || user.role !== 'user' || isOwner(state, user)
+          || user.emailVerifiedAt === undefined || user.email !== item.email
+          || digestToken(user.passwordHash) !== item.version || item.deadline <= Date.now()) {
+        if (item) challenges.delete(item.id);
+        return void res.status(400).json({ message: 'Permintaan tidak berlaku. Kembali ke Masuk.' });
+      }
+      if (action === 'resend') return startChallenge(res, user, item.options, item);
+      if (item.expires <= Date.now()) {
+        return void res.status(400).json({ message: 'Kode kedaluwarsa. Kirim ulang kode.' });
+      }
+      const code = req.body?.code;
+      if (typeof code !== 'string' || !/^[0-9]{6}$/.test(code) || !crypto.timingSafeEqual(item.code, Buffer.from(code))) {
+        if (--item.tries === 0) challenges.delete(item.id);
+        return void res.status(400).json({ message: item.tries ? 'Kode salah. Coba lagi.' : 'Batas percobaan tercapai. Kembali ke Masuk.' });
+      }
+      challenges.delete(item.id);
+      // A failed local commit rolls back the session, never the consumed code.
+      try {
+        completeLogin(req, res, user, item.options);
+      } catch (error) {
+        if (res.headersSent) throw error;
+        delete res.locals.issueAuthCookie;
+        res.status(503).json({ message: 'Sesi gagal disimpan. Kembali ke Masuk dan mulai lagi.' });
+      }
+    });
+  }
+
+  function completeLogin(req: Request, res: Response, user: Customer, input: Options) {
+    const state = accountState();
     const now = Date.now();
     const oldKey = sessionKey(req);
     const old = expiredAdmin(req);
@@ -379,6 +461,7 @@ export function installAuthRoutes(app: Express): void {
       userId: user.id, kind: isAdmin ? 'pending' : input.remember ? 'persistent' : 'customer',
       createdAt: now, activeAt: now, provedAt: now,
     };
+    if (!isAdmin && !hostedMode()) session.customerProof = 'email-otp';
     authChange((auth, currentState) => {
       if (isAdmin && old?.session.userId === user.id) session.recoveryKey = old.key;
       if (!isAdmin) {
@@ -400,15 +483,14 @@ export function installAuthRoutes(app: Express): void {
     sendIssuedCookie(res);
     if (isAdmin) return void res.json({ status: 'factor' });
     res.json({ status: 'customer', destination: storefrontDestination(input.destination), profile: customerProfile(user), cartItems: user.cartItems, wishlistProductIds: user.wishlistProductIds });
-  });
-
+  }
   app.get('/api/auth/session', (req, res) => {
     const active = activeSession(req);
     if (active && !active.owner) {
       const { user } = active;
-      return void res.json({ status: 'customer', profile: customerProfile(user), cartItems: user.cartItems, wishlistProductIds: user.wishlistProductIds });
+      return void res.json({ status: 'customer', ...(!hostedMode() && { customerOtp: true }), profile: customerProfile(user), cartItems: user.cartItems, wishlistProductIds: user.wishlistProductIds });
     }
-    res.json({ status: 'guest' });
+    res.json(hostedMode() ? { status: 'guest' } : { status: 'guest', customerOtp: true });
   });
   app.get('/api/auth/admin-navigation', (req, res) => {
     const active = activeSession(req);
@@ -445,6 +527,14 @@ export function installAuthRoutes(app: Express): void {
     });
     app.post(`/api/auth/${purpose}/inspect`, (req, res) => {
       if (!rateLimit(req, res, `${purpose}-inspect`)) return;
+      if (purpose === 'verify' && !hostedMode() && authAvailable()) {
+        const receipt = activeSession(req)?.session.onboardingLink;
+        const token = tokenSchema.safeParse(req.body?.token);
+        // Navigation only. A consumed link cannot issue or refresh a session.
+        if (receipt && token.success && receipt.expiresAt > Date.now() && receipt.digest === digestToken(token.data)) {
+          return void res.json({ currentAccount: true });
+        }
+      }
       if (!getLink(req.body?.token, purpose)) return void res.status(400).json({ message: INVALID_LINK });
       res.sendStatus(204);
     });
@@ -452,6 +542,13 @@ export function installAuthRoutes(app: Express): void {
       if (!rateLimit(req, res, `${purpose}-redeem`)) return;
       const match = getLink(req.body?.token, purpose);
       if (!match) return void res.status(400).json({ message: INVALID_LINK });
+      if (purpose === 'verify' && !hostedMode()) {
+        const active = activeSession(req);
+        if (active && (active.owner || active.user.id !== match.link.userId)) {
+          return void res.status(409).json({ message: 'Akun lain sedang aktif. Keluar dari akun tersebut lalu buka kembali tautan dari email.' });
+        }
+        if (active) return void res.json({ currentAccount: true });
+      }
       if (purpose === 'reset') {
         const password = z.string().min(8).max(72).safeParse(req.body?.password);
         if (!password.success) return void res.status(400).json({ message: 'Kata sandi baru harus 8–72 karakter.' });
@@ -460,11 +557,20 @@ export function installAuthRoutes(app: Express): void {
       } else {
         authChange((auth, state) => {
           const user = state.users.find((entry) => entry.id === match.link.userId);
-          if (user) user.emailVerifiedAt = Date.now();
+          if (user && user.emailVerifiedAt === undefined) {
+            const now = Date.now();
+            user.emailVerifiedAt = now;
+            if (!hostedMode() && user.role === 'user' && !isOwner(state, user)) {
+              issueSession(auth, res, { userId: user.id, kind: 'customer', createdAt: now,
+                activeAt: now, provedAt: 0, customerProof: 'onboarding',
+                onboardingLink: { digest: match.key, expiresAt: match.link.expiresAt } }, sessionKey(req));
+            }
+          }
           delete auth.links[match.key];
         });
       }
-      res.json({ ok: true });
+      sendIssuedCookie(res);
+      res.json(res.locals.issueAuthCookie ? { ok: true, onboarding: true } : { ok: true });
     });
   }
 

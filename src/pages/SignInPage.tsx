@@ -198,7 +198,8 @@ function AdminFactor({ status, reauth, enrollment, onRestart }: {
 
 export function SignInPage() {
   const { searchParams, navigate } = useRouter();
-  const { loginUser, registerUser, verificationRequired } = useStore();
+  const [challenge, setChallenge] = useState('');
+  const { customerOtp, loginUser, registerUser, verificationRequired, sessionReady } = useStore();
   const next = searchParams.get('next');
   const wishlistParam = searchParams.get('wishlist');
   const [returnTarget, setReturnTarget] = useState(() => returnState(next, wishlistParam));
@@ -258,7 +259,7 @@ export function SignInPage() {
       } else {
         const values = { email, password: String(form.get('password') || '') };
         if (mode === 'register') {
-          const parsed = registerSchema.safeParse({ ...values, fullName: form.get('fullName'), phone: form.get('phone') });
+          const parsed = (customerOtp ? registerSchema.omit({ phone: true }) : registerSchema).safeParse({ ...values, fullName: form.get('fullName'), phone: form.get('phone') });
           if (!parsed.success) {
             setFieldErrors(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message])));
             return;
@@ -286,6 +287,9 @@ export function SignInPage() {
         if (result.status === 'customer') {
           clearSignInReturn();
           navigate(result.destination || '/akun', { replace: true });
+        } else if (result.status === 'otp' && result.challenge) {
+          setChallenge(result.challenge);
+          changeMode('otp');
         } else if (result.status === 'factor') {
           const response = await fetch('/api/auth/factor');
           setFactor(await response.json());
@@ -298,6 +302,52 @@ export function SignInPage() {
       setBusy(false);
     }
   }
+
+  if (mode === 'register' && verificationRequired === null) return (
+    <AuthCard title="Buat Akun">
+      {sessionReady ? <p role="alert">Pendaftaran belum tersedia. Muat ulang halaman untuk mencoba lagi.</p>
+        : <p role="status">Memeriksa layanan akun?</p>}
+      <button type="button" className={ACTION} onClick={() => changeMode('login')}>Kembali ke Masuk</button>
+    </AuthCard>
+  );
+
+  if (mode === 'otp' && challenge) return (
+    <AuthCard title="Periksa email kamu" description="Masukkan kode 6 digit dari email. Kode berlaku maksimal 5 menit.">
+      <form className="space-y-4" onSubmit={async event => {
+        event.preventDefault();
+        const code = String(new FormData(event.currentTarget).get('code'));
+        setBusy(true);
+        setMessage('');
+        const result = await loginUser({ challenge, code });
+        setBusy(false);
+        if (result.status !== 'customer') return setError(result.error || 'Coba masuk lagi.');
+        clearSignInReturn();
+        navigate(result.destination || '/akun', { replace: true });
+      }}>
+        <label className="block">Kode masuk
+          <input key={challenge} className={inputStyle(error)} name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required />
+        </label>
+        {error && <p role="alert" className="text-[#C62828]">{error}</p>}
+        {message && <p role="status">{message}</p>}
+        <Button type="submit" variant="primary" fullWidth loading={busy}>Verifikasi kode</Button>
+        <div className="flex justify-between gap-3 text-sm">
+          <button type="button" className={ACTION} disabled={busy} onClick={async () => {
+            setBusy(true);
+            setError('');
+            setMessage('');
+            try {
+              const data = await authPost('customer-otp/resend', { challenge });
+              setChallenge(data.challenge);
+              setMessage('Kode baru dikirim. Gunakan kode terbaru.');
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Coba lagi.');
+            } finally { setBusy(false); }
+          }}>Kirim ulang kode</button>
+          <button type="button" className={ACTION} disabled={busy} onClick={() => changeMode('login')}>Kembali ke Masuk</button>
+        </div>
+      </form>
+    </AuthCard>
+  );
 
   if (mode === 'factor' || mode === 'reauth' || mode === 'faktor') return (
     <AdminFactor key={mode} status={factor} reauth={mode === 'reauth'} enrollment={mode === 'faktor'} onRestart={() => {
@@ -356,9 +406,9 @@ export function SignInPage() {
                 <SignInField id="acc-name" label="Nama Lengkap" error={fieldErrors.fullName}>
                   {(a11y) => <input {...a11y} className={inputStyle(fieldErrors.fullName)} name="fullName" autoComplete="name" placeholder="Ahmad Fauzi…" required />}
                 </SignInField>
-                <SignInField id="acc-phone" label="Nomor WhatsApp" error={fieldErrors.phone}>
+                {!customerOtp && <SignInField id="acc-phone" label="Nomor WhatsApp" error={fieldErrors.phone}>
                   {(a11y) => <input {...a11y} className={`${inputStyle(fieldErrors.phone)} tabular-nums`} name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="081234567890" spellCheck={false} required />}
-                </SignInField>
+                </SignInField>}
               </motion.div>
             )}
           </AnimatePresence>
@@ -402,10 +452,10 @@ export function SignInPage() {
 }
 
 export function EmailLinkPage({ purpose }: { purpose: 'reset' | 'verify' }) {
-  const { verificationRequired } = useStore();
+  const { customerOtp, verificationRequired, sessionReady } = useStore();
   const [link, setLink] = useState(() => ({ token: window.location.hash.slice(1) }));
   const { token } = link;
-  const [status, setStatus] = useState<'loading' | 'invalid' | 'ready' | 'done'>('loading');
+  const [status, setStatus] = useState<'loading' | 'unavailable' | 'invalid' | 'conflict' | 'ready' | 'done'>('loading');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -424,12 +474,54 @@ export function EmailLinkPage({ purpose }: { purpose: 'reset' | 'verify' }) {
 
   useEffect(() => {
     window.history.replaceState(null, '', window.location.pathname);
-    if (!verificationRequired) return;
+    if (verificationRequired === false) return;
+    if (verificationRequired === null) {
+      if (sessionReady) {
+        setStatus('unavailable');
+        return;
+      }
+      const timer = window.setTimeout(() => setStatus('unavailable'), 15_000);
+      return () => window.clearTimeout(timer);
+    }
+
+    setStatus('loading');
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 15_000);
     let relevant = true;
-    authPost(`${purpose}/inspect`, link).then(() => { if (relevant) setStatus('ready'); })
-      .catch(() => { if (relevant) setStatus('invalid'); });
-    return () => { relevant = false; };
-  }, [purpose, link, verificationRequired]);
+    fetch('/api/auth/' + purpose + '/inspect', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(link), signal: controller.signal,
+    }).then(async response => {
+      const { status } = response;
+      if (relevant && purpose === 'verify' && customerOtp && (status === 204 || status === 200)) {
+        const redemption = status === 204 ? await fetch('/api/auth/verify/redeem', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(link), signal: controller.signal,
+        }) : response;
+        const result = await redemption.json();
+        if (!relevant) return;
+        if (redemption.status === 409) {
+          setError(result.message);
+          setStatus('conflict');
+          return;
+        }
+        if (!redemption.ok) return setStatus(redemption.status === 400 ? 'invalid' : 'unavailable');
+        if (result.onboarding || result.currentAccount) {
+          clearSignInReturn();
+          window.location.replace('/akun');
+        } else setStatus('done');
+        return;
+      }
+      if (relevant) setStatus(status === 204 ? 'ready' : status === 400 ? 'invalid' : 'unavailable');
+    }).catch(() => {
+      if (relevant) setStatus('unavailable');
+    }).finally(() => window.clearTimeout(timer));
+    return () => {
+      relevant = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [purpose, link, verificationRequired, sessionReady, customerOtp]);
 
   async function redeem(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -453,6 +545,8 @@ export function EmailLinkPage({ purpose }: { purpose: 'reset' | 'verify' }) {
   return (
     <AuthCard title={purpose === 'reset' ? 'Buat kata sandi baru' : 'Verifikasi email'}>
       {verificationRequired !== false && status === 'loading' && <p role="status" className="text-sm text-[#707070]">Memeriksa tautan…</p>}
+      {verificationRequired !== false && status === 'unavailable' && <p role="alert">Tautan belum bisa diperiksa. Coba buka kembali tautan dari email nanti.</p>}
+      {status === 'conflict' && <><p role="alert">{error}</p><Link className={ACTION} to="/akun">Buka akun aktif</Link></>}
       {verificationRequired === false && <p role="status">Tautan ini tidak tersedia.</p>}
       {verificationRequired && status === 'invalid' && <><p role="alert" className="rounded-xl border border-[#C62828]/30 bg-[#FDECEC] px-4 py-3 text-xs font-medium text-[#C62828]">Tautan ini tidak valid atau sudah kedaluwarsa.</p><Link className={ACTION} to={`/masuk?mode=${purpose === 'reset' ? 'reset' : 'resend'}`}>Minta tautan baru</Link></>}
       {status === 'done' && <p role="status" className="rounded-xl bg-[#F5F5F5] px-4 py-3 text-sm text-[#1F1F1F]">{purpose === 'reset' ? 'Kata sandi berhasil diperbarui. Silakan masuk kembali.' : 'Email berhasil diverifikasi.'}</p>}

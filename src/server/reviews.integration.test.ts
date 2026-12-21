@@ -1,3 +1,4 @@
+import { completeCustomerOtp } from './customerOtpFixture.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -74,9 +75,9 @@ test('T24 API migrates legacy data and verifies identity, ownership, media lifec
     method, headers: { Origin: base, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(cookie ? { Cookie: cookie } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const login = async (email: string, device?: string) => fixture.readCookie(await request(
+  const login = async (email: string, device?: string) => fixture.readCookie(await completeCustomerOtp(await request(
     '/api/auth/login', 'POST', { email, password: fixture.FIXTURE_PASSWORD }, device,
-  ));
+  ), dataDir, email, body => request('/api/auth/customer-otp/verify', 'POST', body, device)));
   const reserve = async (url = reviewPath, cookie?: string) => {
     const response = await request(url + '/preview', 'POST', undefined, cookie);
     assert.equal(response.status, 200);

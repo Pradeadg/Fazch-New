@@ -1,10 +1,11 @@
+import { completeCustomerOtp } from './customerOtpFixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { useTempDataDir } from './testDataDir.js';
 
 // Isolate the store before any module that resolves the data dir is loaded (R22.9).
-useTempDataDir();
+const dataDir = useTempDataDir();
 
 const { getSupabaseConfig } = await import('./supabase.js');
 const { db, hydrateDatabaseState } = await import('./store.js');
@@ -190,7 +191,7 @@ test('POST and DELETE /api/auth/avatar validate magic bytes, max 5MB, and update
     const { addTestAccount, authRequest, FIXTURE_PASSWORD, readCookie } = await import('./authTestFixture.js');
     const user = addTestAccount('user');
     const login = await authRequest(base, '/api/auth/login', { email: user.email, password: FIXTURE_PASSWORD });
-    const cookie = readCookie(login);
+    const cookie = readCookie(await completeCustomerOtp(login, dataDir, user.email, body => authRequest(base, '/api/auth/customer-otp/verify', body)));
 
     // Reject spoofed non-PNG bytes
     const badRes = await fetch(`${base}/api/auth/avatar`, {
