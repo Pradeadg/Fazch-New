@@ -328,9 +328,15 @@ Item 46 mengotorisasi kesiapan hosted untuk 20.17–20.20 melalui kode, migrasi 
 
 - [ ] Verifikasi persiapan dan cutover hosted sintetis dengan pemeriksaan ulang inventaris, audit, relasi akun/pesanan dan rollback drain sesuai T23.6.
 - [ ] Verifikasi penolakan write commerce kandidat dan regresi checkout lokal. Pembukaan produksi bergantung pada penyelesaian transaksi commerce lintas instance dan keputusan OA2.
-- [ ] Verifikasi bootstrap dua toko, status dan metadata gagal email, serta respons reset generik ketika insert outbox gagal. Penerimaan API hosted dan inbox nyata mengikuti staging yang diotorisasi.
+- [ ] Verifikasi bootstrap dua toko, status dan metadata gagal email, serta respons reset generik ketika insert outbox gagal. Penerimaan API hosted dan inbox sintetis dilakukan lokal; verifikasi pengiriman nyata di produksi memerlukan izin terpisah.
 
 ## Item 62
 - [x] Implementasi lokal onboarding dan OTP, uji siklus sesi, checkout dan Owner.
 - [x] Uji Arkan dari katalog ke PDP, Quick View, lensa pada rasio berbeda dan tepi, gerak cepat, scroll, blur, Escape, keyboard, reduced motion serta lightbox sentuh.
 - [ ] Review provider, skema dan acceptance hosted terpisah sebelum aktivasi.
+
+## Item 63 — Rilis langsung ke Fazch-New
+
+- [x] Tetapkan pengujian lokal dan tujuan rilis `Pradeadg/Fazch-New@main` → Vercel `pradea/fazchnew` → `fazchnew.vercel.app`. Hentikan penggunaan Auth Staging sebagai syarat rilis.
+- [ ] Verifikasi penerimaan lokal signup, OTP, pengiriman ulang, reset, rollout dan rollback, MFA Owner serta checkout dengan fixture terisolasi. Tinjau callback, bukti identitas baru, isolasi provider dan transaksi OTP lintas instance.
+- [ ] Verifikasi metadata deployment produksi dan binding proyek Fazch New. Dokumentasikan callback, konfigurasi email, skema/role, kompatibilitas legacy/commerce dan rencana pemulihan sebelum mengajukan izin aktivasi.

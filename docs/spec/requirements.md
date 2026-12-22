@@ -445,3 +445,9 @@ Menindaklanjuti audit UI/UX Fazch-New (Item 41) dengan tetap mempertahankan pale
 Menggantikan Item 58/59. Katalog dan Lihat cepat tanpa popup hover. Pada foto utama PDP, mouse presisi menampilkan lensa bundar mengikuti kursor hingga tepi untuk foto dan varian aktif. Tutup saat keluar, Escape, scroll atau kehilangan fokus. Tanpa animasi tambahan maupun hover sentuh. Tap, klik dan keyboard membuka galeri R27.1 dan memulihkan fokus serta posisi saat ditutup.
 
 Pendaftaran Nama, Email, Kata Sandi. Tautan valid sekali pakai 24 jam mengaktifkan akun dan membuka Akun Saya dengan sesi onboarding tanpa bukti OTP. Setiap login pelanggan berikutnya memerlukan sandi dan OTP email enam digit sebelum sesi R23.4. Pertahankan R23.1-4, MFA pemilik dan akses Admin lama hingga acceptance.
+
+## Item 63 — Target rilis login satu pintu dan OTP pelanggan
+
+- Uji pengembangan dan penerimaan fitur dilakukan lokal, dengan data sintetis, database lokal, email uji dan simulasi pembayaran. Jangan membuat atau memakai proyek Auth Staging sebagai tahap rilis fitur ini.
+- Satu-satunya target rilis adalah repository GitHub `Pradeadg/Fazch-New` branch `main` dan proyek production Vercel `pradea/fazchnew` di `https://fazchnew.vercel.app`, dengan proyek Supabase produksi Fazch New yang sudah ada.
+- Pertahankan alur pendaftaran, sesi onboarding, OTP pelanggan, ingat perangkat, MFA Owner, dan kompatibilitas checkout serta Admin lama sesuai Item 62 dan R23. Publikasi spec atau deployment yang belum mengaktifkan fitur tidak menggantikan persetujuan aktivasi maupun bukti penerimaan.
